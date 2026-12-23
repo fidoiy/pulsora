@@ -16,41 +16,6 @@ A free app for your money: write down what you earn and spend, and see your mont
 - **Languages**: English, Russian and Uzbek
 - **Private**: everyone sees only their own records; no ads, no trackers, no paid plans
 
-## Run it
-
-You need [Node.js](https://nodejs.org) 22 or newer.
-
-```bash
-npm install
-npm run dev
-```
-
-Open http://localhost:8787. The local database is created by itself.
-
-| Command | What it does |
-|---|---|
-| `npm run check` | Checks the types |
-| `npm test` | Unit tests |
-| `npm run test:e2e` | Tests in three browsers; first run `npx playwright install chromium firefox webkit` |
-| `npm run deploy` | Publishes the site |
-
-## Publish it
-
-The site runs on the free plan of Cloudflare: Workers and a D1 database.
-
-1. Sign in: `npx wrangler login`
-2. Create the database: `npx wrangler d1 create pulsora`, and put its `database_id` into `wrangler.jsonc`
-3. Replace `pulsora.uz` with your domain in `package.json`, `vite.config.ts`, `public/theme.js`, `public/robots.txt` and `public/sitemap.xml`
-4. Publish: `npm run deploy`
-
-Back up the data: `npx wrangler d1 export pulsora --remote --output backup.sql`
-
-Open the admin panel to one registered account:
-
-```bash
-npx wrangler d1 execute pulsora --remote --command "UPDATE users SET admin = 1 WHERE email = 'you@example.com'"
-```
-
 ## Structure
 
 React and TypeScript in the browser, [Hono](https://hono.dev) on the server.

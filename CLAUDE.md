@@ -1,6 +1,6 @@
 # Pulsora
 
-Free personal finance web app. Live at https://pulsora.uz; the first address, https://pulsora.asrorshef.workers.dev, and `www` lead there (`public/theme.js`). Setup, publishing and structure: README.md.
+Free personal finance web app. Live at https://pulsora.uz; the first address, https://pulsora.asrorshef.workers.dev, and `www` lead there (`public/theme.js`). Structure: README.md.
 
 ## Working with the owner
 
@@ -14,7 +14,7 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 - `npm run check`: types of the app and of the worker. There is no linter.
 - One test: `npx vitest run -t "name"`, `npx playwright test e2e/api.spec.ts -g "name"`.
 - The end-to-end tests use their own port (8799), database and fixed exchange rates (`e2e/setup.sql`).
-- `npm run deploy` also applies migrations to the live database.
+- `npm run deploy` also applies migrations to the live database. Back it up first, outside the repository: `npx wrangler d1 export pulsora --remote --output ../backups/name.sql`.
 
 ## Rules of the product
 
