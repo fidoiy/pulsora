@@ -21,6 +21,9 @@ export const sha256 = async (text: string) => toHex(await crypto.subtle.digest('
  */
 export const hashKey = (salt: string, key: string) => sha256(`${salt}:${key}`);
 
+/** The code is as random as a key, so one hash is enough. */
+export const hashRecovery = (code: string) => sha256(`recovery:${code}`);
+
 export const isKey = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 
 export function sameHash(a: string, b: string): boolean {
@@ -53,7 +56,7 @@ export async function readSession(c: Context<AppEnv>): Promise<{ user: User; tok
   const tokenHash = await sha256(token);
   const now = Date.now();
   const row = await c.env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.avatar, u.currency, u.locale, s.expires_at
+    `SELECT u.id, u.email, u.name, u.avatar, u.currency, u.locale, u.recovery_hash <> '' AS recovery, s.expires_at
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ?`,
   )

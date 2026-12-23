@@ -1,7 +1,8 @@
 import { Credits } from '../components/Credits';
-import { LockKeyhole, Mail, UserRound } from 'lucide-react';
+import { KeyRound, LockKeyhole, Mail, UserRound } from 'lucide-react';
 import { useLayoutEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
+import { readRecoveryCode } from '../../shared/recovery';
 import type { User } from '../../shared/types';
 import { checkEmail, checkName, checkPassword, LIMITS, normalizeEmail } from '../../shared/validation';
 import { Dunes } from '../components/Dunes';
@@ -15,18 +16,20 @@ import { useSession } from '../lib/session';
 
 const ICON = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const;
 
-export function Auth({ mode }: { mode: 'login' | 'register' }) {
+export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   // The keyboard of a phone scrolls this form; the page after it starts from its top.
   useLayoutEffect(() => () => window.scrollTo(0, 0), []);
   const { t, error: errorText } = useI18n();
-  const { setUser, expired } = useSession();
+  const { setUser, setCode, expired } = useSession();
   const [, navigate] = useLocation();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [recoveryCode, setRecoveryCode] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const registering = mode === 'register';
+  const recovering = mode === 'recover';
   const text = (field: string) => (errors[field] ? errorText(errors[field]) : null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -37,7 +40,8 @@ export function Auth({ mode }: { mode: 'login' | 'register' }) {
     const found: Record<string, string | null> = {
       name: registering ? checkName(name.trim()) : null,
       email: checkEmail(address),
-      password: registering ? checkPassword(password) : password ? null : 'password_required',
+      code: recovering && !readRecoveryCode(recoveryCode) ? 'wrong_code_shape' : null,
+      password: registering || recovering ? checkPassword(password) : password ? null : 'password_required',
     };
     const next = Object.fromEntries(Object.entries(found).filter((entry): entry is [string, string] => entry[1] !== null));
     setErrors(next);
@@ -47,12 +51,13 @@ export function Auth({ mode }: { mode: 'login' | 'register' }) {
     setBusy(true);
     try {
       const key = await passwordKey(address, password);
-      const { user } = await api<{ user: User }>(registering ? '/auth/register' : '/auth/login', {
+      const { user, code } = await api<{ user: User; code?: string }>(registering ? '/auth/register' : recovering ? '/auth/recover' : '/auth/login', {
         method: 'POST',
-        body: registering ? { name: name.trim(), email: address, key } : { email: address, key },
+        body: registering ? { name: name.trim(), email: address, key } : recovering ? { email: address, code: recoveryCode, newKey: key } : { email: address, key },
       });
       navigate('/', { replace: true });
       setUser(user);
+      if (code) setCode(code);
     } catch (reason) {
       setErrors({ [(reason instanceof ApiError && reason.field) || 'form']: errorCode(reason) });
       setBusy(false);
@@ -72,8 +77,8 @@ export function Auth({ mode }: { mode: 'login' | 'register' }) {
           </div>
           <section key={mode} className="auth__form">
             <span className="auth__sign" aria-hidden="true"><Mark /></span>
-            <h1>{t(registering ? 'auth.register' : 'auth.welcome')}</h1>
-            <p className="auth__lead">{t('auth.lead')}</p>
+            <h1>{t(registering ? 'auth.register' : recovering ? 'recovery.title' : 'auth.welcome')}</h1>
+            <p className="auth__lead">{t(recovering ? 'recovery.lead' : 'auth.lead')}</p>
             <form onSubmit={submit} noValidate className="stack">
               {expired && !errors.form && <p className="note">{errorText('signed_out')}</p>}
               {registering && (
@@ -82,15 +87,23 @@ export function Auth({ mode }: { mode: 'login' | 'register' }) {
               )}
               <Field icon={<Mail {...ICON} />} label={t('auth.email')} name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none"
                 maxLength={LIMITS.email} value={email} error={text('email')} onChange={(event) => setEmail(event.target.value)} />
-              <PasswordField icon={<LockKeyhole {...ICON} />} label={t('auth.password')} name="password" autoComplete={registering ? 'new-password' : 'current-password'}
+              {recovering && (
+                <Field icon={<KeyRound {...ICON} />} label={t('recovery.code')} name="code" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={60}
+                  value={recoveryCode} error={text('code')} onChange={(event) => setRecoveryCode(event.target.value)} />
+              )}
+              <PasswordField icon={<LockKeyhole {...ICON} />} label={t(recovering ? 'settings.newPassword' : 'auth.password')} name="password" autoComplete={registering || recovering ? 'new-password' : 'current-password'}
                 maxLength={LIMITS.passwordMax} value={password} error={text('password')}
-                hint={registering ? t('auth.passwordHint') : undefined} onChange={(event) => setPassword(event.target.value)} />
+                hint={registering || recovering ? t('auth.passwordHint') : undefined} onChange={(event) => setPassword(event.target.value)} />
               <FormError>{text('form')}</FormError>
-              <Button type="submit" busy={busy} busyLabel={t(registering ? 'auth.registering' : 'auth.signingIn')}>
-                {t(registering ? 'auth.register' : 'auth.signIn')}
+              <Button type="submit" busy={busy} busyLabel={t(registering ? 'auth.registering' : recovering ? 'common.saving' : 'auth.signingIn')}>
+                {t(registering ? 'auth.register' : recovering ? 'recovery.submit' : 'auth.signIn')}
               </Button>
             </form>
-            <p className="auth__other">{t(registering ? 'auth.haveAccount' : 'auth.newHere')} <Link href={registering ? '/login' : '/register'} replace onClick={() => setErrors({})}>{t(registering ? 'auth.signIn' : 'auth.register')}</Link></p>
+            <p className="auth__other">
+              {!recovering && <>{t(registering ? 'auth.haveAccount' : 'auth.newHere')} </>}
+              <Link href={mode === 'login' ? '/register' : '/login'} replace onClick={() => setErrors({})}>{t(mode === 'login' ? 'auth.register' : recovering ? 'recovery.back' : 'auth.signIn')}</Link>
+            </p>
+            {mode === 'login' && <p className="auth__other auth__forgot"><Link href="/recover" replace onClick={() => setErrors({})}>{t('recovery.forgot')}</Link></p>}
           </section>
         </div>
       </main>

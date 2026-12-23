@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { addDays, comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
 import { parseAvatar, randomAvatar } from '../shared/avatars';
 import { amountToInput, commaToPoint, conversionFactor, groupAmountInput, MAX_AMOUNT, parseAmount } from '../shared/money';
+import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
 import { checkCategory, checkEmail, checkTransaction } from '../shared/validation';
 import { niceStep } from '../src/components/charts';
 import { createFormat } from '../src/lib/format';
@@ -137,4 +138,12 @@ it('a random picture is valid and differs from the one before', () => {
     last = next;
   }
   for (const bad of ['', 'wallet', 'wallet:teal:x', 'x:teal', 'wallet:x', null, 5]) expect(parseAvatar(bad)).toBeNull();
+});
+
+it('a recovery code is read the way people type it', () => {
+  const codes = Array.from({ length: 200 }, newRecoveryCode);
+  expect(new Set(codes).size).toBe(200);
+  for (const code of codes) expect(readRecoveryCode(` ${code.toLowerCase().replaceAll('-', ' ')} `)).toBe(code.replaceAll('-', ''));
+  expect(readRecoveryCode('OIL0-OIL0-OIL0-OIL0-OIL0')).toBe('0110'.repeat(5));
+  for (const bad of ['', 'AAAA', 'U'.repeat(20), 'A'.repeat(21), '-'.repeat(20), null, 5]) expect(readRecoveryCode(bad)).toBeNull();
 });

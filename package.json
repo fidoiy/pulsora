@@ -2,6 +2,7 @@
   "name": "pulsora",
   "version": "1.0.0",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "description": "Free personal finance manager: income, expenses and clear statistics.",
   "scripts": {

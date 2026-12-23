@@ -23,7 +23,7 @@ function PageTitle() {
   useEffect(() => {
     const titles: Record<string, string> = user
       ? { '/privacy': t('privacy.title'), '/': t('nav.overview'), '/income': t('nav.income'), '/expenses': t('nav.expenses'), '/categories': t('nav.categories'), '/stats': t('nav.stats'), '/settings': t('nav.settings') }
-      : { '/privacy': t('privacy.title'), '/login': t('auth.signIn'), '/register': t('auth.register') };
+      : { '/privacy': t('privacy.title'), '/login': t('auth.signIn'), '/register': t('auth.register'), '/recover': t('recovery.title') };
     document.title = `${titles[path] ?? t(PRIVATE.includes(path) ? 'app.tagline' : 'notFound.title')} · ${t('app.name')}`;
   }, [path, t, user]);
   return null;
@@ -46,7 +46,7 @@ function Pages() {
   if (user === undefined) return error ? <LoadError code={error} onRetry={retry} /> : null;
   if (user === null) {
     // One window for both, so only its form changes.
-    if (path === '/login' || path === '/register') return <Auth mode={path === '/login' ? 'login' : 'register'} />;
+    if (path === '/login' || path === '/register' || path === '/recover') return <Auth mode={path === '/login' ? 'login' : path === '/recover' ? 'recover' : 'register'} />;
     return (
       <Switch>
         <Route path="/privacy"><PublicFrame><Privacy /></PublicFrame></Route>
@@ -68,6 +68,7 @@ function Pages() {
           <Route path="/privacy"><Privacy /></Route>
           <Route path="/login"><Redirect to="/" replace /></Route>
           <Route path="/register"><Redirect to="/" replace /></Route>
+          <Route path="/recover"><Redirect to="/" replace /></Route>
           <Route><NotFound /></Route>
         </Switch>
       </Layout>

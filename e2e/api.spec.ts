@@ -36,7 +36,7 @@ test('every private address refuses strangers', async ({ playwright }) => {
   for (const [method, path] of [
     ['GET', '/transactions'], ['POST', '/transactions'], ['PUT', '/transactions/x'], ['DELETE', '/transactions/x'],
     ['GET', '/categories'], ['POST', '/categories'], ['PUT', '/categories/x'], ['DELETE', '/categories/x'],
-    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['POST', '/me/password'], ['GET', '/me/rates'],
+    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['POST', '/me/password'], ['GET', '/me/rates'], ['POST', '/me/recovery'],
   ] as const) {
     expect((await stranger.call(method, path)).status, `${method} ${path}`).toBe(401);
   }
@@ -328,4 +328,50 @@ test('an account gets a picture and may change it', async ({ playwright }) => {
   expect((await a.call('PATCH', '/me', { avatar: 'wallet:teal' })).body.user.avatar).toBe('wallet:teal');
   expect((await a.call('PATCH', '/me', { avatar: 'wallet:<svg>' })).status).toBe(400);
   expect((await a.call('PATCH', '/me', { avatar: '' })).body.user.avatar).toBe('');
+});
+
+test('a recovery code sets a new password once and signs everyone else out', async ({ playwright }) => {
+  const [owner, thief, other] = await Promise.all([client(playwright), client(playwright), client(playwright)]);
+  const email = freshEmail();
+  const { code, user } = (await owner.call('POST', '/auth/register', { name: 'Test', email, key: key() })).body;
+  expect(code).toMatch(/^([0-9A-Z]{4}-){4}[0-9A-Z]{4}$/);
+  expect(user.recovery).toBe(1);
+  await owner.call('POST', '/transactions', record());
+  await thief.call('POST', '/auth/login', { email, key: key() });
+  await other.register();
+
+  const recover = (change: object = {}) => other.call('POST', '/auth/recover', { email, code, newKey: key('d'), ...change });
+  const wrong = { status: 400, body: { error: 'wrong_recovery' } };
+  expect(await recover({ code: '0000-0000-0000-0000-0000' })).toMatchObject(wrong);
+  expect(await recover({ code: '' })).toMatchObject(wrong);
+  expect(await recover({ code: { $ne: '' } })).toMatchObject(wrong);
+  expect(await recover({ email: freshEmail() })).toMatchObject(wrong);
+  expect((await recover({ newKey: 'short' })).status).toBe(400);
+
+  // Typed by hand: small letters, spaces instead of dashes
+  const done = await recover({ email: email.toUpperCase(), code: code.toLowerCase().replaceAll('-', ' ') });
+  expect(done).toMatchObject({ status: 200, body: { user: { email, recovery: 1 } } });
+  expect(JSON.stringify(done.body)).not.toMatch(/salt|hash/);
+  expect((await other.call('GET', '/transactions')).body.items).toHaveLength(1);
+  expect((await thief.call('GET', '/transactions')).status).toBe(401);
+  expect((await owner.call('GET', '/transactions')).status).toBe(401);
+  expect((await owner.call('POST', '/auth/login', { email, key: key() })).status).toBe(401);
+  expect((await owner.call('POST', '/auth/login', { email, key: key('d') })).status).toBe(200);
+  expect(await recover()).toMatchObject(wrong);
+
+  // A new code from the settings needs the password and cancels the one before
+  expect((await owner.call('POST', '/me/recovery', { key: key() })).body.error).toBe('wrong_password');
+  const fresh = (await owner.call('POST', '/me/recovery', { key: key('d') })).body.code;
+  expect(await recover({ code: done.body.code })).toMatchObject(wrong);
+  const race = await Promise.all([recover({ code: fresh, newKey: key('e') }), recover({ code: fresh, newKey: key('f') })]);
+  expect(race.map((r) => r.status).sort()).toEqual([200, 400]);
+});
+
+test('guessing a recovery code is cut off after ten tries', async ({ playwright }) => {
+  const a = await client(playwright);
+  const email = await a.register();
+  const b = await client(playwright);
+  const guess = () => b.call('POST', '/auth/recover', { email, code: 'AAAA-AAAA-AAAA-AAAA-AAAA', newKey: key('b') });
+  for (let i = 0; i < 10; i++) expect((await guess()).status).toBe(400);
+  expect((await guess()).status).toBe(429);
 });

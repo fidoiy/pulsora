@@ -13,7 +13,7 @@ It works on phones, tablets and computers, in light and dark themes.
 - **Income and expenses**: add, edit, delete, search, filter by period and category.
 - **Categories**: 16 ready-made ones, plus your own with an icon and a colour.
 - **Currencies**: UZS and nine others. A change of currency converts every record at the official rate, and the way back is exact.
-- **Accounts**: every person sees only their own data. Password change and full account deletion are built in.
+- **Accounts**: every person sees only their own data. Password change, a recovery code and full account deletion are built in.
 - **No paid plans, ads, trackers or paid APIs.**
 
 ## Stack
@@ -100,10 +100,16 @@ switching back restores the exact amounts. If no rates can be loaded, nothing ch
 - Every query is limited to the signed-in person. Changes are accepted only from the site itself.
 - Sign-in attempts and the size of requests are limited, and a strict Content Security Policy blocks foreign scripts.
 
-**There is no password recovery yet**, because it needs an email service. A forgotten password cannot be reset.
+A forgotten password is replaced with a **recovery code**: 100 random bits, shown once after registration, renewed in
+Settings. It works once, and only its hash is stored. Without the code the password cannot be reset, because the app
+has no email service.
 
 ## Font
 
 The interface is set in Neue Montreal by Pangram Pangram. It is a commercial typeface, so its files are not in this
 repository. If you have a licence, put `neue-montreal-400.woff2` and `neue-montreal-500.woff2` into `public/fonts/`.
 Without them the interface uses Geist, which is open source and included.
+
+## Rights
+
+Copyright © 2026 fidoiy. All rights reserved. The code is public to read; please ask before using it in another project.

@@ -12,6 +12,8 @@ export interface User {
   avatar: string;
   currency: string;
   locale: string;
+  /** 1 once there is a code for a forgotten password */
+  recovery: 0 | 1;
 }
 
 export interface Rates {

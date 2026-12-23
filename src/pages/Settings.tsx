@@ -1,4 +1,4 @@
-import { Check, ChevronRight, ChevronsUpDown, CircleDollarSign, Contrast, Languages, LockKeyhole, LogOut, Pencil, ShieldCheck, Trash2, UserRound } from 'lucide-react';
+import { Check, ChevronRight, ChevronsUpDown, CircleDollarSign, Contrast, KeyRound, Languages, LockKeyhole, LogOut, Pencil, ShieldCheck, Trash2, UserRound } from 'lucide-react';
 import { Link } from 'wouter';
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { CURRENCIES } from '../../shared/money';
@@ -182,6 +182,45 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** The password is asked for again, so an unlocked phone is not enough to take the account over. */
+function NewRecoveryCode({ onClose }: { onClose: () => void }) {
+  const { t, error: errorText } = useI18n();
+  const { user, setUser, setCode } = useSession();
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function make(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (!password) return setError('password_required');
+    setBusy(true);
+    setError(null);
+    try {
+      const { code } = await api<{ code: string }>('/me/recovery', { method: 'POST', body: { key: await passwordKey(user!.email, password) } });
+      onClose();
+      setUser({ ...user!, recovery: 1 });
+      setCode(code);
+    } catch (reason) {
+      setError(errorCode(reason));
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet title={t('recovery.code')} onClose={onClose} dock>
+      <form className="editor" onSubmit={make} noValidate>
+        <div className="editor__body">
+          <p>{t(user!.recovery ? 'recovery.replaceText' : 'recovery.makeText')}</p>
+          <PasswordField label={t('settings.currentPassword')} name="current" autoComplete="current-password" autoFocus value={password}
+            maxLength={LIMITS.passwordMax} error={error ? errorText(error) : null} onChange={(event) => setPassword(event.target.value)} />
+        </div>
+        <footer className="editor__foot">
+          <Button type="submit" className="grow" busy={busy} busyLabel={t('common.saving')}>{t('recovery.make')}</Button>
+        </footer>
+      </form>
+    </Sheet>
+  );
+}
+
 function DeleteAccount({ onClose }: { onClose: () => void }) {
   const { t, error: errorText } = useI18n();
   const { user, setUser } = useSession();
@@ -239,7 +278,7 @@ export function Settings() {
   const { user } = useSession();
   const { choice } = useTheme();
   const update = useProfile();
-  const [open, setOpen] = useState<'avatar' | 'currency' | 'name' | 'password' | 'delete' | null>(null);
+  const [open, setOpen] = useState<'avatar' | 'currency' | 'name' | 'password' | 'recovery' | 'delete' | null>(null);
   const out = useSignOut();
   const [saveError, setError] = useState<string | null>(null);
   const error = saveError ?? out.error;
@@ -273,6 +312,7 @@ export function Settings() {
       <ul className="settings__group">
         <li data-color="teal"><button type="button" onClick={() => setOpen('name')}><UserRound {...icon} /><span>{t('settings.fullName')}</span><span className="settings__value">{user!.name}</span>{arrow}</button></li>
         <li data-color="sky"><button type="button" onClick={() => setOpen('password')}><LockKeyhole {...icon} /><span>{t('settings.password')}</span>{arrow}</button></li>
+        <li data-color="coral"><button type="button" onClick={() => setOpen('recovery')}><KeyRound {...icon} /><span>{t('recovery.code')}</span><span className="settings__value">{t(user!.recovery ? 'recovery.on' : 'recovery.off')}</span>{arrow}</button></li>
         <li data-color="violet">
           <PickRow icon={<Contrast {...icon} />} label={t('settings.theme')} value={choice} onChange={(value) => setTheme(value as Theme)}>
             <option value="system">{t('settings.system')}</option>
@@ -299,6 +339,7 @@ export function Settings() {
       {open === 'currency' && <EditCurrency onClose={close} />}
       {open === 'name' && <EditName onClose={close} />}
       {open === 'password' && <ChangePassword onClose={close} />}
+      {open === 'recovery' && <NewRecoveryCode onClose={close} />}
       {open === 'delete' && <DeleteAccount onClose={close} />}
     </div>
   );

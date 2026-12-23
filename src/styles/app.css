@@ -592,6 +592,7 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: 
 .auth__form .btn { width: 100%; margin-top: 6px; }
 .auth__other { margin-top: 10px; font-size: .9375rem; text-align: center; color: var(--ink-2); }
 .auth__other a { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; font-weight: 500; color: var(--ink); }
+.auth__forgot { margin-top: 0; } .auth__forgot a { font-weight: 400; color: var(--ink-2); }
 .auth__other a:hover { text-decoration: underline; text-underline-offset: 4px; }
 .auth__sign { display: none; }
 /* A field with its icon inside */
@@ -965,3 +966,8 @@ body::before { content: ''; position: fixed; inset: 0; z-index: -1; background: 
 .currencies label:has(:checked) svg { opacity: 1; }
 .currencies label:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: -2px; }
 @media (hover: hover) { .currencies label:not(:has(:checked)):hover { background: var(--soft); } }
+
+/* ---------- Recovery code ---------- */
+.recovery { gap: 16px; }
+.recovery > p:first-child { line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
+.recovery__code { padding: 18px 12px; border-radius: 16px; background: var(--soft); font-size: clamp(.8125rem, 4.4vw, 1.25rem); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; text-align: center; letter-spacing: .02em; user-select: all; }

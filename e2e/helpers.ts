@@ -36,6 +36,7 @@ export async function register(page: Page, email = freshEmail()) {
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('button', { name: 'I saved it' }).click();
   await expect(page.getByRole('heading', { name: 'Start with one record' })).toBeVisible();
   return email;
 }

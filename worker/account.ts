@@ -2,13 +2,14 @@ import { Hono, type Context } from 'hono';
 import { parseAvatar, randomAvatar } from '../shared/avatars';
 import { DEFAULT_CATEGORIES } from '../shared/categories';
 import { conversionFactor, CURRENCIES, DEFAULT_CURRENCY, MAX_AMOUNT } from '../shared/money';
+import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
 import type { User } from '../shared/types';
 import { checkEmail, checkName, normalizeEmail } from '../shared/validation';
 import type { AppEnv } from './env';
 import { fail, readBody, requireUser } from './http';
 import { readRates } from './rates';
 import {
-  allowAttempt, clearAttempts, clearCookie, clientIp, hashKey, isKey, randomHex, readSession, removeExpired, sameHash, sha256,
+  allowAttempt, clearAttempts, clearCookie, clientIp, hashKey, hashRecovery, isKey, randomHex, readSession, removeExpired, sameHash, sha256,
   startSession,
 } from './security';
 
@@ -31,7 +32,8 @@ account.post('/auth/register', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
 
-  const user: User = { id: crypto.randomUUID(), email, name, avatar: randomAvatar(), currency: DEFAULT_CURRENCY, locale: 'en' };
+  const user: User = { id: crypto.randomUUID(), email, name, avatar: randomAvatar(), currency: DEFAULT_CURRENCY, locale: 'en', recovery: 1 };
+  const code = newRecoveryCode();
   const salt = randomHex(16);
   const now = Date.now();
   const defaults = DEFAULT_CATEGORIES.map((category, position) => ({ ...category, position, id: crypto.randomUUID() }));
@@ -39,8 +41,8 @@ account.post('/auth/register', async (c) => {
     // One batch is one transaction: an account never exists without its categories.
     await c.env.DB.batch([
       c.env.DB.prepare(
-        'INSERT INTO users (id, email, name, avatar, salt, password_hash, currency, locale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ).bind(user.id, email, name, user.avatar, salt, await hashKey(salt, body.key), user.currency, user.locale, now),
+        'INSERT INTO users (id, email, name, avatar, salt, password_hash, currency, locale, recovery_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(user.id, email, name, user.avatar, salt, await hashKey(salt, body.key), user.currency, user.locale, await hashRecovery(readRecoveryCode(code)!), now),
       c.env.DB.prepare(
         `INSERT INTO categories (id, user_id, type, slug, icon, color, position, created_at)
          SELECT value ->> 'id', ?1, value ->> 'type', value ->> 'slug', value ->> 'icon', value ->> 'color', value ->> 'position', ?2
@@ -52,7 +54,7 @@ account.post('/auth/register', async (c) => {
     throw error;
   }
   await startSession(c, user.id);
-  return c.json({ user }, 201);
+  return c.json({ user, code }, 201);
 });
 
 account.post('/auth/login', async (c) => {
@@ -66,7 +68,7 @@ account.post('/auth/login', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
   const row = await db
-    .prepare('SELECT id, email, name, avatar, currency, locale, salt, password_hash FROM users WHERE email = ?')
+    .prepare("SELECT id, email, name, avatar, currency, locale, recovery_hash <> '' AS recovery, salt, password_hash FROM users WHERE email = ?")
     .bind(email)
     .first<User & { salt: string; password_hash: string }>();
   // Hash even for an unknown address, so the answer takes the same time.
@@ -77,6 +79,37 @@ account.post('/auth/login', async (c) => {
   c.executionCtx.waitUntil(removeExpired(db));
   const { salt: _salt, password_hash: _hash, ...user } = row;
   return c.json({ user });
+});
+
+/** A new password for the code kept since registration. The code works once and is replaced by a new one. */
+account.post('/auth/recover', async (c) => {
+  const body = await readBody(c);
+  const email = normalizeEmail(body.email);
+  if (!isKey(body.newKey)) return fail(c, 400, 'invalid_request');
+  const code = readRecoveryCode(body.code);
+  if (checkEmail(email) || !code) return fail(c, 400, 'wrong_recovery', 'code');
+  const db = c.env.DB;
+  const ip = clientIp(c);
+  const accountKey = `recover:${await sha256(`${ip}|${email}`)}`;
+  if (!(await allowAttempt(db, accountKey, 10, 15 * MINUTE)) || !(await allowAttempt(db, `login:${ip}`, 200, 15 * MINUTE))) {
+    return fail(c, 429, 'too_many_attempts');
+  }
+  const salt = randomHex(16);
+  const next = newRecoveryCode();
+  // One statement checks and replaces the code, so it can never be used twice.
+  const user = await db
+    .prepare(
+      `UPDATE users SET salt = ?, password_hash = ?, recovery_hash = ? WHERE email = ? AND recovery_hash = ?
+       RETURNING id, email, name, avatar, currency, locale, 1 AS recovery`,
+    )
+    .bind(salt, await hashKey(salt, body.newKey), await hashRecovery(readRecoveryCode(next)!), email, await hashRecovery(code))
+    .first<User>();
+  if (!user) return fail(c, 400, 'wrong_recovery', 'code');
+  // Whoever knew the old password is signed out everywhere.
+  await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();
+  await clearAttempts(db, accountKey);
+  await startSession(c, user.id);
+  return c.json({ user, code: next });
 });
 
 account.post('/auth/logout', async (c) => {
@@ -122,7 +155,7 @@ account.patch('/me', async (c) => {
   const changes = [
     c.env.DB.prepare(
       `UPDATE users SET name = COALESCE(?1, name), avatar = COALESCE(?2, avatar), currency = COALESCE(?3, currency), locale = COALESCE(?4, locale)
-       WHERE id = ?5 RETURNING id, email, name, avatar, currency, locale`,
+       WHERE id = ?5 RETURNING id, email, name, avatar, currency, locale, recovery_hash <> '' AS recovery`,
     ).bind(change.name ?? null, change.avatar ?? null, change.currency ?? null, change.locale ?? null, user.id),
   ];
   if (change.currency) {
@@ -173,6 +206,15 @@ account.post('/me/password', async (c) => {
     c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').bind(c.var.user.id, c.var.tokenHash),
   ]);
   return c.body(null, 204);
+});
+
+/** Makes a new code; the one before stops working. */
+account.post('/me/recovery', async (c) => {
+  const denied = await confirmPassword(c, (await readBody(c)).key);
+  if (denied) return denied;
+  const code = newRecoveryCode();
+  await c.env.DB.prepare('UPDATE users SET recovery_hash = ? WHERE id = ?').bind(await hashRecovery(readRecoveryCode(code)!), c.var.user.id).run();
+  return c.json({ code });
 });
 
 account.delete('/me', async (c) => {

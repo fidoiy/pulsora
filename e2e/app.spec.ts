@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { periodOf, shiftPeriod, toDateString } from '../shared/dates';
-import { newPage, PASSWORD, register, signIn } from './helpers';
+import { freshEmail, newPage, PASSWORD, register, signIn } from './helpers';
 
 const problems = new WeakMap<Page, string[]>();
 test.beforeEach(({ page }) => {
@@ -444,4 +444,43 @@ test('a page that breaks says so instead of going blank', async ({ page }) => {
   await expect(page.getByText('No expenses yet')).toBeVisible();
   // The crash above was on purpose.
   problems.get(page)!.length = 0;
+});
+
+test('a forgotten password is replaced with the recovery code', async ({ page, browser }) => {
+  const email = freshEmail();
+  await page.goto('/register');
+  await page.getByLabel('Name').fill('Aziza');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(sheet(page).getByRole('heading', { name: 'Save your recovery code' })).toBeVisible();
+  const code = await page.getByTestId('recovery-code').innerText();
+  await noSideScroll(page);
+  await sheet(page).getByRole('button', { name: 'I saved it' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+
+  const other = await newPage(browser);
+  await other.goto('/login');
+  await other.getByRole('link', { name: 'Forgot password?' }).click();
+  await other.getByLabel('Email').fill(email);
+  await other.getByLabel('Recovery code').fill('1234');
+  await other.getByLabel('New password', { exact: true }).fill('a new password 9');
+  await other.getByRole('button', { name: 'Save and sign in' }).click();
+  await expect(other.getByText('Enter the 20 letters and numbers of the code.')).toBeVisible();
+  await other.getByLabel('Recovery code').fill('AAAA-AAAA-AAAA-AAAA-AAAA');
+  await other.getByRole('button', { name: 'Save and sign in' }).click();
+  await expect(other.getByText('The email or the recovery code is wrong.')).toBeVisible();
+  await noSideScroll(other);
+  await other.getByLabel('Recovery code').fill(code.toLowerCase());
+  await other.getByRole('button', { name: 'Save and sign in' }).click();
+  await expect(other.getByTestId('recovery-code')).not.toHaveText(code);
+  await sheet(other).getByRole('button', { name: 'I saved it' }).click();
+
+  // A new one from the settings
+  await go(other, 'Settings');
+  await other.getByRole('button', { name: /^Recovery code/ }).click();
+  await sheet(other).getByLabel('Current password').fill('a new password 9');
+  await sheet(other).getByRole('button', { name: 'Make a new code' }).click();
+  await expect(other.getByTestId('recovery-code')).toHaveText(/^([0-9A-Z]{4}-){4}[0-9A-Z]{4}$/);
+  await other.context().close();
 });

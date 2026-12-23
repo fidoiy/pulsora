@@ -7,6 +7,7 @@ import { Logo } from './icons';
 import { Avatar } from './Avatar';
 import { BackBar } from './Back';
 import { Credits } from './Credits';
+import { RecoveryCode } from './RecoveryCode';
 import { useSession } from '../lib/session';
 import { Sidebar, useSidebar } from './Sidebar';
 import { TransactionEditor, type EditorTarget } from './TransactionEditor';
@@ -28,7 +29,7 @@ export function ThemeButton() {
 export function Layout({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const [path] = useLocation();
-  const { user } = useSession();
+  const { user, code, setCode } = useSession();
   const [editor, setEditor] = useState<(EditorTarget & { id: number }) | null>(null);
   const opener = useRef<Element | null>(null);
   const main = useRef<HTMLElement>(null);
@@ -105,6 +106,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <span className="dock__mark" data-color={links[at]!.color} style={{ '--at': at < 2 ? at : at + 1, opacity: current < 0 ? 0 : 1 } as object} />
       </nav>}
       {editor && <TransactionEditor key={editor.id} target={editor} onClose={close} />}
+      {code && <RecoveryCode code={code} onClose={() => setCode(null)} />}
     </EditorContext>
   );
 }

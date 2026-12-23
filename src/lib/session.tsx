@@ -10,6 +10,9 @@ interface Session {
   /** True after the server ended the session, so the sign-in page can explain why */
   expired: boolean;
   setUser: (user: User | null) => void;
+  /** A new recovery code, until the person has seen it. It is never stored. */
+  code: string | null;
+  setCode: (code: string | null) => void;
   retry: () => void;
 }
 
@@ -19,10 +22,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUserState] = useState<User | null | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
+  const [code, setCode] = useState<string | null>(null);
 
   const setUser = useCallback((next: User | null) => {
     setExpired(false);
     setUserState(next);
+    if (!next) setCode(null);
   }, []);
 
   const retry = useCallback(() => {
@@ -36,6 +41,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setSignedOutHandler(() => {
       setExpired(true);
+      setCode(null);
       setUserState(null);
     });
     // Changed on another device: the sums already come in the new currency, so its name must change with them.
@@ -43,7 +49,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     retry();
   }, [retry]);
 
-  const value = useMemo(() => ({ user, error, expired, setUser, retry }), [user, error, expired, setUser, retry]);
+  const value = useMemo(() => ({ user, error, expired, setUser, code, setCode, retry }), [user, error, expired, setUser, code, retry]);
   return <SessionContext value={value}>{children}</SessionContext>;
 }
 
