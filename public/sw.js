@@ -62,5 +62,5 @@ self.addEventListener('fetch', (event) => {
   const { origin, pathname } = new URL(request.url);
   if (request.method !== 'GET' || origin !== self.location.origin || pathname.startsWith('/api/') || pathname.startsWith('/cdn-cgi/')) return;
   if (request.mode === 'navigate') event.respondWith(page(event));
-  else if (/^\/(assets|fonts)\/|^\/(theme\.js|dots\.woff2|icon[^/]*|manifest\.webmanifest)$/.test(pathname)) event.respondWith(file(request, pathname));
+  else if (/^\/assets\/|^\/(theme\.js|dots\.woff2|icon[^/]*|manifest\.webmanifest)$/.test(pathname)) event.respondWith(file(request, pathname));
 });

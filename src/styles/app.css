@@ -351,7 +351,7 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 .total__wallets [data-wallet='visa'].wallet-badge .wallet__mark { height: 13px; } .total__wallets [data-wallet='mastercard'].wallet-badge .wallet__mark { height: 20px; }
 .total__wallets .wallet-badge .wallet__mark { max-width: 46px; }
 .total__wallet { display: flex; gap: 6px; min-width: 0; font-size: .8125rem; color: var(--ink-2); }
-.total__wallet > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .total__wallet small { font-size: inherit; opacity: .75; }
+.total__wallet > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .total__wallet small { font-size: inherit; }
 .total__wallets b { font-size: 1.0625rem; font-weight: 400; color: var(--ink); white-space: nowrap; } .total__wallets b span { color: var(--ink-2); }
 
 /* ---------- Overview ---------- */
@@ -653,7 +653,7 @@ button.wallet:active { transform: scale(.97); }
 .chart__columns [data-on] i::after { content: ''; position: absolute; top: 0; bottom: 0; left: calc(50% - .75px); width: 1.5px; background: #fff; }
 .chart__columns b { z-index: 1; }
 .chart__columns small { padding-top: 8px; font-size: .75rem; line-height: 1.3; text-align: center; white-space: nowrap; color: var(--ink-2); } .chart__columns [data-on] small { font-weight: 500; color: var(--bad); }
-@media (max-width: 350px) { .needs ul { gap: 6px !important; } .needs li { padding-inline: 10px !important; } .pace__period { gap: 6px; padding: 5px 10px; font-size: .75rem; } }
+@media (max-width: 350px) { .dock__link { font-size: .625rem !important; letter-spacing: 0; } .record__amount > span { display: none; } .needs ul { gap: 6px !important; } .needs li { padding-inline: 10px !important; } .pace__period { gap: 6px; padding: 5px 10px; font-size: .75rem; } }
 @container (max-width: 400px) { :is([data-many], [data-long]) .chart__columns [data-second] small { visibility: hidden; } }
 @keyframes grow { from { transform: scaleY(0); } }
 .tooltip { position: absolute; top: 0; z-index: 2; display: grid; gap: 4px; width: max-content; padding: 10px 14px; border-radius: 14px; background: var(--dock); box-shadow: inset 0 0 0 1px var(--line), var(--shadow); font-size: .8125rem; line-height: 1.35; pointer-events: none; }
@@ -1028,7 +1028,8 @@ body:has(.offline) .offline-note { display: none; }
   .main[data-sliding] > .page { will-change: transform; }
   .dock { touch-action: none; -webkit-touch-callout: none; }
   .main[data-sliding] ~ .dock :is(.dock__add, .dock__link svg) { transform: none; }
-  .main > .beside { position: absolute; width: 100%; height: 100dvh; padding: 8px 20px 0; overflow: clip; animation: none; }
+  /* It ends at the bottom of the screen, 68px less for the header: longer, it made a short page scroll and jump back. */
+  .main > .beside { position: absolute; width: 100%; height: calc(100dvh - 68px); padding: 8px 20px 0; overflow: clip; animation: none; }
   .main { padding: 8px 20px calc(108px + var(--dock-gap)); }
   .main:has(~ .dock[data-gone]) { padding-bottom: calc(32px + var(--dock-gap)); }
   .dock { position: fixed; z-index: 30; left: 50%; bottom: var(--dock-gap); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: min(400px, 100vw - 24px); height: 66px; padding: 0 8px; transform: translateX(-50%); }
@@ -1161,7 +1162,7 @@ body:has(.offline) .offline-note { display: none; }
 .privacy h2 { font-size: 1.5rem; line-height: 1.25; letter-spacing: -.01em; color: var(--ink); }
 .privacy ul { display: grid; gap: 8px; padding-left: 20px; list-style: disc; }
 .privacy strong { color: var(--ink); }
-.privacy section a { color: var(--c); }
+.privacy section a { color: var(--c); font-weight: 500; }
 @media (hover: hover) { .privacy section a:hover { text-decoration: underline; text-underline-offset: 4px; } }
 @media (max-width: 860px) {
   .privacy .page-head { margin-top: 0; } .auth .privacy .page-head { margin-top: 28px; }

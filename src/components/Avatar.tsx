@@ -64,7 +64,7 @@ export function EditAvatar({ user, onSave, onClose }: { user: User; onSave: (ava
               </label>
               {AVATAR_SHAPES.map((value) => (
                 <label key={value} className="icon-choice">
-                  <input type="radio" name="avatar-icon" aria-label={t('avatar.option', { name: value })} checked={picture?.shape === value} onChange={() => setAvatar(`${value}:${color}`)} />
+                  <input type="radio" name="avatar-icon" aria-label={t('avatar.option', { name: t(`shapes.${value}`) })} checked={picture?.shape === value} onChange={() => setAvatar(`${value}:${color}`)} />
                   <span><Shape name={value} /></span>
                 </label>
               ))}

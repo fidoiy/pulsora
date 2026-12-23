@@ -80,7 +80,7 @@ export function CategoryEditor({ type, category, onClose, onAdded, onDeleted }: 
             <div className="icon-grid">
               {CATEGORY_ICONS.map((value) => (
                 <label key={value} className="icon-choice">
-                  <input type="radio" name={`${group}-icon`} aria-label={t('categoryPage.iconOption', { name: value })} checked={value === icon} onChange={() => setIcon(value)} />
+                  <input type="radio" name={`${group}-icon`} aria-label={t('categoryPage.iconOption', { name: t(`icons.${value}`) })} checked={value === icon} onChange={() => setIcon(value)} />
                   <span><CategoryGlyph name={value} size={20} /></span>
                 </label>
               ))}

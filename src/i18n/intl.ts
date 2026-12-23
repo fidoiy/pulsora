@@ -34,7 +34,7 @@ export function dateFormat(locale: string, style: DateStyle): DateFormat {
   if (locale !== 'uz') {
     const own = new Intl.DateTimeFormat(locale, style);
     // Russian adds "г." after a year; the number says it already.
-    const plain = (text: string) => text.replace(/\s?г\.$/, '');
+    const plain = (text: string) => text.replace(/\s?г\.(?=\s|$)/g, '');
     if (locale === 'ru' && style.month === 'short' && !style.day) {
       const brief = (date: Date | number) => `${RU_MONTHS[new Date(date).getMonth()]}${style.year ? ` ${new Date(date).getFullYear()}` : ''}`;
       return { format: brief, formatRange: (from, to) => `${brief(from)} – ${brief(to)}` };

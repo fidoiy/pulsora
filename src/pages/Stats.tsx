@@ -145,11 +145,13 @@ function Pace({ data, now, onOpen }: { data: Summary; now: string; onOpen: (mont
   const lastSlot = lastSlotOf(data, now);
   const chart = usePaceColumns(data, now);
   const words = { percent: format.percent(Math.abs(share)), period: previousIsPartial ? t('overview.sameDays', { period: previousName }) : previousName };
+  const compared = t(same ? 'overview.paceSame' : share > 0 ? 'overview.paceMore' : 'overview.paceLess', words);
   // The corner holds the period; between two dates it is free, so the answer stands there.
   const answer = before > 0 && (
     <p className="pace__answer">
       {!same && <Trend up={share > 0} good={share < 0}>{null}</Trend>}
-      <span>{t(same ? 'overview.paceSame' : share > 0 ? 'overview.paceMore' : 'overview.paceLess', words)}</span>
+      {/* In Uzbek the sentence begins with the period, whose name is a small letter. */}
+      <span>{compared.charAt(0).toUpperCase() + compared.slice(1)}</span>
     </p>
   );
 
@@ -163,7 +165,7 @@ function Pace({ data, now, onOpen }: { data: Summary; now: string; onOpen: (mont
         <>
           <p className="pace__sum" style={{ '--length': format.money(spent).length } as object}><Count id="pace" text={format.number(spent)} /> <small>{format.unit}</small></p>
           {view !== 'range' && answer}
-          {chart ? <Columns key={view === 'month' ? chart.columns[0]!.label : period} label={t('overview.pace')} name={t('common.expenses')} columns={chart.columns} lit={chart.lit} format={format} onOpen={onOpen} /> : <div className="chart" />}
+          {chart ? <Columns key={view === 'month' ? chart.columns[0]!.label : period} label={t('overview.pace')} name={t('nav.expenses')} columns={chart.columns} lit={chart.lit} format={format} onOpen={onOpen} /> : <div className="chart" />}
           <p className="pace__average">{t(view === 'year' ? 'overview.averageMonth' : 'overview.averageDay', { sum: `${format.rounded(lastSlot ? spent / lastSlot : 0)}\u00a0${format.unit}` })}</p>
         </>
       )}
@@ -192,7 +194,7 @@ function SaveStats({ data }: { data: Summary }) {
         name: format.slot(view, period, slot), date: view === 'year' ? null : addDays(periodRange(view, period).from, slot - 1), income, expense,
       })),
       words: {
-        income: t('common.income'), expense: t('common.expenses'), net: t('overview.net'), slot: t(view === 'year' ? 'overview.month' : 'editor.date'),
+        income: t('nav.income'), expense: t('nav.expenses'), net: t('overview.net'), slot: t(view === 'year' ? 'overview.month' : 'editor.date'),
         category: t('history.category'), amount: t('editor.amount'), currency: t('wallet.currency'), total: t('history.total'), needs: t('needs.title'),
       },
     };
@@ -273,7 +275,7 @@ function Report({ data, stale, now, onOpen }: { data: Summary; stale: boolean; n
           const Icon = type === 'income' ? ArrowDownLeft : ArrowUpRight;
           const difference = change(type);
           return (
-            <Stat key={type} label={t(type === 'income' ? 'common.income' : 'common.expenses')} value={data.current[type]} tone={type}
+            <Stat key={type} label={t(type === 'income' ? 'nav.income' : 'nav.expenses')} value={data.current[type]} tone={type}
               icon={<Icon className="stat__icon" data-tone={type} size={20} strokeWidth={2} aria-hidden="true" />}>
               {difference && <Trend up={difference.up} good={difference.good}><span aria-hidden="true"><Count id={`change-${type}`} text={difference.size} /></span><span className="sr-only">{difference.text}</span></Trend>}
             </Stat>

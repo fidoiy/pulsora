@@ -21,7 +21,7 @@ export function Categories() {
       </header>
       <div className="toolbar">
         <Segmented label={t('editor.type')} value={type} onChange={setType}
-          options={[{ value: 'income', label: t('common.income') }, { value: 'expense', label: t('common.expenses') }]} />
+          options={[{ value: 'income', label: t('nav.income') }, { value: 'expense', label: t('nav.expenses') }]} />
         <Button variant="line" onClick={() => setEditing({})}><Plus size={18} strokeWidth={2} aria-hidden="true" />{t('categoryPage.new')}</Button>
       </div>
       {list ? (

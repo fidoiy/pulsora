@@ -8,7 +8,7 @@ import { Button, Field, FormError, PasswordField, Select, Sheet } from '../compo
 import { Flag } from '../components/flags';
 import { LANGUAGES, useI18n } from '../i18n';
 import { currencyName, DIGITS } from '../i18n/intl';
-import { api, errorCode } from '../lib/api';
+import { api, ApiError, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
 import { useFormat } from '../lib/format';
 import { passwordKey } from '../lib/password';
@@ -45,7 +45,7 @@ function EditName({ onClose }: { onClose: () => void }) {
   const form = useRef<HTMLFormElement>(null);
   // After the window has opened: it gives the focus to its close button first.
   useEffect(() => form.current!.querySelector<HTMLInputElement>('[name=name]')!.focus(), []);
-  const [error, setError] = useState<{ code: string; field: 'name' | 'lastName' } | null>(null);
+  const [error, setError] = useState<{ code: string; field?: string } | null>(null);
   const text = (field: string) => (error?.field === field ? errorText(error.code) : null);
   const [busy, setBusy] = useState(false);
 
@@ -64,7 +64,7 @@ function EditName({ onClose }: { onClose: () => void }) {
       await update(next);
       onClose();
     } catch (reason) {
-      setError({ code: errorCode(reason), field: 'lastName' });
+      setError({ code: errorCode(reason), field: reason instanceof ApiError ? reason.field : undefined });
       setBusy(false);
     }
   }
@@ -77,6 +77,7 @@ function EditName({ onClose }: { onClose: () => void }) {
             onChange={(event) => { setName(event.target.value); setError(null); }} />
           <Field label={t('settings.lastName')} name="lastName" autoComplete="family-name" maxLength={LIMITS.name} value={lastName} error={text('lastName')}
             onChange={(event) => { setLastName(event.target.value); setError(null); }} />
+          <FormError>{error && !error.field ? errorText(error.code) : null}</FormError>
         </div>
         <footer className="editor__foot">
           <Button type="submit" className="grow" busy={busy} busyLabel={t('common.saving')}>{t('common.save')}</Button>

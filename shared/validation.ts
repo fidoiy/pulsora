@@ -80,7 +80,7 @@ export interface CategoryInput {
 
 export function checkCategory(body: Record<string, unknown>): Checked<CategoryInput> {
   const name = text(body.name);
-  if (!name) return { ok: false, field: 'name', error: 'name_required' };
+  if (!name) return { ok: false, field: 'name', error: 'category_name_required' };
   if (name.length > LIMITS.category) return { ok: false, field: 'name', error: 'too_long' };
   const { icon, color } = body;
   if (!(CATEGORY_ICONS as readonly unknown[]).includes(icon)) return { ok: false, field: 'icon', error: 'invalid_request' };

@@ -149,7 +149,7 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
         {links.map(({ href, color }) => (href === path
           ? <div key={href} className="page" data-page={color}>{drawn.get(href)}</div>
           : href === beside?.path ? <div key={href} className="page beside" data-page={color} inert aria-hidden="true" style={{ top: beside.top, left: `${beside.side * 100}%` }}>{drawn.get(href)}</div>
-          : push?.moving && href === push.from && <div key={href} className="page beside leaving" data-page={color} inert aria-hidden="true" style={{ top: -push.top, height: `calc(100dvh + ${push.top}px)` }}>{drawn.get(href)}</div>))}
+          : push?.moving && href === push.from && <div key={href} className="page beside leaving" data-page={color} inert aria-hidden="true" style={{ top: -push.top, height: `calc(100dvh - 68px + ${push.top}px)` }}>{drawn.get(href)}</div>))}
         {current < 0 && <div key="other" className="page" data-pushed={push ? '' : undefined}>{children}</div>}
       </main>
       <Credits />

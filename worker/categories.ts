@@ -8,6 +8,14 @@ const MAX_CATEGORIES = 200;
 
 export const categories = new Hono<AppEnv>();
 
+/** The index of the database sees only Latin capitals, so "Еда" and "еда" are compared here. A category that keeps its name is never refused. */
+async function nameIsTaken(db: D1Database, userId: string, name: string, type: string | null, id = '') {
+  const { results } = await db.prepare('SELECT id, name FROM categories WHERE user_id = ?1 AND type = COALESCE(?2, (SELECT type FROM categories WHERE id = ?3 AND user_id = ?1))')
+    .bind(userId, type, id).all<{ id: string; name: string }>();
+  const same = (other: string) => other.toLowerCase() === name.toLowerCase();
+  return !results.some((row) => row.id === id && same(row.name)) && results.some((row) => same(row.name));
+}
+
 const isDuplicate = (error: unknown) => String(error).includes('UNIQUE constraint failed');
 
 categories.get('/', async (c) => {
@@ -27,6 +35,7 @@ categories.post('/', async (c) => {
   const checked = checkCategory(body);
   if (!checked.ok) return fail(c, 400, checked.error, checked.field);
   const { name, icon, color, need } = checked.value;
+  if (await nameIsTaken(c.env.DB, c.var.user.id, name, body.type)) return fail(c, 409, 'category_exists', 'name');
   const id = crypto.randomUUID();
   try {
     const { meta } = await c.env.DB.prepare(
@@ -52,6 +61,7 @@ categories.put('/:id', async (c) => {
   const { name, icon, color, need } = checked.value;
   // A built-in category keeps its translated name unless the person really changed it.
   const keepTranslation = body.keepName === true;
+  if (!keepTranslation && (await nameIsTaken(c.env.DB, c.var.user.id, name, null, c.req.param('id')))) return fail(c, 409, 'category_exists', 'name');
   try {
     const { meta } = await c.env.DB.prepare(
       `UPDATE categories SET name = CASE WHEN ?1 AND slug IS NOT NULL THEN name ELSE ?2 END, icon = ?3, color = ?4, need = CASE type WHEN 'expense' THEN COALESCE(?7, need) END
