@@ -1,9 +1,9 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
-import { BackBar } from '../components/Back';
+import { BackButton } from '../components/Back';
 import { Logo } from '../components/icons';
 import { Credits } from '../components/Credits';
-import { ThemeButton } from '../components/Layout';
+import { LanguagePicker } from '../components/LanguagePicker';
 import { useI18n } from '../i18n';
 
 /** Pages that open without an account stand in this frame. */
@@ -14,11 +14,13 @@ export function PublicFrame({ children }: { children: ReactNode }) {
     <div className="auth">
       <header className="auth__top">
         <Link href="/login" aria-label={t('app.name')}><Logo /></Link>
-        <ThemeButton />
+        <div className="header__end">
+          {path === '/privacy' && <BackButton href="/login" />}
+          <LanguagePicker />
+        </div>
       </header>
       <main className="main">{children}</main>
       <Credits privacy={path !== '/privacy'} />
-      {path === '/privacy' && <BackBar />}
     </div>
   );
 }
@@ -43,26 +45,39 @@ export function NotFound() {
   );
 }
 
-const PARTS = ['store', 'use', 'password', 'browser', 'place', 'remove'] as const;
+/** Text whose words between two stars stand out. */
+const Marked = ({ text }: { text: string }) => text.split('**').map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
 
-/** Plain text: a heading and a few sentences for every part. */
+/** A large title, the promise, then short parts one under another. */
 export function Privacy() {
   const { t } = useI18n();
+  const list = (text: string) => <ul>{text.split('\n').map((line) => <li key={line}><Marked text={line} /></li>)}</ul>;
   return (
     <article className="privacy">
       <header className="page-head"><h1>{t('privacy.title')}</h1></header>
-      <p className="privacy__lead">{t('privacy.lead')}</p>
-      {PARTS.map((part) => (
-        <section key={part}>
-          <h2>{t(`privacy.${part}`)}</h2>
-          <p>{t(`privacy.${part}Text`)}</p>
-        </section>
-      ))}
+      <p className="privacy__date">{t('privacy.updated')}</p>
+      <p className="privacy__lead"><Marked text={t('privacy.lead')} /></p>
+      <section>
+        <h2>{t('privacy.store')}</h2>
+        {list(t('privacy.storeList'))}
+        <p><Marked text={t('privacy.storeText')} /></p>
+      </section>
+      <section>
+        <h2>{t('privacy.use')}</h2>
+        {list(t('privacy.useList'))}
+      </section>
+      <section>
+        <h2>{t('privacy.place')}</h2>
+        <p><Marked text={t('privacy.placeText')} /></p>
+      </section>
+      <section>
+        <h2>{t('privacy.remove')}</h2>
+        <p><Marked text={t('privacy.removeText')} /></p>
+      </section>
       <section>
         <h2>{t('privacy.contact')}</h2>
-        <p>{t('privacy.contactText')} <a href="https://t.me/asrorshef" target="_blank" rel="noopener">@asrorshef</a></p>
+        <p>{t('privacy.contactText')} <a href="https://t.me/asrorshef" target="_blank" rel="noopener" data-color="blue">{t('privacy.contactLink')}</a></p>
       </section>
-      <p className="privacy__date">{t('privacy.updated')}</p>
     </article>
   );
 }

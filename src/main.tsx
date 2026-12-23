@@ -17,10 +17,10 @@ document.addEventListener('mousedown', (event) => {
   if (event.detail > 1 && onControl && !target.closest('input, select, textarea')) event.preventDefault();
 });
 
-// Fingers need no focus ring; the first press of a key that moves the focus brings it back.
+// A finger or a mouse needs no focus ring, also when a closed window gives the focus back; the first press of a key that moves the focus brings it back.
 const root = document.documentElement;
-window.addEventListener('pointerdown', (event) => root.toggleAttribute('data-touch', event.pointerType === 'touch'), true);
-window.addEventListener('keydown', (event) => /^(Tab|Arrow)/.test(event.key) && root.removeAttribute('data-touch'), true);
+window.addEventListener('pointerdown', () => root.setAttribute('data-pointer', ''), true);
+window.addEventListener('keydown', (event) => /^(Tab|Arrow)/.test(event.key) && root.removeAttribute('data-pointer'), true);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

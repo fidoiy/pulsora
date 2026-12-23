@@ -4,6 +4,7 @@ import { DEFAULT_CATEGORIES } from '../shared/categories';
 import { conversionFactor, CURRENCIES, DEFAULT_CURRENCY, MAX_AMOUNT } from '../shared/money';
 import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
 import type { User } from '../shared/types';
+import { isLocale } from '../shared/locales';
 import { modernUzbek } from '../shared/uzbek';
 import { checkEmail, checkLastName, checkName, normalizeEmail } from '../shared/validation';
 import type { AppEnv } from './env';
@@ -40,7 +41,7 @@ account.post('/auth/register', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
 
-  const user: User = { id: crypto.randomUUID(), email, name, lastName, avatar: randomAvatar(), currency: DEFAULT_CURRENCY, locale: 'en', recovery: 1, admin: 0 };
+  const user: User = { id: crypto.randomUUID(), email, name, lastName, avatar: randomAvatar(), currency: DEFAULT_CURRENCY, locale: isLocale(body.locale) ? body.locale : 'en', recovery: 1, admin: 0 };
   const code = newRecoveryCode();
   const salt = randomHex(16);
   const now = Date.now();
@@ -181,7 +182,7 @@ account.patch('/me', async (c) => {
     if (body.currency !== user.currency) change.currency = body.currency;
   }
   if (body.locale !== undefined) {
-    if (typeof body.locale !== 'string' || !/^[a-z]{2}$/.test(body.locale)) return fail(c, 400, 'invalid_request', 'locale');
+    if (!isLocale(body.locale)) return fail(c, 400, 'invalid_request', 'locale');
     change.locale = body.locale;
   }
   const changes = [
@@ -254,6 +255,15 @@ account.post('/me/recovery', async (c) => {
   const code = newRecoveryCode();
   await c.env.DB.prepare('UPDATE users SET recovery_hash = ? WHERE id = ?').bind(await hashRecovery(readRecoveryCode(code)!), c.var.user.id).run();
   return c.json({ code });
+});
+
+/** Erases every record and card, so cash is 0 again. The account, its categories and settings stay. */
+account.delete('/me/data', async (c) => {
+  const denied = await confirmPassword(c, (await readBody(c)).key);
+  if (denied) return denied;
+  const { id } = c.var.user;
+  await c.env.DB.batch(['transactions', 'wallets'].map((table) => c.env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)));
+  return c.body(null, 204);
 });
 
 account.delete('/me', async (c) => {

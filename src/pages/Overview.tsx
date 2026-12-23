@@ -170,8 +170,8 @@ export function Overview() {
           <h2><Words text={t('overview.welcome')} /></h2>
           <p>{t('overview.welcomeText')}</p>
           <div className="btns">
-            <Button onClick={() => openEditor({ type: 'income' })}>{t('overview.addIncome')}</Button>
-            <Button variant="line" onClick={() => openEditor({ type: 'expense' })}>{t('overview.addExpense')}</Button>
+            <Button data-type="income" onClick={() => openEditor({ type: 'income' })}><ArrowDownLeft size={16} strokeWidth={2} aria-hidden="true" />{t('overview.addIncome')}</Button>
+            <Button data-type="expense" onClick={() => openEditor({ type: 'expense' })}><ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />{t('overview.addExpense')}</Button>
           </div>
         </section>
       ) : (

@@ -24,8 +24,15 @@ export const checkLastName = (name: string) => (name.length > LIMITS.name ? 'too
 
 export const fullName = ({ name, lastName }: { name: string; lastName: string }) => `${name} ${lastName}`.trim();
 
+/** English letters, numbers and the symbols of an English keyboard: these can be typed on any device. */
+export const isLatin = (text: string) => /^[ -~]*$/.test(text);
+
+/** Begun, but not long enough yet */
+export const isShort = (password: string) => password.length > 0 && password.length < LIMITS.password;
+
+/** Only for a new password. An older one with other letters still signs in. */
 export const checkPassword = (password: string) =>
-  password.length < LIMITS.password ? 'password_short' : password.length > LIMITS.passwordMax ? 'too_long' : null;
+  !isLatin(password) ? 'password_latin' : password.length < LIMITS.password ? 'password_short' : password.length > LIMITS.passwordMax ? 'too_long' : null;
 
 export const isType = (value: unknown): value is TransactionType => value === 'income' || value === 'expense';
 

@@ -1,9 +1,11 @@
 import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { Layout } from './components/Layout';
+import { OfflineNote, Splash } from './components/Splash';
 import { LoadError, Skeleton } from './components/ui';
 import { I18nProvider, useI18n } from './i18n';
 import { DataProvider } from './lib/data';
+import { keepLanguage, useLanguage } from './lib/language';
 import { SessionProvider, useSession } from './lib/session';
 import { Auth } from './pages/Auth';
 import { Categories } from './pages/Categories';
@@ -67,7 +69,7 @@ function Pages() {
     <DataProvider key={user.id}>
       <Layout pageAt={pageAt}>
         <Switch>
-          {['/', '/income', '/expenses', '/stats'].map((one) => <Route key={one} path={one}>{pageAt(one)}</Route>)}
+          {/* The pages of the bar are drawn by the layout. */}
           <Route path="/categories"><Categories /></Route>
           <Route path="/settings"><Settings /></Route>
           <Route path="/account"><Account /></Route>
@@ -84,11 +86,16 @@ function Pages() {
 }
 
 function Localized() {
-  const { user } = useSession();
+  const { user, error } = useSession();
+  const language = useLanguage();
+  // After signing out the page stays in the language of the account.
+  useEffect(() => { if (user) keepLanguage(user.locale); }, [user]);
   return (
-    <I18nProvider locale={user?.locale ?? 'en'}>
+    <I18nProvider locale={user?.locale ?? language}>
       <PageTitle />
       <Crash><Pages /></Crash>
+      <OfflineNote />
+      <Splash ready={user !== undefined || Boolean(error)} />
     </I18nProvider>
   );
 }

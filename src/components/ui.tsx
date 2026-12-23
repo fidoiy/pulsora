@@ -1,8 +1,9 @@
-import { ArrowDownRight, ArrowUpRight, Check, Eye, EyeOff } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Check, Eye, EyeOff, Trash2 } from 'lucide-react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { commaToPoint, currencyDecimals, currencyWord, groupAmountInput } from '../../shared/money';
 import { useI18n } from '../i18n';
 import { useData } from '../lib/data';
+import { Signal } from './icons';
 
 export function Button({
   variant = 'solid', busy, busyLabel, children, className = '', ...props
@@ -237,12 +238,41 @@ function leave(dialog: HTMLDialogElement) {
   window.setTimeout(() => ghost.remove(), 220);
 }
 
+/**
+ * The keyboard of a phone covers the page without making it smaller, so a window would keep its button under the keys.
+ * While the keyboard is open, the window gets the part of the screen that is still seen.
+ */
+function followKeyboard(dialog: HTMLDialogElement) {
+  const view = window.visualViewport;
+  if (!view) return;
+  let last = 0;
+  const update = () => {
+    // Zooming in with two fingers makes the seen part smaller too, but that is no keyboard.
+    const open = view.scale < 1.01 && document.documentElement.clientHeight - view.height > 120;
+    dialog.toggleAttribute('data-keyboard', open);
+    if (open) {
+      dialog.style.setProperty('--seen-top', `${view.offsetTop}px`);
+      dialog.style.setProperty('--seen-height', `${view.height}px`);
+      // The room has changed: keep the field that is being typed in on the screen.
+      if (view.height !== last && dialog.contains(document.activeElement)) document.activeElement!.scrollIntoView({ block: 'nearest' });
+    }
+    last = open ? view.height : 0;
+  };
+  update();
+  view.addEventListener('resize', update);
+  view.addEventListener('scroll', update);
+  return () => {
+    view.removeEventListener('resize', update);
+    view.removeEventListener('scroll', update);
+  };
+}
+
 /** A modal: rises from the bottom on phones, sits in the middle on larger screens. */
 export function Sheet({ title, action, dock, onClose, children }: {
   title: string;
   /** A button beside the one that closes the window */
   action?: ReactNode;
-  /** On a phone the bar at the bottom turns into the button of this window */
+  /** On a phone this window is a card in the middle of the screen, not a sheet at its bottom */
   dock?: boolean;
   onClose: () => void;
   children: ReactNode;
@@ -251,7 +281,7 @@ export function Sheet({ title, action, dock, onClose, children }: {
   const ref = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
   const titleId = useId();
-  // With its button in the bar the window fills the screen, and the empty room around the card counts as outside.
+  // On a phone such a window fills the screen, and the empty room around the card counts as outside.
   const outside = (target: EventTarget) => target === ref.current || (Boolean(dock) && (target as Element).className === 'sheet__panel');
   // A layout effect, because the way out needs the dialog while it is still on the page.
   useLayoutEffect(() => {
@@ -273,6 +303,7 @@ export function Sheet({ title, action, dock, onClose, children }: {
       dialog.close();
     };
   }, []);
+  useEffect(() => followKeyboard(ref.current!), []);
   return (
     <dialog
       ref={ref}
@@ -302,10 +333,30 @@ export function Sheet({ title, action, dock, onClose, children }: {
   );
 }
 
+/** Starts deleting what the window shows. It stands in the head of the window; the question comes after it. */
+export function TrashButton({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="round-btn round-btn--danger" aria-label={label} disabled={disabled} onClick={onClick}>
+      <Trash2 size={17} strokeWidth={1.75} aria-hidden="true" />
+    </button>
+  );
+}
+
 export function LoadError({ code, onRetry }: { code: string; onRetry: () => void }) {
   const { t, error } = useI18n();
+  const offline = code === 'network';
+  const retry = useRef(onRetry);
+  useEffect(() => { retry.current = onRetry; });
+  // Tries again by itself as soon as the phone has a network.
+  useEffect(() => {
+    if (!offline) return;
+    const again = () => retry.current();
+    window.addEventListener('online', again);
+    return () => window.removeEventListener('online', again);
+  }, [offline]);
   return (
-    <div className="empty" role="alert">
+    <div className={offline ? 'empty offline' : 'empty'} role="alert">
+      {offline && <Signal size={56} />}
       <p>{error(code)}</p>
       <Button variant="line" onClick={onRetry}>{t('common.retry')}</Button>
     </div>

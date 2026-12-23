@@ -3,6 +3,7 @@ import { currencyDecimals, currencyWord } from '../../shared/money';
 import { addDays, periodRange, toDateString } from '../../shared/dates';
 import type { PeriodView } from '../../shared/types';
 import { useI18n } from '../i18n';
+import { compactNumber, dateFormat, DIGITS, type DateFormat } from '../i18n/intl';
 import { useSession } from './session';
 
 export const today = () => toDateString(new Date());
@@ -14,23 +15,21 @@ export function createFormat(locale: string, currency: string, words: { today: s
   const decimals = currencyDecimals(currency);
   const divisor = 10 ** decimals;
   const unit = currencyWord(currency);
-  const plain = new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-  const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
-  const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
-  const percent = new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 0 });
-  const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
-  const monthBrief = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' });
-  const monthName = new Intl.DateTimeFormat(locale, { month: 'long' });
-  const shortMonth = new Intl.DateTimeFormat(locale, { month: 'short' });
-  const dayMonth = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long' });
-  const shortDay = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
-  const shortDate = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
-  const shortWeekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
-  const full = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+  const plain = new Intl.NumberFormat(DIGITS, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  const whole = new Intl.NumberFormat(DIGITS, { maximumFractionDigits: 0 });
+  const compact = compactNumber(locale);
+  const percent = new Intl.NumberFormat(DIGITS, { style: 'percent', maximumFractionDigits: 0 });
+  const month = dateFormat(locale, { month: 'long', year: 'numeric' });
+  const monthBrief = dateFormat(locale, { month: 'short', year: 'numeric' });
+  const monthName = dateFormat(locale, { month: 'long' });
+  const shortMonth = dateFormat(locale, { month: 'short' });
+  const dayMonth = dateFormat(locale, { day: 'numeric', month: 'long' });
+  const shortDay = dateFormat(locale, { day: 'numeric', month: 'short' });
+  const shortDate = dateFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
+  const shortWeekday = dateFormat(locale, { weekday: 'short' });
+  const full = dateFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
 
-  const long = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-
-  const range = (key: string, style: Intl.DateTimeFormat) => {
+  const range = (key: string, style: DateFormat) => {
     const { from, to } = periodRange('range', key);
     return style.formatRange(asDate(from), asDate(to));
   };
@@ -48,7 +47,7 @@ export function createFormat(locale: string, currency: string, words: { today: s
     /** The same in another currency, such as that of a card */
     moneyIn: (amount: number, code: string) => `${number(amount)}\u00a0${currencyWord(code)}`,
     /** "1.4K", "1.2M"; there is nothing to shorten below a thousand */
-    compact: (amount: number) => (Math.abs(amount) < 1000 * divisor ? number(Math.round(amount)) : compact.format(amount / divisor)),
+    compact: (amount: number) => (Math.abs(amount) < 1000 * divisor ? number(Math.round(amount)) : compact(amount / divisor)),
     percent: (share: number) => (share > 0 && share < 0.01 ? `<${percent.format(0.01)}` : percent.format(share)),
     /** "Today", "Yesterday", "3 December" or, for other years, "3 December 2025" */
     day: (date: string) => {
@@ -64,8 +63,6 @@ export function createFormat(locale: string, currency: string, words: { today: s
       if (date === addDays(now, -1)) return words.yesterday;
       return (date.slice(0, 4) === now.slice(0, 4) ? shortDay : shortDate).format(asDate(date));
     },
-    /** With the day of the week */
-    longDate: (date: string) => capitalize(long.format(asDate(date))),
     /** "Dec 23" */
     shortDay: (date: string) => shortDay.format(asDate(date)),
     /** "Dec 23, 2026" */

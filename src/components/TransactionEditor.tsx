@@ -1,7 +1,7 @@
-import { ArrowDownLeft, ArrowUpRight, Pencil, Plus } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { ArrowDownLeft, ArrowUpRight, CalendarDays, Coins, NotebookPen, Pencil, Plus, Tag, WalletCards } from 'lucide-react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { latestToday } from '../../shared/dates';
-import type { Need } from '../../shared/categories';
+import { DEBTS, type Need } from '../../shared/categories';
 import { amountToInput, convert, currencyDecimals, currencyWord, parseAmount } from '../../shared/money';
 import type { Category, Transaction, TransactionType } from '../../shared/types';
 import { checkTransaction, LIMITS } from '../../shared/validation';
@@ -13,20 +13,18 @@ import { today, useFormat } from '../lib/format';
 import { useSession } from '../lib/session';
 import { CategoryEditor } from './CategoryEditor';
 import { DateField } from './DateField';
-import { CategoryIcon } from './icons';
-import { NeedPicker } from './NeedPicker';
-import { Amount, AmountInput, Button, Field, FormError, LoadError, Segmented, Sheet, Skeleton } from './ui';
+import { CategoryGlyph, CategoryIcon } from './icons';
+import { NEED_COLORS, NeedIcon, NeedPicker } from './NeedPicker';
+import { Amount, AmountInput, Button, Field, FormError, LoadError, Segmented, Sheet, Skeleton, TrashButton } from './ui';
 import { walletName, WalletPicker } from './Wallets';
 
 export interface EditorTarget {
   type: TransactionType;
   transaction?: Transaction;
-  /** What part of its month the record is, as text */
-  share?: string;
 }
 
 /** Everything about one record, only to read. */
-function Details({ record, share }: { record: Transaction; share?: string }) {
+function Details({ record }: { record: Transaction }) {
   const { t, categoryName } = useI18n();
   const { categoryById, wallets } = useData();
   const format = useFormat();
@@ -34,23 +32,44 @@ function Details({ record, share }: { record: Transaction; share?: string }) {
   const amount = (record.type === 'income' ? '+' : '−') + format.number(record.amount);
   const purse = wallets.data?.wallets.find((one) => one.id === record.wallet);
   const need = record.type === 'expense' ? record.need ?? category?.need : null;
-  const facts = [
-    [t('editor.category'), category ? categoryName(category) : t('common.uncategorized')],
-    [t('editor.date'), format.longDate(record.date)],
-    // Says nothing new to someone who has only cash.
-    (record.wallet !== 'cash' || (wallets.data?.wallets.length ?? 0) > 1) && [t(record.type === 'income' ? 'wallet.received' : 'wallet.paid'), walletName(t, record.wallet, purse?.name)],
-    purse && purse.currency !== record.currency && record.walletAmount !== null && [t('wallet.onCard'), format.moneyIn(record.walletAmount, purse.currency)],
-    need && [t('needs.short'), t(`needs.${need}`)],
-    share && [t('editor.share'), share],
-    record.note && [t('editor.note'), record.note],
-  ].filter((fact) => Array.isArray(fact));
+  const icon = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const;
+  const parts: { name: string; value: string; icon: ReactNode; color: string; wide?: boolean }[] = [
+    { name: t('editor.category'), value: category ? categoryName(category) : t('common.uncategorized'), icon: <Tag {...icon} />, color: category?.color ?? 'slate' },
+    { name: t('editor.date'), value: format.day(record.date), icon: <CalendarDays {...icon} viewBox="0 -.5 24 24" />, color: 'sky' },
+  ];
+  // Says nothing new to someone who has only cash.
+  if (record.wallet !== 'cash' || (wallets.data?.wallets.length ?? 0) > 1) {
+    parts.push({ name: t(record.type === 'income' ? 'wallet.received' : 'wallet.paid'), value: walletName(t, record.wallet, purse?.name), icon: <WalletCards {...icon} />, color: 'violet' });
+  }
+  if (purse && purse.currency !== record.currency && record.walletAmount !== null) {
+    parts.push({ name: t('wallet.onCard'), value: format.moneyIn(record.walletAmount, purse.currency), icon: <Coins {...icon} />, color: 'green' });
+  }
+  if (need) parts.push({ name: t('needs.short'), value: t(`needs.${need}`), icon: <NeedIcon need={need} />, color: NEED_COLORS[need] });
+  if (record.note) parts.push({ name: t('editor.note'), value: record.note, icon: <NotebookPen {...icon} />, color: 'pink', wide: true });
   return (
     <div className="details">
       <span className="details__icon" data-color={category?.color ?? 'slate'}><CategoryIcon category={category} /></span>
       <p className="details__amount" data-type={record.type} style={{ '--length': amount.length } as object}><Amount text={amount} /> <span>{currencyWord(record.currency)}</span></p>
-      <dl>
-        {facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+      <dl className="parts">
+        {parts.map(({ name, value, icon, color, wide }) => <div key={name} data-color={color} data-wide={wide}><dt>{icon}{name}</dt><dd>{value}</dd></div>)}
       </dl>
+    </div>
+  );
+}
+
+/** The choices of an expense with a debt picked, never seen: only their height matters. */
+function Longest({ ref, categories }: { ref: Ref<HTMLDivElement>; categories: Category[] }) {
+  const all = categories.filter((c) => c.type === 'expense' && (c.name || c.slug !== 'otherExpense'));
+  const debts = all.filter((c) => DEBTS.expense.includes(c.slug ?? ''));
+  const both = debts.length === 2;
+  return (
+    <div ref={ref} className="longest" inert aria-hidden="true">
+      <div className="choices__grid">
+        {(both ? all.slice(1) : all).map(({ id }) => <span key={id} className="choice__box"><span className="tile tile--small" /><span className="choice__name">&nbsp;</span></span>)}
+        <span className="choice__box choice__add"><Plus size={16} /><span className="choice__name">&nbsp;</span></span>
+        {both && <div className="debt-pick"><Segmented label="" value={null} options={[{ value: 'debt', label: '\u00a0' }]} onChange={() => {}} /></div>}
+      </div>
+      <NeedPicker value="must" onChange={() => {}} />
     </div>
   );
 }
@@ -93,6 +112,10 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
   }, [existing, reading]);
   const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const ask = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (confirming) ask.current?.querySelector('button')?.focus({ preventScroll: true });
+  }, [confirming]);
   // While managing, a press on a category opens it for changes instead of picking it.
   const [managing, setManaging] = useState(false);
   const [categoryForm, setCategoryForm] = useState<{ category?: Category } | null>(null);
@@ -101,14 +124,37 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
   // Nothing picked means "Other", so it is not offered itself, unless it was given a name of its own. An old record without a category stays as it is until one is picked.
   const other = options?.find((c) => c.slug === (type === 'income' ? 'otherIncome' : 'otherExpense'));
   const offered = options?.filter((c) => c !== other || c.name);
-  // The categories of the other type hold their place unseen, so switching the type never changes the height of the window.
-  const unseen = categories.data?.categories.filter((c) => c.type !== type && (c.name || !c.slug?.startsWith('other')));
+  // Both kinds of debt stand behind one tile. If one was deleted, the other is a category like any else.
+  const pair = options?.filter((c) => DEBTS[type].includes(c.slug ?? ''));
+  const debts = pair?.length === 2 ? pair : undefined;
   const chosenId = categoryId ?? (existing && existing.type === type ? null : other?.id ?? null);
+  const debt = debts?.find((c) => c.id === chosenId);
   // An expense is as needed as its category, until its owner says otherwise.
   const [pickedNeed, setPickedNeed] = useState<Need | null>(existing?.need ?? null);
   const need = pickedNeed ?? options?.find((c) => c.id === chosenId)?.need ?? null;
   const fieldError = (field: string) => (error?.field === field ? errorText(error.code) : null);
 
+  // The window is always as tall as the longest form, an expense with a debt, so nothing jumps when the type or the category changes.
+  const grid = useRef<HTMLDivElement>(null);
+  const longest = useRef<HTMLDivElement>(null);
+  const room = useRef<HTMLDivElement>(null);
+  const ready = Boolean(options) && !reading;
+  useLayoutEffect(() => {
+    const measure = () => {
+      if (!grid.current || !longest.current || !room.current) return;
+      const needs = grid.current.closest('.editor__body')!.querySelector(':scope > .need-pick');
+      const gap = parseFloat(getComputedStyle(needs?.parentElement ?? grid.current.closest('.editor__body')!).rowGap) || 0;
+      const used = grid.current.offsetHeight + (needs ? (needs as HTMLElement).offsetHeight + gap : 0);
+      const [tiles, picker] = longest.current.children as unknown as HTMLElement[];
+      room.current.style.height = `${Math.max(0, tiles!.offsetHeight + picker!.offsetHeight + gap - used)}px`;
+    };
+    if (!ready) return;
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(grid.current!);
+    for (const part of longest.current!.children) watch.observe(part);
+    return () => watch.disconnect();
+  }, [ready, type]);
   const changeType = (next: TransactionType) => {
     setType(next);
     setCategoryId(null);
@@ -149,15 +195,35 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
     ? t(type === 'income' ? 'editor.editIncome' : 'editor.editExpense')
     : t(type === 'income' ? 'editor.newIncome' : 'editor.newExpense');
   const amountError = fieldError('amount');
+  // Asked under the details as well as under the form.
+  const question = (
+    <Fragment key="confirm">
+      <p className="editor__confirm">{t('editor.confirmDelete')}</p>
+      <Button variant="line" autoFocus={!reading} onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
+      <Button variant="danger" busy={busy === 'delete'} busyLabel={t('common.deleting')}
+        onClick={() => run('delete', () => api(`/transactions/${existing!.id}`, { method: 'DELETE' }), t('editor.deleted'))}>
+        {t('common.delete')}
+      </Button>
+    </Fragment>
+  );
 
   return (
     <>
-      <Sheet title={title} onClose={onClose} action={reading && (
-        <button type="button" className="round-btn" aria-label={t('common.edit')} onClick={() => setReading(false)}>
-          <Pencil size={17} strokeWidth={1.75} aria-hidden="true" />
-        </button>
-      )}>
-        {existing && reading ? <Details record={existing} share={target.share} /> : <form ref={form} tabIndex={-1} onSubmit={save} noValidate className="editor" data-turned={existing ? '' : undefined}>
+      <Sheet title={title} onClose={onClose} action={existing && !confirming && <>
+        <TrashButton label={t('common.delete')} disabled={busy !== null} onClick={() => setConfirming(true)} />
+        {reading && (
+          <button type="button" className="round-btn" aria-label={t('common.edit')} onClick={() => setReading(false)}>
+            <Pencil size={17} strokeWidth={1.75} aria-hidden="true" />
+          </button>
+        )}
+      </>}>
+        {existing && reading ? <>
+          <Details record={existing} />
+          {/* Always here and closed, so it opens and closes smoothly. */}
+          <div ref={ask} className="ask" data-open={confirming || undefined}>
+            <footer className="editor__foot"><FormError>{error ? errorText(error.code) : null}</FormError>{question}</footer>
+          </div>
+        </> : <form ref={form} tabIndex={-1} onSubmit={save} noValidate className="editor" data-turned={existing ? '' : undefined}>
           <div className="editor__body">
             <Segmented
               label={t('editor.type')}
@@ -175,41 +241,40 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
               <fieldset className="choices">
                 <legend>{t('editor.category')}</legend>
                 {offered ? (
-                  <div className="choices__stage">
-                    <div className="choices__grid">
-                      {offered.map((category) => managing ? (
-                        <button key={category.id} type="button" className="choice__box choice__edit" onClick={() => setCategoryForm({ category })}>
-                          <CategoryIcon category={category} small />
-                          <span className="choice__name"><span className="sr-only">{t('common.edit')}: </span>{categoryName(category)}</span>
-                          <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
-                        </button>
-                      ) : (
-                        <label key={category.id} className="choice">
-                          <input type="radio" name="category" checked={category.id === chosenId} onChange={() => setCategoryId(category.id)}
-                            onClick={() => category.id === categoryId && setCategoryId(null)} />
-                          <span className="choice__box">
-                            <CategoryIcon category={category} small />
-                            <span className="choice__name">{categoryName(category)}</span>
-                          </span>
-                        </label>
-                      ))}
-                      <button type="button" className="choice__box choice__add" onClick={() => setCategoryForm({})}>
-                        <Plus size={16} strokeWidth={2} aria-hidden="true" />
-                        <span className="choice__name">{t('categoryPage.new')}</span>
+                  <div ref={grid} className="choices__grid">
+                    {(managing ? offered : offered.filter((c) => c !== debts?.[1])).map((category) => managing ? (
+                      <button key={category.id} type="button" className="choice__box choice__edit" onClick={() => setCategoryForm({ category })}>
+                        <CategoryIcon category={category} small />
+                        <span className="choice__name"><span className="sr-only">{t('common.edit')}: </span>{categoryName(category)}</span>
+                        <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
                       </button>
-                    </div>
-                    <div className="choices__grid" data-unseen aria-hidden="true">
-                      {unseen?.map((category) => (
-                        <span key={category.id} className="choice__box"><CategoryIcon category={category} small /><span className="choice__name">{categoryName(category)}</span></span>
-                      ))}
-                      <span className="choice__box choice__add"><Plus size={16} strokeWidth={2} /><span className="choice__name">{t('categoryPage.new')}</span></span>
-                    </div>
+                    ) : (
+                      <label key={category.id} className="choice">
+                        <input type="radio" name="category" checked={category.id === chosenId || (category === debts?.[0] && Boolean(debt))} onChange={() => setCategoryId(category.id)}
+                          onClick={() => (category === debts?.[0] ? debt : category.id === categoryId) && setCategoryId(null)} />
+                        <span className="choice__box">
+                          <CategoryIcon category={(category === debts?.[0] && debt) || category} small />
+                          <span className="choice__name">{category === debts?.[0] ? t('editor.debt') : categoryName(category)}</span>
+                        </span>
+                      </label>
+                    ))}
+                    <button type="button" className="choice__box choice__add" onClick={() => setCategoryForm({})}>
+                      <Plus size={16} strokeWidth={2} aria-hidden="true" />
+                      <span className="choice__name">{t('categoryPage.new')}</span>
+                    </button>
+                    {debts && debt && !managing && (
+                      <div className="debt-pick">
+                        <Segmented label={t('editor.debtKind')} value={debt.id} onChange={setCategoryId}
+                          options={debts.map((category) => ({ value: category.id, label: categoryName(category), icon: <CategoryGlyph name={category.icon} color={category.color} size={16} /> }))} />
+                      </div>
+                    )}
                   </div>
                 ) : categories.error ? (
                   <LoadError code={categories.error} onRetry={categories.reload} />
                 ) : (
                   <Skeleton rows={3} />
                 )}
+                {ready && <Longest ref={longest} categories={categories.data!.categories} />}
                 {fieldError('category') && <p className="field__error">{fieldError('category')}</p>}
               </fieldset>
               {offered && offered.length > 0 && (
@@ -219,10 +284,9 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
               )}
             </div>
 
-            {/* Income has none; its place stays, so the window keeps its height. */}
-            <NeedPicker value={need} hidden={type === 'income'} onChange={setPickedNeed} />
+            {type === 'expense' && <NeedPicker value={need} onChange={setPickedNeed} />}
 
-            {purses.length > 1 && <WalletPicker label={t(type === 'income' ? 'wallet.received' : 'wallet.paid')} wallets={purses} value={wallet} onChange={pickWallet} />}
+            {purses.length > 1 && <WalletPicker type={type} wallets={purses} value={wallet} onChange={pickWallet} />}
 
             <div className="editor__pair">
               <DateField label={t('editor.date')} value={date} max={today()} min="1970-01-01" error={fieldError('date')} onChange={setDate} />
@@ -232,21 +296,12 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
             <FormError>{error && !['amount', 'category', 'date', 'note'].includes(error.field ?? '') ? errorText(error.code) : null}</FormError>
           </div>
 
-          <footer className="editor__foot">
+          <div ref={room} className="editor__room" />
+          <footer className="editor__foot" data-asking={confirming || undefined}>
             {/* The keys keep Cancel from turning into the submit button in the middle of its own click. */}
-            {confirming ? (
-              <Fragment key="confirm">
-                <p className="editor__confirm">{t('editor.confirmDelete')}</p>
-                <Button variant="line" autoFocus onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
-                <Button variant="danger" busy={busy === 'delete'} busyLabel={t('common.deleting')}
-                  onClick={() => run('delete', () => api(`/transactions/${existing!.id}`, { method: 'DELETE' }), t('editor.deleted'))}>
-                  {t('common.delete')}
-                </Button>
-              </Fragment>
-            ) : (
+            {confirming ? question : (
               <Fragment key="actions">
-                {existing && <Button variant="line" disabled={busy !== null} onClick={() => setConfirming(true)}>{t('common.delete')}</Button>}
-                <Button type="submit" className="grow" busy={busy === 'save'} busyLabel={t('common.saving')}>
+                <Button type="submit" data-type={existing ? undefined : type} className="grow" busy={busy === 'save'} busyLabel={t('common.saving')}>
                   {existing ? t('common.save') : t(type === 'income' ? 'overview.addIncome' : 'overview.addExpense')}
                 </Button>
               </Fragment>

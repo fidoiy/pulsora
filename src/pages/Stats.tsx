@@ -3,13 +3,13 @@ import { useState } from 'react';
 import { NEEDS } from '../../shared/categories';
 import { addDays, dayGridRange, daysBetween, periodOf, periodRange, rangeKey, shiftPeriod } from '../../shared/dates';
 import type { PeriodView, Summary, TransactionType } from '../../shared/types';
-import { PaceChart } from '../components/charts';
+import { Columns, type Column } from '../components/charts';
 import { PeriodPicker } from '../components/DateField';
 import { DayGrid } from '../components/DayGrid';
 import { NEED_COLORS, NeedIcon } from '../components/NeedPicker';
 import { ExportSheet, type FileKind } from '../components/ExportSheet';
 import { lastSlotOf, Stat, useChange } from '../components/tiles';
-import { Count, LoadError, Segmented, Skeleton, Trend } from '../components/ui';
+import { Amount, Count, LoadError, Segmented, Skeleton, Trend } from '../components/ui';
 import { useI18n } from '../i18n';
 import { useData, useResource } from '../lib/data';
 import { today, useFormat } from '../lib/format';
@@ -67,20 +67,106 @@ function Needs({ data }: { data: Summary }) {
   const needs = useNeeds(data);
   const total = data.current.expense;
   return (
-    <section className="card needs">
-      <h2>{t('needs.title')}</h2>
-      <span key={data.period} className="split" aria-hidden="true">
-        {needs.filter(({ amount }) => amount).map(({ key, amount }) => <i key={key} data-color={NEED_COLORS[key]} style={{ flexGrow: amount / total }} />)}
-      </span>
+    <section className="needs">
+      <h2 className="sr-only">{t('needs.title')}</h2>
       <ul>
         {needs.map(({ key, name, amount }) => (
-          <li key={key}>
-            <span className="needs__name"><NeedIcon need={key} />{name} <b>{format.percent(amount / total)}</b></span>
-            {key !== 'none' && <small>{t(`needs.${key}Hint`)}</small>}
-            <strong>{format.number(amount)} <span>{format.unit}</span></strong>
+          <li key={key} className="card" data-color={NEED_COLORS[key]} style={{ '--length': format.money(amount).length } as object}>
+            <span className="needs__name"><NeedIcon need={key} />{name}</span>
+            <strong>{format.percent(amount / total)}</strong>
+            <span key={data.period} className="split" aria-hidden="true"><i style={{ width: `${(amount / total) * 100}%` }} /></span>
+            <small><Amount text={format.money(amount)} /></small>
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** How many columns a month or picked dates get */
+const COLUMNS = 7;
+
+/** The columns of a period: a year in its months, a month among its neighbours, picked dates in equal parts. Undefined while the months load. */
+function usePaceColumns(data: Summary, now: string): { columns: Column[]; lit: number } | undefined {
+  const format = useFormat();
+  const { version } = useData();
+  const { view, period, series } = data;
+  // Months stand in sevens counted back from this one, so opening one of them does not move the others.
+  const ago = (Number(now.slice(0, 4)) - Number(period.slice(0, 4))) * 12 + Number(now.slice(5, 7)) - Number(period.slice(5, 7));
+  const months = view === 'month' ? Array.from({ length: COLUMNS }, (_, i) => shiftPeriod('month', now.slice(0, 7), i + 1 - COLUMNS * (Math.floor(ago / COLUMNS) + 1))) : [];
+  const [first, second] = [...new Set(months.map((month) => month.slice(0, 4)))];
+  const path = (year?: string) => (year ? `/summary?view=year&period=${year}&today=${now}` : null);
+  const years = [useResource<Summary>(path(first), version).data, useResource<Summary>(path(second), version).data];
+
+  const top = (columns: Column[]) => columns.reduce((best, column, i) => (column.amount > columns[best]!.amount ? i : best), 0);
+  if (view === 'month') {
+    const yearOf = (month: string) => years.find((year) => year?.view === 'year' && year.period === month.slice(0, 4));
+    if (!months.every(yearOf)) return undefined;
+    const columns = months.map((month) => {
+      const slot = Number(month.slice(5));
+      const amount = month === period ? data.current.expense : yearOf(month)!.series.find((point) => point.slot === slot)?.expense ?? 0;
+      return {
+        label: format.period('month', month), tick: format.slotTick('year', month.slice(0, 4), slot), amount,
+        opens: amount > 0 && month !== period ? month : undefined,
+      };
+    });
+    return { columns, lit: months.indexOf(period) };
+  }
+  const { from, slots } = periodRange(view, period);
+  if (view === 'year') {
+    const columns = Array.from({ length: slots }, (_, i) => {
+      const amount = series.find((point) => point.slot === i + 1)?.expense ?? 0;
+      const month = shiftPeriod('month', `${period}-01`, i);
+      return { label: format.slot('year', period, i + 1), tick: format.slotTick('year', period, i + 1), amount, opens: amount > 0 && month <= now.slice(0, 7) ? month : undefined };
+    });
+    // This year lights this month, a year that is over its most expensive one.
+    return { columns, lit: now.startsWith(period) ? Number(now.slice(5, 7)) - 1 : top(columns) };
+  }
+  const size = Math.ceil(slots / COLUMNS);
+  const columns = Array.from({ length: Math.ceil(slots / size) }, (_, i) => {
+    const [start, end] = [i * size + 1, Math.min(slots, (i + 1) * size)];
+    return {
+      label: size === 1 ? format.slot(view, period, start) : format.periodShort('range', rangeKey(addDays(from, start - 1), addDays(from, end - 1)), period), tick: format.slotTick(view, period, start),
+      amount: series.reduce((sum, point) => (point.slot >= start && point.slot <= end ? sum + point.expense : sum), 0),
+    };
+  });
+  return { columns, lit: top(columns) };
+}
+
+/** What was spent, whether it is more or less than before, and the columns to see it against. */
+function Pace({ data, now, onOpen }: { data: Summary; now: string; onOpen: (month: string) => void }) {
+  const { t } = useI18n();
+  const format = useFormat();
+  const { view, period, previousIsPartial } = data;
+  const [spent, before] = [data.current.expense, data.previous.expense];
+  const previousName = format.periodShort(view, shiftPeriod(view, period, -1), period);
+  const share = before ? (spent - before) / before : 0;
+  const same = Math.abs(share) < 0.005;
+  const lastSlot = lastSlotOf(data, now);
+  const chart = usePaceColumns(data, now);
+  const words = { percent: format.percent(Math.abs(share)), period: previousIsPartial ? t('overview.sameDays', { period: previousName }) : previousName };
+  // The corner holds the period; between two dates it is free, so the answer stands there.
+  const answer = before > 0 && (
+    <p className="pace__answer">
+      {!same && <Trend up={share > 0} good={share < 0}>{null}</Trend>}
+      <span>{t(same ? 'overview.paceSame' : share > 0 ? 'overview.paceMore' : 'overview.paceLess', words)}</span>
+    </p>
+  );
+
+  return (
+    <section className="card pace">
+      <header className="pace__head">
+        <h2>{t('overview.pace')}</h2>
+        {view === 'range' ? answer : <span className="pace__period">{view === 'month' ? format.monthBrief(period) : period}</span>}
+      </header>
+      {spent + before === 0 ? <p className="empty-line">{t('overview.emptyChart')}</p> : (
+        <>
+          <p className="pace__sum" style={{ '--length': format.money(spent).length } as object}><Count id="pace" text={format.number(spent)} /> <small>{format.unit}</small></p>
+          {view !== 'range' && answer}
+          {chart ? <Columns key={view === 'month' ? chart.columns[0]!.label : period} label={t('overview.pace')} name={t('common.expenses')} columns={chart.columns} lit={chart.lit} format={format} onOpen={onOpen} /> : <div className="chart" />}
+          <p className="pace__average">{t(view === 'year' ? 'overview.averageMonth' : 'overview.averageDay', { sum: `${format.rounded(lastSlot ? spent / lastSlot : 0)}\u00a0${format.unit}` })}</p>
+        </>
+      )}
     </section>
   );
 }
@@ -133,6 +219,11 @@ export function Stats() {
   const running = view === 'range' ? rangeKey(addDays(now, 1 - shown.slots), now) : periodOf(view, now);
   const summary = useResource<Summary>(`/summary?view=${view}&period=${period}&today=${now}`, version);
 
+  function openMonth(month: string) {
+    setView('month');
+    setPeriod(month);
+  }
+
   function changeView(next: PeriodView) {
     setView(next);
     // Stay in the same place: December 2025 opens 2025, and 2025 opens its December (or this month, for this year).
@@ -157,7 +248,7 @@ export function Stats() {
         {summary.data && (summary.data.current.income > 0 || summary.data.current.expense > 0) && <SaveStats data={summary.data} />}
       </div>
       {summary.error && <LoadError code={summary.error} onRetry={summary.reload} />}
-      {summary.data ? <Report data={summary.data} stale={summary.loading} now={now} /> : !summary.error && <Skeleton rows={6} />}
+      {summary.data ? <Report data={summary.data} stale={summary.loading} now={now} onOpen={openMonth} /> : !summary.error && <Skeleton rows={6} />}
     </>
   );
 }
@@ -166,21 +257,14 @@ export function Stats() {
  * Everything about one period. It draws the period the data belongs to, not the one just picked:
  * while the next one is loading, the previous report stays on screen and stays correct.
  */
-function Report({ data, stale, now }: { data: Summary; stale: boolean; now: string }) {
+function Report({ data, stale, now, onOpen }: { data: Summary; stale: boolean; now: string; onOpen: (month: string) => void }) {
   const { t } = useI18n();
-  const format = useFormat();
   const { view, period } = data;
   const change = useChange(data);
   const { expense } = data.current;
-  const previousKey = shiftPeriod(view, period, -1);
-  const range = periodRange(view, period);
-  const lastSlot = lastSlotOf(data, now);
-  const spent = change('expense');
   const grid = dayGridRange(view, period, now);
   // More than 13 weeks of squares need the whole width.
   const wide = daysBetween(grid.from, grid.to) > 97;
-  const paceEmpty = !data.series.some((p) => p.expense) && !data.previousSeries.some((p) => p.expense);
-  const chart = { view, period, slots: range.slots, format };
 
   return (
     <div className="grid" data-stale={stale || undefined}>
@@ -198,38 +282,16 @@ function Report({ data, stale, now }: { data: Summary; stale: boolean; now: stri
         <Split summary={data} />
       </div>
 
-      {expense > 0 && <Needs data={data} />}
-
-      <section className="card pace">
-        <div className="pace__text">
-          <h2>{t('overview.pace')}</h2>
-          <p className="figure"><Count id="pace" text={format.rounded(lastSlot ? expense / lastSlot : 0)} /> <span>{format.unit}</span> <small>{t(view === 'year' ? 'overview.averageMonth' : 'overview.averageDay')}</small></p>
-          {spent && (
-            <p className="pace__change">
-              <span className="sr-only">{spent.text}</span>
-              <span aria-hidden="true"><Trend up={spent.up} good={spent.good}><Count id="change-pace" text={spent.size} /></Trend></span>
-              <span aria-hidden="true">{t('overview.versus', { period: spent.previousName })}</span>
-            </p>
-          )}
-        </div>
-        {paceEmpty ? <p className="empty-line">{t('overview.emptyChart')}</p> : (
-          <PaceChart {...chart} series={data.series} previous={data.previousSeries} previousSlots={periodRange(view, previousKey).slots}
-            previousName={format.period(view, previousKey)} currentName={format.period(view, period)} lastSlot={lastSlot} />
-        )}
-        {!paceEmpty && (
-          <p className="legend">
-            <span><i className="key key--ink" />{format.period(view, period)}</span>
-            <span><i className="key key--faint" />{format.period(view, previousKey)}</span>
-          </p>
-        )}
-      </section>
-
       {expense > 0 && (
         <section className="card rhythm" data-view={wide ? 'year' : 'month'}>
           <h2>{t('overview.rhythm')}</h2>
           <DayGrid summary={data} now={now} />
         </section>
       )}
+
+      {expense > 0 && <Needs data={data} />}
+
+      <Pace data={data} now={now} onOpen={onOpen} />
     </div>
   );
 }

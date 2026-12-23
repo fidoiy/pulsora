@@ -25,7 +25,7 @@ function useRecord() {
       paid: purses.length > 1 ? walletName(t, item.wallet, purses.find(({ id }) => id === item.wallet)?.name) : undefined,
       sign: item.type === 'income' ? '+' as const : '−' as const,
       fresh: item.id === freshId || undefined,
-      show: (share?: string) => openEditor({ type: item.type, transaction: item, share }),
+      show: () => openEditor({ type: item.type, transaction: item }),
     };
   };
 }
@@ -80,7 +80,7 @@ export function TransactionTiles({ items, month }: {
         const percent = format.percent(share);
         return (
           <li key={item.id}>
-            <button type="button" className="record" data-color={category?.color ?? 'slate'} data-fresh={fresh} style={{ '--length': amount.length } as object} onClick={() => show(share > 0 ? percent : undefined)}>
+            <button type="button" className="record" data-color={category?.color ?? 'slate'} data-fresh={fresh} style={{ '--length': amount.length } as object} onClick={show}>
               <span className="sr-only">{t('editor.details')}: </span>
               <CategoryIcon category={category} />
               <span className="record__name">{name}</span>

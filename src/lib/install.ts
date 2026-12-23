@@ -1,9 +1,11 @@
 import { useSyncExternalStore } from 'react';
 
-/** What Chrome on Android sends when the site can be put on the home screen. TypeScript does not know it. */
+/** What Chrome and Edge send when the site can be installed, on a phone and on a computer. TypeScript does not know it. */
 interface InstallEvent extends Event {
   prompt: () => Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
+
+export type InstallWhere = 'apple' | 'other' | 'mac' | 'computer';
 
 let offer: InstallEvent | null = null;
 let installed = false;
@@ -28,21 +30,24 @@ export const isApple = 'standalone' in navigator;
 
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
-  document.addEventListener('fullscreenchange', listener);
-  return () => {
-    listeners.delete(listener);
-    document.removeEventListener('fullscreenchange', listener);
-  };
+  return () => { listeners.delete(listener); };
 };
 
-/** The app on the home screen: whether it can be put there, and how. */
+/** Opened from the home screen, not in a tab of a browser */
+export const isInstalledApp = opened.matches || (navigator as { standalone?: boolean }).standalone === true;
+
+// Lets the installed app open without the internet. It keeps only the files of the app, never anybody's data (public/sw.js).
+if (isInstalledApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+/** The app on the home screen of a phone or among the programs of a computer: whether it can be put there, and how. */
 export function useInstall() {
   useSyncExternalStore(subscribe, () => `${Boolean(offer)}${installed}`);
   return {
-    /** Offered on phones and tablets until it is there */
-    offered: window.matchMedia('(pointer: coarse)').matches && !installed && !opened.matches && !(navigator as { standalone?: boolean }).standalone,
-    isApple,
-    /** Asks the phone; false when it cannot be asked, so the person has to be told how */
+    /** Until it is there */
+    offered: !installed && !opened.matches && !isInstalledApp,
+    /** Every browser has its own way there; Safari on a Mac calls it the Dock. */
+    where: (!window.matchMedia('(pointer: coarse)').matches ? (navigator.vendor.startsWith('Apple') ? 'mac' : 'computer') : isApple ? 'apple' : 'other') as InstallWhere,
+    /** Asks the device; false when it cannot be asked, so the person has to be told how */
     ask: async () => {
       if (!offer) return false;
       const event = offer;
@@ -52,15 +57,5 @@ export function useInstall() {
       await event.prompt();
       return true;
     },
-  };
-}
-
-/** Hides the bars of the browser and of the phone. An iPhone does not allow it to sites, only to the app on the home screen. */
-export function useFullScreen() {
-  const on = useSyncExternalStore(subscribe, () => Boolean(document.fullscreenElement));
-  return {
-    offered: Boolean(document.fullscreenEnabled) && window.matchMedia('(pointer: coarse)').matches,
-    on,
-    toggle: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })),
   };
 }

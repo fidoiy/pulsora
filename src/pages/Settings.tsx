@@ -1,12 +1,13 @@
-import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Languages } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ChevronsUpDown } from 'lucide-react';
 import { Link } from 'wouter';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CURRENCIES } from '../../shared/money';
 import type { Rates, User } from '../../shared/types';
-import { checkLastName, checkName, checkPassword, fullName, LIMITS } from '../../shared/validation';
+import { checkLastName, checkName, checkPassword, fullName, isLatin, isShort, LIMITS } from '../../shared/validation';
 import { Button, Field, FormError, PasswordField, Select, Sheet } from '../components/ui';
 import { Flag } from '../components/flags';
 import { LANGUAGES, useI18n } from '../i18n';
+import { currencyName, DIGITS } from '../i18n/intl';
 import { api, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
 import { useFormat } from '../lib/format';
@@ -17,7 +18,7 @@ import { Avatar, EditAvatar } from '../components/Avatar';
 import { INSIDE } from '../components/Back';
 import { Credits } from '../components/Credits';
 import { Solid } from '../components/solid';
-import { useFullScreen, useInstall } from '../lib/install';
+import { useInstall, type InstallWhere } from '../lib/install';
 import { setTheme, useTheme, type Theme } from '../lib/theme';
 import { useSignOut } from '../lib/useSignOut';
 
@@ -95,13 +96,13 @@ function EditCurrency({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const format = useFormat();
   const rates = useResource<Rates>('/me/rates', 0);
-  const names = useMemo(() => new Intl.DisplayNames(locale, { type: 'currency' }), [locale]);
+  const names = useMemo(() => currencyName(locale), [locale]);
 
   /** "1 USD = 12,058.04 UZS": the dearer currency goes first, so the number is easy to read. */
   const rate = () => {
     const { uzs, date } = rates.data!;
     const [one, other] = uzs[currency]! >= uzs[user!.currency]! ? [currency, user!.currency] : [user!.currency, currency];
-    const value = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(uzs[one]! / uzs[other]!);
+    const value = new Intl.NumberFormat(DIGITS, { maximumFractionDigits: 2 }).format(uzs[one]! / uzs[other]!);
     return <><strong>1 {one} = {value} {other}</strong> <span>{format.shortDay(date)}</span></>;
   };
 
@@ -135,7 +136,7 @@ function EditCurrency({ onClose }: { onClose: () => void }) {
                 <input type="radio" name="currency" value={code} checked={code === currency} onChange={() => { setCurrency(code); setError(null); }} />
                 <Flag currency={code} />
                 <strong>{code}</strong>
-                <span>{names.of(code)}</span>
+                <span>{names(code)}</span>
                 <Check size={18} strokeWidth={2.25} aria-hidden="true" />
               </label>
             ))}
@@ -187,7 +188,11 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
           <PasswordField label={t('settings.currentPassword')} name="current" autoComplete="current-password" autoFocus maxLength={LIMITS.passwordMax}
             value={current} error={text('current')} onChange={(event) => setCurrent(event.target.value)} />
           <PasswordField label={t('settings.newPassword')} name="next" autoComplete="new-password" maxLength={LIMITS.passwordMax}
-            value={next} error={text('next')} hint={t('auth.passwordHint')} onChange={(event) => setNext(event.target.value)} />
+            value={next} error={isLatin(next) ? text('next') : errorText('password_latin')} hint={isShort(next) ? t('auth.passwordHint') : undefined}
+            onChange={(event) => {
+              setNext(event.target.value);
+              if (error?.field === 'next') setError(null);
+            }} />
           <FormError>{text('form')}</FormError>
         </div>
         <footer className="editor__foot">
@@ -237,50 +242,72 @@ function NewRecoveryCode({ onClose }: { onClose: () => void }) {
   );
 }
 
-function DeleteAccount({ onClose }: { onClose: () => void }) {
+/** Asks for the password before something that cannot be undone. */
+function Erase({ title, text, action, path, onDone, onClose }: { title: string; text: string; action: string; path: string; onDone: () => void; onClose: () => void }) {
   const { t, error: errorText } = useI18n();
-  const { user, setUser } = useSession();
+  const { user } = useSession();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  async function remove(event: FormEvent) {
+  async function erase(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     if (!password) return setError('password_required');
     setBusy(true);
     setError(null);
     try {
-      await api('/me', { method: 'DELETE', body: { key: await passwordKey(user!.email, password) } });
-      setUser(null);
+      await api(path, { method: 'DELETE', body: { key: await passwordKey(user!.email, password) } });
+      onDone();
     } catch (reason) {
       setError(errorCode(reason));
       setBusy(false);
     }
   }
   return (
-    <Sheet title={t('settings.deleteAccount')} onClose={onClose} dock>
-      <form className="editor" onSubmit={remove} noValidate>
+    <Sheet title={title} onClose={onClose} dock>
+      <form className="editor" onSubmit={erase} noValidate>
         <div className="editor__body">
-          <p>{t('settings.deleteText')}</p>
+          <p>{text}</p>
           <PasswordField label={t('settings.deleteConfirm')} name="confirm" autoComplete="current-password" autoFocus value={password}
             maxLength={LIMITS.passwordMax} error={error ? errorText(error) : null} onChange={(event) => setPassword(event.target.value)} />
         </div>
         <footer className="editor__foot">
           <Button variant="line" onClick={onClose}>{t('common.cancel')}</Button>
-          <Button type="submit" variant="danger" className="grow" busy={busy} busyLabel={t('common.deleting')}>{t('settings.deleteForever')}</Button>
+          <Button type="submit" variant="danger" className="grow" busy={busy} busyLabel={t('common.deleting')}>{action}</Button>
         </footer>
       </form>
     </Sheet>
   );
 }
 
-/** How to put the app on the home screen, where the phone does not let a site ask for it. */
-function InstallHelp({ apple, onClose }: { apple: boolean; onClose: () => void }) {
+function DeleteAccount({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const { setUser } = useSession();
+  return <Erase title={t('settings.deleteAccount')} text={t('settings.deleteText')} action={t('settings.deleteForever')} path="/me" onDone={() => setUser(null)} onClose={onClose} />;
+}
+
+/** All records and cards go; the account stays. */
+function ClearData({ onClose }: { onClose: () => void }) {
+  const { t } = useI18n();
+  const { changed, notify } = useData();
+  const done = () => {
+    changed();
+    notify(t('settings.cleared'));
+    onClose();
+  };
+  return <Erase title={t('settings.clearData')} text={t('settings.clearText')} action={t('settings.clearData')} path="/me/data" onDone={done} onClose={onClose} />;
+}
+
+/** How to install the app where the browser does not let a site ask for it. */
+const INSTALL_STEPS = { apple: 'settings.installApple', other: 'settings.installOther', mac: 'settings.installMac', computer: 'settings.installDesktop' } as const;
+const installLabel = (where: InstallWhere) => (where === 'mac' || where === 'computer' ? 'settings.installComputer' : 'settings.install');
+
+function InstallHelp({ where, onClose }: { where: InstallWhere; onClose: () => void }) {
   const { t } = useI18n();
   return (
-    <Sheet title={t('settings.install')} onClose={onClose}>
+    <Sheet title={t(installLabel(where))} onClose={onClose}>
       <ol className="steps">
-        {t(apple ? 'settings.installApple' : 'settings.installOther').split('\n').map((step) => <li key={step}>{step}</li>)}
+        {t(INSTALL_STEPS[where]).split('\n').map((step) => <li key={step}>{step}</li>)}
       </ol>
     </Sheet>
   );
@@ -308,9 +335,8 @@ export function Settings() {
   const { user } = useSession();
   const { choice } = useTheme();
   const update = useProfile();
-  const [open, setOpen] = useState<'currency' | 'password' | 'recovery' | 'install' | null>(null);
+  const [open, setOpen] = useState<'currency' | 'password' | 'recovery' | 'install' | 'clear' | null>(null);
   const install = useInstall();
-  const fullScreen = useFullScreen();
   const out = useSignOut();
   const [saveError, setError] = useState<string | null>(null);
   const error = saveError ?? out.error;
@@ -354,36 +380,29 @@ export function Settings() {
             <option value="dark">{t('settings.dark')}</option>
           </PickRow>
         </li>
-        {Object.keys(LANGUAGES).length > 1 && (
-          <li>
-            <PickRow icon={<Languages size={22} strokeWidth={2} aria-hidden="true" />} label={t('settings.language')} value={locale} onChange={(value) => void change({ locale: value })}>
-              {Object.entries(LANGUAGES).map(([code, { label }]) => <option key={code} value={code}>{label}</option>)}
-            </PickRow>
-          </li>
-        )}
+        <li>
+          <PickRow icon={<Solid name="language" />} label={t('settings.language')} value={locale} onChange={(value) => void change({ locale: value })}>
+            {Object.entries(LANGUAGES).map(([code, { label }]) => <option key={code} value={code}>{label}</option>)}
+          </PickRow>
+        </li>
         <li><Link href="/privacy" state={INSIDE}><Solid name="shield" /><span>{t('privacy.title')}</span>{arrow}</Link></li>
         {user!.admin === 1 && <li><Link href="/admin"><Solid name="monitor" /><span>{t('admin.title')}</span>{arrow}</Link></li>}
       </ul>
-      {(install.offered || fullScreen.offered) && (
+      {install.offered && (
         <ul className="settings__group">
-          {install.offered && <li><button type="button" onClick={async () => { if (!(await install.ask())) setOpen('install'); }}><Solid name="phone" /><span>{t('settings.install')}</span>{arrow}</button></li>}
-          {fullScreen.offered && (
-            <li>
-              <button type="button" role="switch" aria-checked={fullScreen.on} onClick={() => void fullScreen.toggle().catch(() => {})}>
-                <Solid name="expand" /><span>{t('settings.fullScreen')}</span><span className="switch" aria-hidden="true" />
-              </button>
-            </li>
-          )}
+          <li><button type="button" onClick={async () => { if (!(await install.ask())) setOpen('install'); }}><Solid name="addToHome" /><span>{t(installLabel(install.where))}</span>{arrow}</button></li>
         </ul>
       )}
       <ul className="settings__group">
+        <li><button type="button" onClick={() => setOpen('clear')}><Solid name="trash" /><span>{t('settings.clearData')}</span>{arrow}</button></li>
         <li className="settings__out"><button type="button" disabled={out.busy} onClick={out.signOut}><Solid name="signOut" /><span>{t('settings.signOut')}</span>{arrow}</button></li>
       </ul>
       <Credits inPage />
       {open === 'currency' && <EditCurrency onClose={close} />}
       {open === 'password' && <ChangePassword onClose={close} />}
       {open === 'recovery' && <NewRecoveryCode onClose={close} />}
-      {open === 'install' && <InstallHelp apple={install.isApple} onClose={close} />}
+      {open === 'clear' && <ClearData onClose={close} />}
+      {open === 'install' && <InstallHelp where={install.where} onClose={close} />}
     </div>
   );
 }

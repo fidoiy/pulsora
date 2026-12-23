@@ -2,9 +2,9 @@ import { Fragment, useId, useState, type FormEvent } from 'react';
 import { CATEGORY_COLORS, CATEGORY_ICONS, type Need } from '../../shared/categories';
 import type { Category, TransactionType } from '../../shared/types';
 import { checkCategory, LIMITS } from '../../shared/validation';
-import { CategoryIcon, ICONS } from './icons';
+import { CategoryGlyph, CategoryIcon } from './icons';
 import { NeedPicker } from './NeedPicker';
-import { Button, Field, FormError, Sheet, Swatch } from './ui';
+import { Button, Field, FormError, Sheet, Swatch, TrashButton } from './ui';
 import { useI18n } from '../i18n';
 import { api, ApiError, errorCode } from '../lib/api';
 import { useData } from '../lib/data';
@@ -55,7 +55,8 @@ export function CategoryEditor({ type, category, onClose, onAdded, onDeleted }: 
   }
 
   return (
-    <Sheet title={t(category ? 'categoryPage.editTitle' : 'categoryPage.new')} onClose={onClose}>
+    <Sheet title={t(category ? 'categoryPage.editTitle' : 'categoryPage.new')} onClose={onClose}
+      action={category && !confirming && <TrashButton label={t('common.delete')} disabled={busy} onClick={() => setConfirming(true)} />}>
       <form className="editor" onSubmit={save} noValidate>
         <div className="editor__body">
           <div className="name-row">
@@ -77,20 +78,17 @@ export function CategoryEditor({ type, category, onClose, onAdded, onDeleted }: 
           <fieldset className="choices">
             <legend>{t('categoryPage.icon')}</legend>
             <div className="icon-grid">
-              {CATEGORY_ICONS.map((value) => {
-                const Icon = ICONS[value];
-                return (
-                  <label key={value} className="icon-choice">
-                    <input type="radio" name={`${group}-icon`} aria-label={t('categoryPage.iconOption', { name: value })} checked={value === icon} onChange={() => setIcon(value)} />
-                    <span><Icon size={20} strokeWidth={1.75} aria-hidden="true" /></span>
-                  </label>
-                );
-              })}
+              {CATEGORY_ICONS.map((value) => (
+                <label key={value} className="icon-choice">
+                  <input type="radio" name={`${group}-icon`} aria-label={t('categoryPage.iconOption', { name: value })} checked={value === icon} onChange={() => setIcon(value)} />
+                  <span><CategoryGlyph name={value} size={20} /></span>
+                </label>
+              ))}
             </div>
           </fieldset>
           <FormError>{error && error.field !== 'name' ? errorText(error.code) : null}</FormError>
         </div>
-        <footer className="editor__foot">
+        <footer className="editor__foot" data-asking={confirming || undefined}>
           {/* The keys keep Cancel from turning into the submit button in the middle of its own click. */}
           {confirming && category ? (
             <Fragment key="confirm">
@@ -106,7 +104,6 @@ export function CategoryEditor({ type, category, onClose, onAdded, onDeleted }: 
             </Fragment>
           ) : (
             <Fragment key="actions">
-              {category && <Button variant="line" disabled={busy} onClick={() => setConfirming(true)}>{t('common.delete')}</Button>}
               <Button type="submit" className="grow" busy={busy} busyLabel={t('common.saving')}>{t('common.save')}</Button>
             </Fragment>
           )}

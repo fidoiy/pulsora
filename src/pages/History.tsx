@@ -126,7 +126,7 @@ export function History({ type }: { type: TransactionType }) {
           <div className="empty">
             <h2>{t(isIncome ? 'history.monthIncome' : 'history.monthExpense')}</h2>
             <div className="btns">
-              <Button onClick={add}>{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
+              <Button data-type={isIncome ? 'income' : 'expense'} onClick={add}>{isIncome ? <ArrowDownLeft size={16} strokeWidth={2} aria-hidden="true" /> : <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />}{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
               <Button variant="line" onClick={() => setPeriod('all')}>{t('history.showAll')}</Button>
             </div>
           </div>
@@ -134,7 +134,7 @@ export function History({ type }: { type: TransactionType }) {
           <div className="empty">
             <h2>{t(isIncome ? 'history.emptyIncome' : 'history.emptyExpense')}</h2>
             <p>{t(isIncome ? 'history.emptyIncomeText' : 'history.emptyExpenseText')}</p>
-            <Button onClick={add}>{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
+            <Button data-type={isIncome ? 'income' : 'expense'} onClick={add}>{isIncome ? <ArrowDownLeft size={16} strokeWidth={2} aria-hidden="true" /> : <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />}{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
           </div>
         )}
     </>

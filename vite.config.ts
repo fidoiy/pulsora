@@ -5,7 +5,9 @@ import { defineConfig, type Plugin } from 'vite';
 import { en } from './src/i18n/en';
 
 const SITE = 'https://pulsora.uz';
-const { app, auth, privacy, site } = en;
+const { app, auth, site } = en;
+// The stars mark the words that stand out in the app; here the text is plain.
+const privacy = Object.fromEntries(Object.entries(en.privacy).map(([key, text]) => [key, text.replaceAll('**', '')])) as typeof en.privacy;
 
 const html = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const paragraphs = (...texts: string[]) => texts.map((text) => `<p>${html(text)}</p>`).join('');
@@ -33,8 +35,10 @@ const PAGES = [
   { file: 'register.html', path: '/register', title: auth.register, description: site.registerDescription, text: `<h1>${html(auth.register)}</h1>${paragraphs(site.registerDescription)}` },
   {
     file: 'privacy.html', path: '/privacy', title: privacy.title, description: privacy.lead,
-    text: `<h1>${html(privacy.title)}</h1>${paragraphs(privacy.lead)}${(['store', 'use', 'password', 'browser', 'place', 'remove'] as const)
-      .map((part) => `<h2>${html(privacy[part])}</h2>${paragraphs(privacy[`${part}Text`])}`).join('')}${paragraphs(privacy.updated)}`,
+    text: `<h1>${html(privacy.title)}</h1>${paragraphs(privacy.updated, privacy.lead)}${([
+      [privacy.store, ...privacy.storeList.split('\n'), privacy.storeText], [privacy.use, ...privacy.useList.split('\n')], [privacy.place, privacy.placeText],
+      [privacy.remove, privacy.removeText], [privacy.contact, `${privacy.contactText} ${privacy.contactLink}`],
+    ] as [string, ...string[]][]).map(([name, ...texts]) => `<h2>${html(name)}</h2>${paragraphs(...texts)}`).join('')}`,
   },
 ];
 

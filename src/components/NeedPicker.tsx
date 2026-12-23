@@ -12,10 +12,10 @@ export function NeedIcon({ need }: { need: Need | 'none' }) {
 }
 
 /** Must, need or want, picked by hand. */
-export function NeedPicker({ value, hidden, onChange }: { value: Need | null; hidden?: boolean; onChange: (value: Need) => void }) {
+export function NeedPicker({ value, onChange }: { value: Need | null; onChange: (value: Need) => void }) {
   const { t } = useI18n();
   return (
-    <div className="need-pick" inert={hidden}>
+    <div className="need-pick">
       <span className="field__label" aria-hidden="true">{t('needs.label')}</span>
       <Segmented label={t('needs.label')} value={value} onChange={onChange} options={NEEDS.map((one) => ({ value: one, label: t(`needs.${one}`), icon: <NeedIcon need={one} /> }))} />
       <small>{t(value ? `needs.${value}Hint` : 'needs.pickHint')}</small>

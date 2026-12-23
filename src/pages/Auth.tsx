@@ -4,10 +4,11 @@ import { useLayoutEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import { readRecoveryCode } from '../../shared/recovery';
 import type { User } from '../../shared/types';
-import { checkEmail, checkLastName, checkName, checkPassword, LIMITS, normalizeEmail } from '../../shared/validation';
+import { checkEmail, checkLastName, checkName, checkPassword, isLatin, isShort, LIMITS, normalizeEmail } from '../../shared/validation';
 import { Dunes } from '../components/Dunes';
 import { Logo, Mark } from '../components/icons';
-import { ThemeButton } from '../components/Layout';
+import { LanguagePicker } from '../components/LanguagePicker';
+import { takePicked } from '../lib/language';
 import { Button, Field, FormError, PasswordField } from '../components/ui';
 import { useI18n } from '../i18n';
 import { api, ApiError, errorCode } from '../lib/api';
@@ -19,7 +20,7 @@ const ICON = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const;
 export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   // The keyboard of a phone scrolls this form; the page after it starts from its top.
   useLayoutEffect(() => () => window.scrollTo(0, 0), []);
-  const { t, error: errorText } = useI18n();
+  const { t, locale, error: errorText } = useI18n();
   const { setUser, setCode, expired } = useSession();
   const [, navigate] = useLocation();
   const [name, setName] = useState('');
@@ -55,10 +56,13 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
       const key = await passwordKey(address, password);
       const { user, code } = await api<{ user: User; code?: string }>(registering ? '/auth/register' : recovering ? '/auth/recover' : '/auth/login', {
         method: 'POST',
-        body: registering ? { name: name.trim(), lastName: lastName.trim(), email: address, key } : recovering ? { email: address, code: recoveryCode, newKey: key } : { email: address, key },
+        body: registering ? { name: name.trim(), lastName: lastName.trim(), email: address, key, locale } : recovering ? { email: address, code: recoveryCode, newKey: key } : { email: address, key },
       });
+      // A language picked here goes on into the account; should that fail, the account keeps its own.
+      const picked = takePicked();
+      const other = !registering && picked && picked !== user.locale ? await api('/me', { method: 'PATCH', body: { locale: picked } }).then(() => picked, () => null) : null;
       navigate('/', { replace: true });
-      setUser(user);
+      setUser(other ? { ...user, locale: other } : user);
       if (code) setCode(code);
     } catch (reason) {
       setErrors({ [(reason instanceof ApiError && reason.field) || 'form']: errorCode(reason) });
@@ -68,9 +72,9 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
 
   return (
     <div className="auth">
-      <header className="auth__top"><Logo /><ThemeButton /></header>
+      <header className="auth__top"><Logo /><LanguagePicker /></header>
       <main className="auth__main">
-        <div className="auth__window">
+        <div className="auth__window" data-view={registering ? 'dawn' : 'day'}>
           <div className="auth__view">
             {/* Both wait here, so going from one form to the other only fades between them. */}
             <Dunes view="day" on={!registering} />
@@ -98,8 +102,12 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
                   value={recoveryCode} error={text('code')} onChange={(event) => setRecoveryCode(event.target.value)} />
               )}
               <PasswordField icon={<LockKeyhole {...ICON} />} label={t(recovering ? 'settings.newPassword' : 'auth.password')} name="password" autoComplete={registering || recovering ? 'new-password' : 'current-password'}
-                maxLength={LIMITS.passwordMax} value={password} error={text('password')}
-                hint={registering || recovering ? t('auth.passwordHint') : undefined} onChange={(event) => setPassword(event.target.value)} />
+                maxLength={LIMITS.passwordMax} value={password} error={(registering || recovering) && !isLatin(password) ? errorText('password_latin') : text('password')}
+                hint={(registering || recovering) && isShort(password) ? t('auth.passwordHint') : undefined}
+                onChange={(event) => {
+                  setPassword(event.target.value);
+                  if (errors.password) setErrors(({ password: _password, ...others }) => others);
+                }} />
               <FormError>{text('form')}</FormError>
               <Button type="submit" busy={busy} busyLabel={t(registering ? 'auth.registering' : recovering ? 'common.saving' : 'auth.signingIn')}>
                 {t(registering ? 'auth.register' : recovering ? 'recovery.submit' : 'auth.signIn')}

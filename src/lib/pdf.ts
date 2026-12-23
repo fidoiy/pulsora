@@ -1,7 +1,7 @@
-import spareBold from '../assets/geist-600.ttf';
-import spare from '../assets/geist-400.ttf';
+import bold from '../assets/geist-600.ttf';
+import regular from '../assets/geist-400.ttf';
 
-/** A small writer of PDF: text in the font of the site, and in Geist where that one has no letter (Cyrillic), lines and shapes. Points, from the top left corner of an A4 page. */
+/** A small writer of PDF: text in Geist, lines and shapes. Points, from the top left corner of an A4 page. */
 export const PAGE = { width: 595, height: 842, margin: 48 };
 
 const SPECIAL: Record<string, string> = { '\u00a0': ' ', '\u202f': ' ', '\u2009': ' ', 'ʻ': '‘', 'ʼ': '’' };
@@ -55,16 +55,12 @@ async function deflate(data: Uint8Array<ArrayBuffer>) {
 export async function createPdf(title: string) {
   const load = async (url: string) => {
     const data = await (await fetch(url)).arrayBuffer();
-    // Without a licence for the font of the site its file is not there, and Geist does everything.
-    return data.byteLength > 1000 && new DataView(data).getUint32(0) === 0x00010000 ? { ...readFont(data), used: new Map<number, string>() } : null;
+    // A page of an error instead of the file
+    if (data.byteLength < 1000 || new DataView(data).getUint32(0) !== 0x00010000) throw new Error('font');
+    return { ...readFont(data), used: new Map<number, string>() };
   };
-  const loaded = await Promise.all(['/fonts/neue-montreal-400.ttf', spare, '/fonts/neue-montreal-500.ttf', spareBold].map(load));
-  if (!loaded[1] || !loaded[3]) throw new Error('font');
-  type Font = NonNullable<(typeof loaded)[number]>;
-  const isFont = (font: Font | null): font is Font => font !== null;
-  const normal = loaded.slice(0, 2).filter(isFont);
-  const strong = loaded.slice(2).filter(isFont);
-  const fonts = [...normal, ...strong];
+  const [normal, strong] = await Promise.all([load(regular), load(bold)]);
+  const fonts = [normal, strong];
   const pages: string[][] = [];
   const draw = (command: string) => pages.at(-1)!.push(command);
   const y = (value: number) => short(PAGE.height - value);
@@ -75,9 +71,9 @@ export async function createPdf(title: string) {
     return [...text.normalize('NFC')].flatMap((letter) => {
       const own = SPECIAL[letter] ?? letter;
       const code = own.codePointAt(0)!;
-      const font = (isBold ? strong : normal).find(({ glyphs }) => glyphs.has(code));
-      if (!font) return [];
-      const glyph = font.glyphs.get(code)!;
+      const font = isBold ? strong : normal;
+      const glyph = font.glyphs.get(code);
+      if (glyph === undefined) return [];
       return [{ font, letter: own, glyph, width: font.width(glyph) }];
     });
   };
@@ -111,15 +107,10 @@ export async function createPdf(title: string) {
       const { size = 9.5, bold: isBold, color = '#1a1a1a', align } = style;
       const drawn = letters(text, isBold);
       if (!drawn.length) return;
-      const runs: { font: Font; glyphs: string }[] = [];
-      for (const { font, glyph, letter } of drawn) {
-        font.used.set(glyph, letter);
-        const last = runs.at(-1);
-        if (last?.font === font) last.glyphs += hex(glyph);
-        else runs.push({ font, glyphs: hex(glyph) });
-      }
+      const font = isBold ? strong : normal;
+      for (const { glyph, letter } of drawn) font.used.set(glyph, letter);
       const left = align === 'right' ? x - measure(text, style) : x;
-      draw(`BT ${paint(color)} rg ${short(left)} ${y(baseline)} Td ${runs.map(({ font, glyphs }) => `/F${fonts.indexOf(font)} ${size} Tf <${glyphs}> Tj`).join(' ')} ET`);
+      draw(`BT ${paint(color)} rg ${short(left)} ${y(baseline)} Td /F${fonts.indexOf(font)} ${size} Tf <${drawn.map(({ glyph }) => hex(glyph)).join('')}> Tj ET`);
     },
     box: (x: number, top: number, width: number, height: number, color: string) => draw(`${paint(color)} rg ${short(x)} ${y(top + height)} ${short(width)} ${short(height)} re f`),
     /** A shape of an SVG path that uses only M, H, h, V, L, Q and Z */
@@ -175,7 +166,7 @@ export async function createPdf(title: string) {
         const used = [...font.used].sort(([a], [b]) => a - b);
         object(id, `<</Type/Font/Subtype/Type0/BaseFont${name}/Encoding/Identity-H/DescendantFonts[${id + 1} 0 R]/ToUnicode ${id + 4} 0 R>>`);
         object(id + 1, `<</Type/Font/Subtype/CIDFontType2/BaseFont${name}/CIDSystemInfo<</Registry(Adobe)/Ordering(Identity)/Supplement 0>>/FontDescriptor ${id + 2} 0 R/CIDToGIDMap/Identity/W[${used.map(([glyph]) => `${glyph}[${short(font.width(glyph))}]`).join('')}]>>`);
-        object(id + 2, `<</Type/FontDescriptor/FontName${name}/Flags 32/FontBBox[${font.box.join(' ')}]/ItalicAngle 0/Ascent ${font.ascent}/Descent ${font.descent}/CapHeight 710/StemV ${strong.includes(font) ? 100 : 80}/FontFile2 ${id + 3} 0 R>>`);
+        object(id + 2, `<</Type/FontDescriptor/FontName${name}/Flags 32/FontBBox[${font.box.join(' ')}]/ItalicAngle 0/Ascent ${font.ascent}/Descent ${font.descent}/CapHeight 710/StemV ${font === strong ? 100 : 80}/FontFile2 ${id + 3} 0 R>>`);
         await stream(id + 3, font.data, `/Length1 ${font.data.length}`);
         // So the text can be searched and copied. A list may hold 100 letters at most.
         const lists: string[] = [];

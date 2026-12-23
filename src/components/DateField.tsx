@@ -7,7 +7,7 @@ import { useI18n } from '../i18n';
 import { today, useFormat } from '../lib/format';
 import { Button, Field } from './ui';
 
-const supported = 'popover' in HTMLElement.prototype;
+export const supported = 'popover' in HTMLElement.prototype;
 const SIZE = { width: 328, height: 440 };
 const RANGE = { width: 328, height: 456 };
 const MENU = { width: 220, height: 306 };
@@ -21,8 +21,8 @@ function focusIn(element: HTMLElement) {
   if (target?.closest('.lengths')) target.scrollIntoView({ block: 'nearest' });
 }
 
-/** The small window with a calendar, next to the field or button it belongs to. */
-function Popup({ id, popover, size = SIZE, title, onClose, children }: {
+/** The small window with a calendar or a list, next to the field or button it belongs to. */
+export function Popup({ id, popover, size = SIZE, title, onClose, children }: {
   id: string; size?: typeof SIZE; title?: string; popover: RefObject<HTMLDivElement | null>; onClose?: () => void; children: ReactNode;
 }) {
   const { t } = useI18n();
@@ -219,7 +219,7 @@ export function DateField({ label, value, min, max, error, onChange }: {
 function Calendar({ mode, value, min, max, onPick }: {
   mode: 'day' | 'range'; value: string; min: string; max: string; onPick: (value: string) => void;
 }) {
-  const { t, locale } = useI18n();
+  const { t } = useI18n();
   const format = useFormat();
   const now = today();
   const clamp = (date: string) => (date < min ? min : date > max ? max : date);
@@ -253,10 +253,7 @@ function Calendar({ mode, value, min, max, onPick }: {
     grid.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus({ preventScroll: true });
   }, [cursor, months]);
 
-  const weekdays = useMemo(() => {
-    const name = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
-    return Array.from({ length: 7 }, (_, i) => name.format(Date.UTC(2024, 0, 1 + i)));
-  }, [locale]);
+  const weekdays = useMemo(() => Array.from({ length: 7 }, (_, i) => format.weekday(i)), [format]);
 
   /** The same day in another month, or the last one that exists there. */
   const inMonth = (key: string) => {

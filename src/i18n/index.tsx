@@ -1,8 +1,14 @@
 import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { isLocale, type Locale } from '../../shared/locales';
 import { en, type Dictionary } from './en';
+import { DIGITS } from './intl';
+import { ru } from './ru';
+import { uz } from './uz';
 
-/** Languages of the interface. The picker in Settings appears once there are two. */
-export const LANGUAGES: Record<string, { label: string; dictionary: Dictionary }> = {
+/** Languages of the interface, each named in itself */
+export const LANGUAGES: Record<Locale, { label: string; dictionary: Dictionary }> = {
+  ru: { label: 'Русский', dictionary: ru },
+  uz: { label: 'Özbekça', dictionary: uz },
   en: { label: 'English', dictionary: en },
 };
 
@@ -13,7 +19,7 @@ type Params = Record<string, string | number>;
 
 function createTranslator(locale: string, dictionary: Dictionary) {
   const plural = new Intl.PluralRules(locale);
-  const number = new Intl.NumberFormat(locale);
+  const number = new Intl.NumberFormat(DIGITS);
   const find = (key: string): string | undefined => {
     const [section, name] = key.split('.') as [string, string];
     return (dictionary as Record<string, Record<string, string>>)[section]?.[name];
@@ -30,13 +36,13 @@ function createTranslator(locale: string, dictionary: Dictionary) {
   };
 }
 
-type Translator = ReturnType<typeof createTranslator> & { locale: string };
+type Translator = ReturnType<typeof createTranslator> & { locale: Locale };
 export type Translate = Translator['t'];
 const I18nContext = createContext<Translator | null>(null);
 
 export function I18nProvider({ locale, children }: { locale: string; children: ReactNode }) {
-  const known = LANGUAGES[locale] ? locale : 'en';
-  const value = useMemo(() => ({ ...createTranslator(known, LANGUAGES[known]!.dictionary), locale: known }), [known]);
+  const known = isLocale(locale) ? locale : 'en';
+  const value = useMemo(() => ({ ...createTranslator(known, LANGUAGES[known].dictionary), locale: known }), [known]);
   useEffect(() => {
     document.documentElement.lang = known;
   }, [known]);

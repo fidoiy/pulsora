@@ -1,8 +1,9 @@
 import {
   Baby, BookOpen, Briefcase, Bus, Car, ChartLine, Clapperboard, Coffee, Coins, Dumbbell, Ellipsis, Fuel, Gamepad2, Gift,
-  Handshake, HeartPulse, House, Landmark, Laptop, Music, PawPrint, Pill, Plane, Receipt, Shirt, ShoppingBag, ShoppingBasket, Smartphone,
+  HandCoins, Handshake, HeartPulse, House, Landmark, Laptop, Music, PawPrint, Pill, Plane, Receipt, Shirt, ShoppingBag, ShoppingBasket, Smartphone,
   Store, Users, Utensils, Wifi, Wrench, Zap, type LucideIcon,
 } from 'lucide-react';
+import { useState } from 'react';
 import type { CATEGORY_ICONS } from '../../shared/categories';
 import type { Category } from '../../shared/types';
 
@@ -11,14 +12,27 @@ export const ICONS: Record<(typeof CATEGORY_ICONS)[number], LucideIcon> = {
   plane: Plane, home: House, bolt: Zap, phone: Smartphone, wifi: Wifi, heart: HeartPulse, pill: Pill, dumbbell: Dumbbell,
   book: BookOpen, gamepad: Gamepad2, film: Clapperboard, music: Music, gift: Gift, baby: Baby, paw: PawPrint, wrench: Wrench,
   briefcase: Briefcase, laptop: Laptop, store: Store, coins: Coins, bank: Landmark, chart: ChartLine, receipt: Receipt,
-  users: Users, handshake: Handshake, dots: Ellipsis,
+  users: Users, handshake: Handshake, handcoins: HandCoins, dots: Ellipsis,
 };
 
+/**
+ * Where the eye sees the middle of a drawing, in units from the middle of its square: between the middle of its outline
+ * and that of its weight. A basket is heavy at the bottom, so in the exact middle it looks too low.
+ */
+const SHIFTED: Record<string, string> = {
+  basket: '0 .75 24 24', car: '0 1.2 24 24', bus: '0 .9 24 24', briefcase: '0 -.75 24 24', laptop: '0 .9 24 24', gift: '0 -.6 24 24',
+  film: '-.4 -.6 24 24', utensils: '0 -.5 24 24', wifi: '0 -.4 24 24', shirt: '0 -.3 24 24', handshake: '0 -.3 24 24', store: '0 -.3 24 24', coffee: '.3 -.3 24 24',
+};
+
+export function CategoryGlyph({ name, size, color }: { name?: string; size: number; color?: string }) {
+  const Icon = ICONS[name as keyof typeof ICONS] ?? Ellipsis;
+  return <Icon size={size} strokeWidth={1.75} viewBox={SHIFTED[name ?? ''] ?? '0 0 24 24'} className={color && 'glyph'} data-color={color} aria-hidden="true" />;
+}
+
 export function CategoryIcon({ category, small }: { category?: Pick<Category, 'icon' | 'color'>; small?: boolean }) {
-  const Icon = ICONS[category?.icon as keyof typeof ICONS] ?? Ellipsis;
   return (
     <span className={`tile ${small ? 'tile--small' : ''}`} data-color={category?.color ?? 'slate'} aria-hidden="true">
-      <Icon size={small ? 16 : 20} strokeWidth={1.75} />
+      <CategoryGlyph name={category?.icon} size={small ? 16 : 20} />
     </span>
   );
 }
@@ -38,6 +52,38 @@ export function Mark() {
 
 export function Logo() {
   return <svg className="logo" viewBox="0 0 6542 1500" role="img" aria-label="Pulsora"><path fill="currentColor" d={LOGO} /></svg>;
+}
+
+// Every letter by itself, from left to right. A letter with a hole in it is two outlines.
+const [P, HOLE_P, U, L] = PUL.split(/(?<=Z)/);
+const [R, A, HOLE_A, O, HOLE_O] = ORA.split(/(?<=Z)/);
+const LETTERS = [P! + HOLE_P, U!, L!, SIGN, O! + HOLE_O, R!, A! + HOLE_A];
+
+const Letters = () => LETTERS.map((d, i) => <path key={i} fill="currentColor" d={d} data-sign={d === SIGN ? '' : undefined} style={{ '--i': i } as object} />);
+
+/** The wordmark that puts itself together while the app opens. */
+export const OpeningLogo = () => <svg className="splash__logo" viewBox="0 0 6542 1500"><Letters /></svg>;
+
+/** A signal that keeps looking for a network. */
+export function Signal({ size }: { size: number }) {
+  return (
+    <svg className="signal" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      {['M12 20h.01', 'M8.5 16.43a5 5 0 0 1 7 0', 'M5 12.86a10 10 0 0 1 14 0', 'M2 8.82a15 15 0 0 1 20 0'].map((d, i) => <path key={d} d={d} style={{ '--i': i } as object} />)}
+    </svg>
+  );
+}
+
+/** The logo at the top of a phone. A press runs a wave through its letters and turns the sign over like a coin. A button, because holding a link opens the menu of the browser. */
+export function LogoButton({ label, onClick }: { label: string; onClick: () => void }) {
+  const [plays, setPlays] = useState(0);
+  return (
+    <button type="button" className="header__logo" aria-label={label} onClick={() => { setPlays(plays + 1); onClick(); }}>
+      {/* A new key starts the animation again. */}
+      <svg key={plays} className="logo" data-play={plays ? '' : undefined} viewBox="0 0 6542 1500" aria-hidden="true">
+        <Letters />
+      </svg>
+    </button>
+  );
 }
 
 /** The logo of the side menu: the sign alone, which turns and makes room for the other letters when the menu opens. */

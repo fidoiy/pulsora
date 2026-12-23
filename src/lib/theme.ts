@@ -1,5 +1,4 @@
 import { useSyncExternalStore } from 'react';
-import { flushSync } from 'react-dom';
 
 export type Theme = 'system' | 'light' | 'dark';
 
@@ -37,13 +36,6 @@ export function setTheme(next: Theme) {
   apply();
 }
 
-/** Switches between light and dark with a short fade of the whole page. */
-export function toggleTheme(isDark: boolean) {
-  const change = () => setTheme(isDark ? 'light' : 'dark');
-  if (!document.startViewTransition) return change();
-  document.startViewTransition(() => flushSync(change));
-}
-
 const subscribe = (listener: () => void) => {
   listeners.add(listener);
   return () => listeners.delete(listener);
@@ -51,6 +43,5 @@ const subscribe = (listener: () => void) => {
 
 export function useTheme() {
   const choice = useSyncExternalStore(subscribe, () => theme);
-  const isDark = useSyncExternalStore(subscribe, () => document.documentElement.dataset.theme === 'dark');
-  return { choice, isDark };
+  return { choice };
 }

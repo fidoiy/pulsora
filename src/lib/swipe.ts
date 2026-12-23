@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
 
 /** Parts of a page that use a sideways finger themselves. */
 const OWN = 'dialog, [popover], input:focus, textarea:focus';
@@ -13,15 +13,19 @@ interface Options {
   /** The pages in their order */
   pages: string[];
   path: string;
-  /** Draws the page beside this one, or takes it away; done when it returns */
-  show: (beside: Beside | null) => void;
+  /** The page beside this one that is already drawn */
+  beside: Beside | null;
+  /** Draws the page beside this one, or takes it away: at once, or when there is time between the frames */
+  show: (beside: Beside | null, now: boolean) => void;
+  /** The finger has let go and this page is on its way in: its title can come already */
+  coming: (path: string) => void;
   /** Opens the page for good and takes away the one beside; done when it returns */
   go: (path: string) => void;
 }
 
 /** Something under the finger that can still be scrolled to that side, such as the row of cards. At its end the page goes on. */
 function scrollsTo(side: 1 | -1, target: Element, page: Element) {
-  for (let one: Element | null = target; one && one !== page; one = one.parentElement) {
+  for (let one: Element | null = target; one && one !== page && one !== document.body; one = one.parentElement) {
     const room = side > 0 ? one.scrollWidth - one.clientWidth - one.scrollLeft : one.scrollLeft;
     if (room > 1 && /auto|scroll/.test(getComputedStyle(one).overflowX)) return true;
   }
@@ -35,13 +39,13 @@ function arrive(element: Element) {
   }
 }
 
-/** The place of a page in the bar: the plus stands between the second and the third. */
-export const placeInBar = (at: number) => (at < 2 ? at : at + 1);
-
-/** Phones: a finger moved sideways pulls in the page beside this one. From a name in the bar at the bottom it takes the mark along instead, over the plus too, and opens the page where it is let go. */
+/** Phones: a finger moved sideways pulls in the page beside this one. It may begin anywhere, also in the empty room under a short page. In the bar at the bottom it lights the icon it is over instead, and opens that page when it is let go. */
 export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) {
   const latest = useRef(options);
   latest.current = options;
+  /** Puts the page beside in its place as soon as it is drawn, before anybody sees it. */
+  const drawn = useRef(() => {});
+  useLayoutEffect(() => { if (options.beside) drawn.current(); }, [options.beside]);
   useEffect(() => {
     const element = main.current!;
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -49,23 +53,26 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
     let start: { x: number; y: number; at: number; chart: boolean } | null = null;
     let moving = false;
     let x = 0;
+    let width = 0;
+    /** Where the finger was in the last moments, to know its speed when it lets go */
+    let trail: { x: number; at: number }[] = [];
     let beside: Beside | null = null;
     let late: number | undefined;
     /** The bar under the finger, and the page the finger is over */
-    let bar: { left: number; slot: number; top: number; links: HTMLElement[] } | null = null;
+    let bar: { left: number; slot: number; top: number; plus: boolean } | null = null;
     let over = 0;
     /** Ends the movement after the finger at once, for a finger that is already back. */
     let settle: (() => void) | null = null;
 
     const parts = () => [...element.children] as HTMLElement[];
-    const place = (to: number) => parts().forEach((part) => { part.style.translate = to ? `${to}px` : ''; });
-    /** The mark in the bar goes with the finger; without a place it goes back to its page. */
-    const mark = (to?: number) => {
-      const line = document.querySelector<HTMLElement>('.dock__mark');
-      if (!line) return;
-      line.style.transitionProperty = to === undefined ? '' : 'none';
-      line.style.setProperty('--at', String(to ?? placeInBar(latest.current.pages.indexOf(latest.current.path))));
+    const place = (to: number) => parts().forEach((part) => { part.style.transform = to ? `translate3d(${to}px, 0, 0)` : ''; });
+    drawn.current = () => {
+      if (!beside) return;
+      place(x);
+      arrive(element);
     };
+    /** Lights the icon of a page in the bar before that page is open; without one the open page has the light. */
+    const light = (at = -1) => document.querySelectorAll('.dock__link').forEach((link, index) => link.toggleAttribute('data-over', index === at));
     const pageAt = (side: 1 | -1) => {
       const { pages, path } = latest.current;
       return pages[pages.indexOf(path) + side];
@@ -84,7 +91,6 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
       const target = event.target as Element;
       // A second finger ends the movement of the first.
       if (held) lost();
-      if (!element.contains(target) && !target.closest('.dock')) return;
       settle?.();
       start = null;
       const touch = event.touches[0]!;
@@ -93,10 +99,10 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
         || touch.clientX < 24 || touch.clientX > window.innerWidth - 24 || target.closest(OWN)) return;
       start = { x: touch.clientX, y: touch.clientY, at: event.timeStamp, chart: Boolean(target.closest(CHARTS)) };
       moving = false;
-      const dock = target.closest('.dock__link')?.closest('.dock');
+      const dock = target.closest('.dock');
       const box = dock?.getBoundingClientRect();
       // The bar has a margin of 8 pixels and five places.
-      bar = dock && box ? { left: box.left + 8, slot: (box.width - 16) / 5, top: box.top, links: [...dock.querySelectorAll<HTMLElement>('.dock__link')] } : null;
+      bar = dock && box ? { left: box.left + 8, slot: (box.width - 16) / 5, top: box.top, plus: Boolean(target.closest('.dock__add')) } : null;
       held = target;
       target.addEventListener('touchmove', move as EventListener, { passive: false });
       target.addEventListener('touchend', up as EventListener);
@@ -115,6 +121,9 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
         if (across < 10) return;
         if (!bar && scrollsTo(touch.clientX < start.x ? 1 : -1, event.target as Element, element)) { start = null; return; }
         moving = true;
+        // Asked once: asking while the page moves makes the browser measure everything again.
+        width = element.offsetWidth;
+        trail = [];
         // From here on, so the page does not jump by the first ten pixels.
         start = { x: touch.clientX, y: touch.clientY, at: start.at, chart: false };
         element.dataset.sliding = '';
@@ -125,47 +134,55 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
         const at = Math.min(Math.max((touch.clientX - bar.left) / bar.slot, 0.5), 4.5);
         over = at < 2.5 ? Math.min(Math.floor(at), 1) : Math.max(Math.floor(at), 3) - 1;
         // Far above the bar the finger has changed its mind.
-        if (touch.clientY < bar.top - 80) over = -1;
-        bar.links.forEach((link, index) => link.toggleAttribute('data-over', index === over));
-        return mark(over < 0 ? undefined : at - 0.5);
+        const away = touch.clientY < bar.top - 80;
+        // From the plus a page opens only when the finger has left it.
+        if (away || (bar.plus && at > 2 && at < 3)) over = -1;
+        return light(over);
       }
       x = touch.clientX - start.x;
+      trail.push({ x, at: event.timeStamp });
+      while (trail.length > 2 && event.timeStamp - trail[0]!.at > 80) trail.shift();
       if (!x) return;
       const side = x < 0 ? 1 : -1;
       const next = pageAt(side);
-      if (beside && beside.side !== side) { latest.current.show(null); beside = null; }
+      if (beside && beside.side !== side) { latest.current.show(null, true); beside = null; }
       if (next && !beside && !calm.matches) {
         beside = { path: next, side, top: window.scrollY };
-        latest.current.show(beside);
-        arrive(element);
+        latest.current.show(beside, false);
       }
       // Without a page at that side it only gives in a little.
       if (!calm.matches) place(next ? x : x * 0.2);
-      const at = latest.current.pages.indexOf(latest.current.path);
-      if (next && !calm.matches) mark(placeInBar(at) + (placeInBar(at + side) - placeInBar(at)) * Math.min(Math.abs(x) / element.offsetWidth, 1));
     };
 
-    const release = (open: boolean) => {
+    const release = (open: boolean, speed = 0) => {
       start = null;
       if (!moving) return;
       moving = false;
       if (bar) {
-        bar.links.forEach((link) => link.removeAttribute('data-over'));
         bar = null;
         delete element.dataset.sliding;
         const chosen = open ? latest.current.pages[over] : undefined;
         if (chosen && chosen !== latest.current.path) latest.current.go(chosen);
-        return mark();
+        return light();
       }
       const from = latest.current.path;
       const side = x < 0 ? 1 : -1;
       const next = open ? pageAt(side) : undefined;
       const now = next || pageAt(side) ? x : x * 0.2;
-      mark();
-      // The mark arrives together with the page.
-      if (next) document.querySelector<HTMLElement>('.dock__mark')?.style.setProperty('--at', String(placeInBar(latest.current.pages.indexOf(next))));
-      const to = next ? -side * element.offsetWidth : 0;
-      const moves = calm.matches ? [] : parts().map((part) => part.animate([{ translate: `${now}px` }, { translate: `${to}px` }], { duration: next ? 260 : 220, easing: 'cubic-bezier(.23, 1, .32, 1)', fill: 'forwards' }));
+      // A quick finger can let go before the page beside is drawn.
+      if (beside && latest.current.beside !== beside) {
+        latest.current.show(next ? beside : null, true);
+        if (!next) beside = null;
+      }
+      // The icon and the title change together with the page.
+      if (next) {
+        light(latest.current.pages.indexOf(next));
+        latest.current.coming(next);
+      }
+      const to = next ? -side * width : 0;
+      // The page goes on as fast as the finger moved: this curve starts 3.6 times faster than its average.
+      const duration = Math.min(Math.max(speed ? (3.6 * Math.abs(to - now)) / speed : 340, 200), 340);
+      const moves = calm.matches ? [] : parts().map((part) => part.animate([{ transform: `translate3d(${now}px, 0, 0)` }, { transform: `translate3d(${to}px, 0, 0)` }], { duration, easing: 'cubic-bezier(.22, .8, .3, 1)', fill: 'forwards' }));
       const end = () => {
         if (settle !== end) return;
         settle = null;
@@ -174,11 +191,11 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
         x = 0;
         // Another page may have been opened with the bar meanwhile.
         if (next && latest.current.path === from) latest.current.go(next);
-        else latest.current.show(null);
+        else latest.current.show(null, true);
+        light();
         moves.forEach((animation) => animation.cancel());
         place(0);
         delete element.dataset.sliding;
-        if (next) arrive(element);
       };
       settle = end;
       if (!moves[0]) return end();
@@ -191,8 +208,12 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
       letGo();
       if (!start) return;
       if (bar) return release(over >= 0);
-      const speed = Math.abs(x) / Math.max(event.timeStamp - start.at, 1);
-      release(Math.abs(x) > element.offsetWidth * 0.22 || (speed > 0.12 && Math.abs(x) > 24));
+      // A finger that rested before it let go has no speed; one that turned back has changed its mind.
+      const first = trail[0];
+      const last = trail.at(-1);
+      const speed = first && last && event.timeStamp - last.at < 80 ? (last.x - first.x) / Math.max(last.at - first.at, 1) : 0;
+      const onward = speed * Math.sign(x);
+      release(onward > -0.15 && (Math.abs(x) > width * 0.3 || (onward > 0.2 && Math.abs(x) > 24)), Math.max(onward, 0));
     };
     const lost = () => {
       letGo();

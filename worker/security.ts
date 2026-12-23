@@ -52,7 +52,8 @@ export const clearCookie = (c: Context) => writeCookie(c, '', 0);
 
 /** What the app knows about the signed-in person. Never the salt or a hash. */
 export const USER_COLUMNS = "id, email, name, last_name AS lastName, avatar, currency, locale, recovery_hash <> '' AS recovery, admin";
-const HOUR = 60 * 60_000;
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
 
 export async function readSession(c: Context<AppEnv>): Promise<{ user: User; tokenHash: string } | null> {
   const token = getCookie(c, cookieName(c));
@@ -67,9 +68,9 @@ export async function readSession(c: Context<AppEnv>): Promise<{ user: User; tok
     .first<User & { expires_at: number; seen_at: number }>();
   if (!row) return null;
   const { expires_at, seen_at, ...user } = row;
-  // Once an hour is enough to count who is active.
-  if (now - seen_at > HOUR) {
-    c.executionCtx.waitUntil(c.env.DB.prepare('UPDATE users SET seen_at = ?1 WHERE id = ?2 AND seen_at < ?1 - ?3').bind(now, user.id, HOUR).run());
+  // The admin panel shows this time, so it is right to a minute, without a write for every request.
+  if (now - seen_at > MINUTE) {
+    c.executionCtx.waitUntil(c.env.DB.prepare('UPDATE users SET seen_at = ?1 WHERE id = ?2 AND seen_at < ?1 - ?3').bind(now, user.id, MINUTE).run());
   }
   // People who keep using the app stay signed in.
   if (expires_at - now < SESSION_LENGTH / 2) {

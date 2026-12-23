@@ -12,7 +12,7 @@ const SHOWN = 'USD';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-/** The state of the whole service for its owner. Of people it tells only the name, the picture, the balance and the dates: no emails and no single records. */
+/** The state of the whole service for its owner. Of people it tells only the name, the picture, the balance and the times of joining and last activity: no emails and no single records. */
 export const admin = new Hono<AppEnv>();
 
 admin.use(async (c, next) => {

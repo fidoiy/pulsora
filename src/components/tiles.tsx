@@ -16,7 +16,7 @@ export function lastSlotOf({ view, period }: Summary, now: string) {
   return view === 'year' ? Number(now.slice(5, 7)) : daysBetween(from, now) + 1;
 }
 
-/** The change against the previous period, or nothing when it is too small to mention. */
+/** The change against the previous period, or nothing when it is too small to mention. Beside expenses it is always red, like their sum. */
 export function useChange(data: Summary) {
   const { t } = useI18n();
   const format = useFormat();
@@ -31,7 +31,7 @@ export function useChange(data: Summary) {
     const share = before ? (data.current[type] - before) / before : 0;
     if (Math.abs(share) < 0.005) return null;
     const size = format.percent(Math.abs(share));
-    return { size, previousName, up: share > 0, text: deltaLabel(`${share > 0 ? '+' : '−'}${size}`), good: share > 0 === (type === 'income') };
+    return { size, previousName, up: share > 0, text: deltaLabel(`${share > 0 ? '+' : '−'}${size}`), good: type === 'income' && share > 0 };
   };
 }
 

@@ -1,11 +1,12 @@
 import { Check, ChevronLeft, ChevronRight, Pencil, Plus, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react';
 import { amountToInput, conversionFactor, convert, CURRENCIES, currencyDecimals, MAX_AMOUNT, parseAmount } from '../../shared/money';
-import type { Rates, Wallet } from '../../shared/types';
+import type { Rates, TransactionType, Wallet } from '../../shared/types';
 import { LIMITS } from '../../shared/validation';
 import { kindOf, nextId, numberOf, spreadDifference, WALLETS, type WalletId, type WalletKind } from '../../shared/wallets';
 import humo from '../assets/humo.png';
 import { useI18n, type Translate } from '../i18n';
+import { currencyName } from '../i18n/intl';
 import { api, ApiError, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
 import { today, useFormat } from '../lib/format';
@@ -13,7 +14,7 @@ import { Banknote } from './Banknote';
 import { Cover } from './Cover';
 import { CurrencySign } from './CurrencySign';
 import { DateField } from './DateField';
-import { Amount, AmountInput, Button, Field, FormError, Sheet } from './ui';
+import { Amount, AmountInput, Button, Field, FormError, Sheet, TrashButton } from './ui';
 
 const VisaMark = () => (
   <svg className="wallet__mark wallet__visa" viewBox="0 0 1000 324.68" fill="#fff" aria-hidden="true"><path d="m651.19.5c-70.93,0-134.32,36.77-134.32,104.69,0,77.9,112.42,83.28,112.42,122.42,0,16.48-18.88,31.23-51.14,31.23-45.77,0-79.98-20.61-79.98-20.61l-14.64,68.55s39.41,17.41,91.73,17.41c77.55,0,138.58-38.57,138.58-107.66,0-82.32-112.89-87.54-112.89-123.86,0-12.91,15.5-27.05,47.66-27.05,36.29,0,65.89,14.99,65.89,14.99l14.33-66.2S696.61.5,651.18.5h0ZM2.22,5.5L.5,15.49s29.84,5.46,56.72,16.36c34.61,12.49,37.07,19.77,42.9,42.35l63.51,244.83h85.14L379.93,5.5h-84.94l-84.28,213.17-34.39-180.7c-3.15-20.68-19.13-32.48-38.68-32.48,0,0-135.41,0-135.41,0Zm411.87,0l-66.63,313.53h81L494.85,5.5h-80.76Zm451.76,0c-19.53,0-29.88,10.46-37.47,28.73l-118.67,284.8h84.94l16.43-47.47h103.48l9.99,47.47h74.95L934.12,5.5h-68.27Zm11.05,84.71l25.18,117.65h-67.45l42.28-117.65h0Z" /></svg>
@@ -216,14 +217,14 @@ export function WalletRow({ wallets, hidden, onOpen }: { wallets: Wallet[]; hidd
 }
 
 /** One of the wallets, picked with a press. */
-export function WalletPicker({ label, wallets, value, onChange }: { label: string; wallets: Wallet[]; value: WalletId; onChange: (id: WalletId) => void }) {
+export function WalletPicker({ type, wallets, value, onChange }: { type: TransactionType; wallets: Wallet[]; value: WalletId; onChange: (id: WalletId) => void }) {
   const { t } = useI18n();
   const format = useFormat();
   /** A tile is small: from a million on, whole units are enough. */
   const text = (amount: number, currency: string) => format.moneyIn(Math.abs(amount) < 1e8 ? amount : Math.round(amount / 100) * 100, currency);
   return (
-    <fieldset className="choices wallet-picker">
-      <legend>{label}</legend>
+    <fieldset className="choices wallet-picker" data-type={type}>
+      <legend>{t(type === 'income' ? 'wallet.received' : 'wallet.paid')}</legend>
       <div>
         {wallets.map(({ id, kind, name, own, currency }) => (
           <label key={id} className="choice">
@@ -275,14 +276,14 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
     const value = typedIn?.value ?? held;
     if (target !== 'new') setAmount(value > 0 ? amountToInput(convert(value, factor), currencyDecimals(next)) : '');
   }
-  const names = useMemo(() => new Intl.DisplayNames(locale, { type: 'currency' }), [locale]);
+  const names = useMemo(() => currencyName(locale), [locale]);
   const [step, setStep] = useState<'form' | 'warning' | 'remove'>('form');
   const [error, setError] = useState<{ code: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
 
-  // At zero and below the field starts empty: left so, nothing was changed.
-  const typed = amount === '' && before <= 0 ? before : parseAmount(amount, decimals);
+  // An empty field shows a zero and means it. At zero and below it starts empty: left so, nothing was changed.
+  const typed = amount === '' && target !== 'new' ? Math.min(before, 0) : parseAmount(amount, decimals);
   const moved = currency !== seen;
   const difference = (typed ?? 0) - before;
   // Today, until another day is picked or was saved before; new money came in today too.
@@ -371,7 +372,7 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
   }
 
   return (
-    <Sheet key="form" title={title} onClose={onClose} dock>
+    <Sheet key="form" title={title} onClose={onClose} dock action={isCard && <TrashButton label={t('wallet.remove')} disabled={busy} onClick={() => setStep('remove')} />}>
       <form className="editor" onSubmit={next} noValidate>
         <div className="editor__body">
           {target === 'new' && (
@@ -398,7 +399,7 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
             <label className="field">
               <span className="field__label">{t('wallet.currency')}</span>
               <span className="select currency-select"><CurrencySign currency={currency} /><select value={currency} onChange={(event) => changeCurrency(event.target.value)}>
-                {Object.keys(CURRENCIES).map((code) => <option key={code} value={code}>{DRAWS_OPTIONS ? <><CurrencySign currency={code} /><span>{code} · {names.of(code)}</span></> : `${code} · ${names.of(code)}`}</option>)}
+                {Object.keys(CURRENCIES).map((code) => <option key={code} value={code}>{DRAWS_OPTIONS ? <><CurrencySign currency={code} /><span>{code} · {names(code)}</span></> : `${code} · ${names(code)}`}</option>)}
               </select></span>
             </label>
           )}
@@ -416,7 +417,6 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
           {formError}
         </div>
         <footer className="editor__foot">
-          {isCard && <Button variant="line" disabled={busy} onClick={() => setStep('remove')}>{t('wallet.remove')}</Button>}
           <Button type="submit" className="grow" busy={busy} busyLabel={t('common.saving')}>{t(target === 'new' ? 'wallet.add' : typed !== null && (difference || moved) ? 'wallet.next' : 'common.save')}</Button>
         </footer>
       </form>
