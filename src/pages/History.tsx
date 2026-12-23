@@ -81,7 +81,7 @@ export function History({ type }: { type: TransactionType }) {
 
   return (
     <>
-      <header className="page-head">
+      <header className="page-head" data-type={type}>
         <h1>{t(isIncome ? 'history.incomeTitle' : 'history.expenseTitle')}</h1>
         {page?.total && page.total.count > 0 && (
           <p className="page-head__total">

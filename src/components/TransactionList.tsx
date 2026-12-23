@@ -8,7 +8,7 @@ import { useEditor } from './Layout';
 /** Records grouped by day. A row opens the record for editing. */
 export function TransactionList({ items, dayTotals, heading: Heading = 'h3' }: { items: Transaction[]; dayTotals?: boolean; heading?: 'h2' | 'h3' }) {
   const { t, categoryName } = useI18n();
-  const { categoryById } = useData();
+  const { categoryById, freshId } = useData();
   const format = useFormat();
   const openEditor = useEditor();
 
@@ -37,6 +37,7 @@ export function TransactionList({ items, dayTotals, heading: Heading = 'h3' }: {
                   <button
                     type="button"
                     className="row"
+                    data-fresh={item.id === freshId || undefined}
                     onClick={() => openEditor({ type: item.type, transaction: item })}
                   >
                     <span className="sr-only">{t('common.edit')}: </span>

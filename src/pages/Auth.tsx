@@ -57,7 +57,7 @@ export function Auth({ mode }: { mode: 'login' | 'register' }) {
       <header className="auth__top"><Logo /><ThemeButton /></header>
       <main className="auth__main">
         <section className="auth__pitch">
-          <h1><span className="dim">{t('auth.heading')}</span> {t('auth.headingRest')}</h1>
+          <h1><span className="accent">{t('auth.heading')}</span> {t('auth.headingRest')}</h1>
           <p>{t('auth.lead')}</p>
         </section>
         <section className="card auth__card">

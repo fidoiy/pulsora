@@ -8,6 +8,7 @@ import { api, ApiError, errorCode } from '../lib/api';
 import { useData } from '../lib/data';
 import { today } from '../lib/format';
 import { useSession } from '../lib/session';
+import { DateField } from './DateField';
 import { CategoryIcon } from './icons';
 import { Button, Field, FormError, LoadError, Segmented, Sheet, Skeleton } from './ui';
 
@@ -41,13 +42,13 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
     setCategoryId(null);
   };
 
-  async function run(kind: 'save' | 'delete', action: () => Promise<unknown>, message: string) {
+  async function run(kind: 'save' | 'delete', action: () => Promise<{ transaction?: Transaction } | null | undefined | void>, message: string) {
     setBusy(kind);
     setError(null);
     try {
-      await action();
+      const result = await action();
       changed();
-      notify(message);
+      notify(message, result?.transaction?.id);
       onClose();
     } catch (reason) {
       setError({ code: errorCode(reason), field: reason instanceof ApiError ? reason.field : undefined });
@@ -150,8 +151,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
           </fieldset>
 
           <div className="editor__pair">
-            <Field label={t('editor.date')} type="date" name="date" value={date} max={today()} min="1970-01-01" required
-              error={fieldError('date')} onChange={(event) => setDate(event.target.value)} />
+            <DateField label={t('editor.date')} value={date} max={today()} min="1970-01-01" error={fieldError('date')} onChange={setDate} />
             <Field label={t('editor.note')} name="note" value={note} maxLength={LIMITS.note} placeholder={t('editor.notePlaceholder')}
               autoComplete="off" error={fieldError('note')} onChange={(event) => setNote(event.target.value)} />
           </div>

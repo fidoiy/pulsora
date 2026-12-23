@@ -38,33 +38,38 @@ interface Data {
   changed: () => void;
   categories: Resource<{ categories: Category[] }>;
   categoryById: Map<string, Category>;
-  notify: (message: string) => void;
+  /** Says what happened; with an id, the record it happened to lights up in the lists for a moment */
+  notify: (message: string, recordId?: string) => void;
+  freshId: string | null;
 }
 
 const DataContext = createContext<Data | null>(null);
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState(0);
-  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const [toast, setToast] = useState<{ id: number; message: string; recordId: string | null; leaving?: boolean } | null>(null);
   const timer = useRef<number>(undefined);
   const categories = useResource<{ categories: Category[] }>('/categories', version);
   const list = categories.data?.categories;
 
   const changed = useCallback(() => setVersion((n) => n + 1), []);
-  const notify = useCallback((message: string) => {
+  const notify = useCallback((message: string, recordId?: string) => {
     window.clearTimeout(timer.current);
-    setToast({ id: Date.now(), message });
-    timer.current = window.setTimeout(() => setToast(null), 3000);
+    setToast({ id: Date.now(), message, recordId: recordId ?? null });
+    timer.current = window.setTimeout(() => {
+      setToast((shown) => shown && { ...shown, leaving: true });
+      timer.current = window.setTimeout(() => setToast(null), 200);
+    }, 3000);
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const categoryById = useMemo(() => new Map((list ?? []).map((category) => [category.id, category])), [list]);
-  const value = { version, changed, categories, categoryById, notify };
+  const value = { version, changed, categories, categoryById, notify, freshId: toast?.recordId ?? null };
   return (
     <DataContext value={value}>
       {children}
       <div className="toast-area" role="status">
-        {toast && <div className="toast" key={toast.id}>{toast.message}</div>}
+        {toast && <div className="toast" key={toast.id} data-leaving={toast.leaving}>{toast.message}</div>}
       </div>
     </DataContext>
   );

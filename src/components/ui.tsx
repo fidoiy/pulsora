@@ -1,5 +1,5 @@
 import { Check, Eye, EyeOff } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
 
 export function Button({
@@ -77,16 +77,41 @@ export function Select({
   );
 }
 
+/** Plays the way out on a lifeless copy, so the page behind answers at once. */
+function leave(dialog: HTMLDialogElement) {
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const { left, top, width, height } = dialog.getBoundingClientRect();
+  const ghost = document.createElement('div');
+  ghost.className = 'sheet-ghost';
+  ghost.inert = true;
+  ghost.setAttribute('aria-hidden', 'true');
+  const panel = document.createElement('div');
+  panel.className = 'sheet-ghost__panel';
+  Object.assign(panel.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
+  panel.append(...[...dialog.children].map((child) => child.cloneNode(true)));
+  panel.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
+  panel.querySelectorAll('[popover]').forEach((element) => element.remove());
+  ghost.append(panel);
+  document.body.append(ghost);
+  const body = panel.querySelector('.editor__body');
+  if (body) body.scrollTop = dialog.querySelector('.editor__body')!.scrollTop;
+  window.setTimeout(() => ghost.remove(), 220);
+}
+
 /** A modal: rises from the bottom on phones, sits in the middle on larger screens. */
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
   const titleId = useId();
-  useEffect(() => {
+  // A layout effect, because the way out needs the dialog while it is still on the page.
+  useLayoutEffect(() => {
     const dialog = ref.current!;
     if (!dialog.open) dialog.showModal();
-    return () => dialog.close();
+    return () => {
+      leave(dialog);
+      dialog.close();
+    };
   }, []);
   return (
     <dialog
@@ -98,7 +123,8 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
         onClose();
       }}
       // Close only when the press both starts and ends outside, so selecting text never closes the form.
-      onPointerDown={(event) => (pressedOutside.current = event.target === ref.current)}
+      // An open calendar takes the first press outside for itself.
+      onPointerDown={(event) => (pressedOutside.current = event.target === ref.current && !ref.current!.querySelector('[popover]:popover-open'))}
       onClick={(event) => pressedOutside.current && event.target === ref.current && onClose()}
     >
       <div className="sheet__panel">

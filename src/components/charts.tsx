@@ -186,7 +186,7 @@ export function PulseChart({ view, period, slots, series, format, tableMode }: C
             ))}
             {active !== null && <rect x={x(active, width) - band(width) / 2} width={band(width)} y={0} height={HEIGHT} className="chart__hover" />}
             {data.map((point, i) => (
-              <g key={point.first}>
+              <g key={point.first} className="chart__bars" style={{ '--i': i } as object}>
                 {point.income > 0 && <path d={shape(x(i, width), point.income, 1)} className="fill-income" />}
                 {point.expense > 0 && <path d={shape(x(i, width), point.expense, -1)} className="fill-expense" />}
               </g>

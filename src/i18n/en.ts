@@ -52,7 +52,8 @@ export const en = {
   overview: {
     title: 'Overview',
     balance: 'Current balance',
-    balanceNote: '{income} earned, {expense} spent in total',
+    earned: 'Earned in total',
+    spent: 'Spent in total',
     view: 'Period length',
     month: 'Month',
     year: 'Year',
@@ -112,6 +113,14 @@ export const en = {
     emptyExpenseText: 'Add what you bought today. It takes a few seconds.',
     nothingFound: 'Nothing matches these filters',
     clearFilters: 'Clear filters',
+  },
+  calendar: {
+    title: 'Calendar',
+    open: 'Open calendar',
+    previousMonth: 'Previous month',
+    nextMonth: 'Next month',
+    previousYear: 'Previous year',
+    nextYear: 'Next year',
   },
   editor: {
     newIncome: 'New income',

@@ -1,5 +1,6 @@
 import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, Moon, Plus, Settings, Sun } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useLocation } from 'wouter';
 import { useI18n } from '../i18n';
 import { setTheme, useTheme } from '../lib/theme';
@@ -13,9 +14,14 @@ export const useEditor = () => useContext(EditorContext);
 export function ThemeButton() {
   const { t } = useI18n();
   const { isDark } = useTheme();
+  const toggle = () => {
+    const change = () => setTheme(isDark ? 'light' : 'dark');
+    if (!document.startViewTransition) return change();
+    document.startViewTransition(() => flushSync(change));
+  };
   return (
     <button type="button" className="round-btn" aria-label={`${t('settings.theme')}: ${t(isDark ? 'settings.dark' : 'settings.light')}`}
-      onClick={() => setTheme(isDark ? 'light' : 'dark')}>
+      onClick={toggle}>
       {isDark ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}
     </button>
   );

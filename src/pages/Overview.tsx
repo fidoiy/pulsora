@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ChartNoAxesColumn, ChevronLeft, ChevronRight, Table2 } from 'lucide-react';
+import { ArrowDown, ArrowDownLeft, ArrowUp, ArrowUpRight, ChartNoAxesColumn, ChevronLeft, ChevronRight, Table2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { periodOf, periodRange, shiftPeriod } from '../../shared/dates';
@@ -70,11 +70,11 @@ function Breakdown({ summary }: { summary: Summary }) {
           {rows.map((row) => {
             const category = row.categoryId ? categoryById.get(row.categoryId) : undefined;
             return (
-              <li key={row.categoryId ?? 'none'}>
+              <li key={row.categoryId ?? 'none'} data-color={category?.color ?? 'slate'}>
                 <CategoryIcon category={category} />
                 <span className="breakdown__name">{category ? categoryName(category) : t('common.uncategorized')}</span>
                 <span className="breakdown__amount">{format.money(row.amount)}</span>
-                <span className="breakdown__bar" data-type={type}><i style={{ width: `${(row.amount / largest) * 100}%` }} /></span>
+                <span className="breakdown__bar"><i style={{ width: `${(row.amount / largest) * 100}%` }} /></span>
                 <span className="breakdown__share" aria-label={t('overview.share', { percent: format.percent(row.amount / total) })}>
                   {format.percent(row.amount / total)}
                 </span>
@@ -109,20 +109,22 @@ export function Overview() {
   const data = summary.data;
   if (!data) return summary.error ? <LoadError code={summary.error} onRetry={summary.reload} /> : <OverviewSkeleton />;
 
+  const balance = data.allTime.income - data.allTime.expense;
   const isNew = !data.allTime.income && !data.allTime.expense;
   const previousKey = shiftPeriod(view, period, -1);
   return (
     <>
       <h1 className="sr-only">{t('overview.title')}</h1>
-      <section className="balance">
+      <section className="balance" data-negative={balance < 0 || undefined}>
         <h2>{t('overview.balance')}</h2>
-        <p className="balance__value" style={{ '--length': format.number(data.allTime.income - data.allTime.expense).length } as object}>
-          {format.number(data.allTime.income - data.allTime.expense)} <span>{format.currency}</span>
+        <p key={balance} className="balance__value" style={{ '--length': format.number(balance).length } as object}>
+          {format.number(balance)} <span>{format.currency}</span>
         </p>
         {!isNew && (
-          <p className="balance__note">
-            {t('overview.balanceNote', { income: format.money(data.allTime.income), expense: format.money(data.allTime.expense) })}
-          </p>
+          <dl className="balance__totals">
+            <div><dt><ArrowDownLeft size={16} strokeWidth={2} aria-hidden="true" />{t('overview.earned')}</dt><dd>{format.money(data.allTime.income)}</dd></div>
+            <div><dt><ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />{t('overview.spent')}</dt><dd>{format.money(data.allTime.expense)}</dd></div>
+          </dl>
         )}
       </section>
 
@@ -193,18 +195,18 @@ function Report({ data, stale, now }: { data: Summary; stale: boolean; now: stri
     <div className="grid" data-stale={stale || undefined}>
       <section className="card compare" aria-label={t('overview.incomeVsExpenses')}>
         <div className="compare__figures">
-          <div>
+          <div data-tone="income">
             <h2><i className="key key--income" />{t('common.income')}</h2>
             <p className="figure">{format.number(income)} <span>{format.currency}</span></p>
             <Delta now={income} before={data.previous.income} label={deltaLabel} />
           </div>
-          <div>
+          <div data-tone="expense">
             <h2><i className="key key--expense" />{t('common.expenses')}</h2>
             <p className="figure">{format.number(expense)} <span>{format.currency}</span></p>
             <Delta now={expense} before={data.previous.expense} label={deltaLabel} />
           </div>
-          <div>
-            <h2>{t(net < 0 ? 'overview.netNegative' : 'overview.net')}</h2>
+          <div data-tone={net < 0 ? 'over' : 'left'}>
+            <h2><i className="key" />{t(net < 0 ? 'overview.netNegative' : 'overview.net')}</h2>
             <p className="figure">{format.number(Math.abs(net))} <span>{format.currency}</span></p>
             <p className="delta">
               {empty

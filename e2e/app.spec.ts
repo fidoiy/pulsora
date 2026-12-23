@@ -221,6 +221,52 @@ test('settings: name, theme, password, deleting the account', async ({ page }) =
   await expect(page.getByText('Wrong email or password.')).toBeVisible();
 });
 
+test('the calendar picks a day, by hand and by keyboard', async ({ page }) => {
+  const now = toDateString(new Date());
+  const lastMonth = shiftPeriod('month', periodOf('month', now), -1);
+  await register(page);
+  await openAdd(page);
+  const form = page.getByRole('dialog', { name: 'New expense' });
+  const calendar = page.getByRole('dialog', { name: 'Calendar' });
+  const open = form.getByRole('button', { name: 'Open calendar' });
+  const date = form.getByLabel('Date', { exact: true });
+  await form.getByLabel('Amount').fill('7000');
+
+  await open.click();
+  await expect(calendar.getByRole('button', { name: 'Next month' })).toBeDisabled();
+  await calendar.getByRole('button', { name: 'Previous month' }).click();
+  await calendar.getByRole('button', { name: /^1 / }).or(calendar.getByRole('button', { name: / 1, / })).first().click();
+  await expect(calendar).toBeHidden();
+  await expect(date).toHaveValue(`${lastMonth}-01`);
+
+  // Escape closes the calendar and leaves the form alone
+  await open.click();
+  await expect(calendar.locator('[aria-pressed=true]:focus')).toHaveText('1');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Escape');
+  await expect(calendar).toBeHidden();
+  await expect(date).toHaveValue(`${lastMonth}-01`);
+  await open.click();
+  await expect(calendar.locator('[aria-pressed=true]:focus')).toHaveText('1');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(date).toHaveValue(`${lastMonth}-02`);
+
+  // So does a press outside, even outside the form
+  await open.click();
+  await expect(calendar).toBeVisible();
+  await page.mouse.click(4, 4);
+  await expect(calendar).toBeHidden();
+  await expect(form.getByLabel('Amount')).toHaveValue('7,000');
+
+  await open.click();
+  await calendar.getByRole('button', { name: 'Today' }).click();
+  await expect(date).toHaveValue(now);
+  await form.getByRole('button', { name: 'Add expense' }).click();
+  await expect(page.locator('.row[data-fresh]')).toHaveCount(1);
+  await expect(page.locator('.sheet-ghost')).toHaveCount(0);
+});
+
 test('an unknown address leads back', async ({ page }) => {
   await register(page);
   await page.goto('/nothing-here');
