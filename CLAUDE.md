@@ -19,8 +19,8 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 ## Rules of the product
 
 - Everything stays free: no paid services, no paid plans, no trackers. There is no email service, so a forgotten password is replaced with a recovery code.
-- Nobody sees the data of another person: every query filters by `user_id`. The admin panel shows totals and, of each person, only the name, icon, balance, day of joining and last activity: never emails or single records. There is one admin, the owner: `users.admin`, set only by hand in the database. Emails are not verified, so never grant it by email in code; keep the owner's email out of the repository.
-- A change in what is stored about people also changes the privacy policy (`privacy` in `src/i18n/en.ts`).
+- Nobody sees the data of another person: every query filters by `user_id`. The admin panel shows totals and, of each person, only the name, icon, balance, time of joining and last activity: never emails or single records. There is one admin, the owner: `users.admin`, set only by hand in the database. Emails are not verified, so never grant it by email in code; keep the owner's email out of the repository.
+- A change in what is stored about people also changes the privacy policy (`privacy` in all three files of `src/i18n`).
 - No demo data in the published version.
 
 ## Code
@@ -38,7 +38,7 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 - Return people only through `USER_COLUMNS` (`worker/security.ts`), so hashes never leave the server.
 - Errors are `fail(c, status, code, field?)`; every code has a text in `errors` in `src/i18n/en.ts`.
 - Migrations are numbered and never edited after they were applied. Back up a database before changing its data.
-- Every visible word lives in `src/i18n/en.ts`. English comes first; Uzbek is planned.
+- Every visible word lives in `src/i18n/en.ts`, and the same key in `ru.ts` and `uz.ts` (Uzbek in the new alphabet: ö, ğ, ş, ç). English is the default.
 - Pages open without an account (`/`, `/register`, `/privacy`) get their title, description, canonical address and plain text from `vite.config.ts`; a new one also goes into `public/sitemap.xml`. Never add ratings or reviews that nobody wrote.
 - Run `npm test` from PowerShell: in Git Bash the small letter of the drive breaks Vitest.
 - The Content Security Policy (`public/_headers`) forbids inline scripts.
@@ -50,4 +50,4 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 - Check both themes, at 320, 390 and 1280 px. Phones have a floating bar at the bottom, which the owner calls "hover".
 - Income comes before expenses. UZS, KGS and AED have no currency sign: their word follows the sums, also outside the balance (söm in the new Uzbek alphabet, som, AED).
 - Motion is short, and respects `prefers-reduced-motion`.
-- Neue Montreal is a commercial font: its files and the reference images in the root stay out of git.
+- The font is San Francisco of the device on Apple, and Geist elsewhere. The files in `font/` belong to Apple: never put them on the site or into git. The reference images in the root stay out of git too.

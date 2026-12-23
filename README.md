@@ -15,7 +15,7 @@ It works on phones, tablets and computers, in light and dark themes.
 - **Stats**: income against expenses, comparison with the previous period, spending pace, a grid of days, categories. By month, by year or for any dates. Expenses are sorted into must, need and want. A report is saved as PDF or Excel.
 - **Income and expenses**: add, edit, delete, search, filter by period, category, priority and card.
 - **Categories**: 18 ready-made ones, plus your own with an icon and a colour.
-- **On a phone**: Settings puts the app on the home screen and, on Android, opens it in full screen.
+- **On a phone**: Settings puts the app on the home screen.
 - **Currencies**: UZS and nine others. A change of currency converts every record at the official rate, and the way back is exact.
 - **Accounts**: every person sees only their own data. Password change, a recovery code and full account deletion are built in.
 - **No paid plans, ads, trackers or paid APIs.**
@@ -68,7 +68,7 @@ To back up the data: `npx wrangler d1 export pulsora --remote --output backup.sq
 ## Monitoring
 
 The owner has an **Admin panel** (a row in Settings): accounts, active people, records, server errors,
-the state of the database and of the exchange rates. It also lists people by name, with their balance and the days they joined and were last active, but never emails or single records. An account can be deleted there, after giving the admin's password. For
+the state of the database and of the exchange rates. It also lists people by name, with their balance and the time they joined and were last active, but never emails or single records. An account can be deleted there, after giving the admin's password. For
 everyone else the page does not exist.
 
 There is no address that grants this right; it is a mark in the database, set by whoever has access to Cloudflare:
@@ -97,10 +97,13 @@ tests/, e2e/  Unit and end-to-end tests
 
 ## Add a language
 
-1. Copy `src/i18n/en.ts` to, for example, `src/i18n/uz.ts` and translate the values. Declare it as `export const uz: Dictionary = { ... }`, so TypeScript reports missing keys.
-2. Register it in `LANGUAGES` in `src/i18n/index.tsx`.
+There are three: English (`en.ts`, the first on a new device), Russian (`ru.ts`) and Uzbek (`uz.ts`, in the alphabet of the law of 21 October 2026).
 
-The language picker appears in Settings by itself. Dates and numbers follow the language.
+1. Copy `src/i18n/en.ts` to, for example, `src/i18n/kk.ts` and translate the values. Declare it as `export const kk: Translation = { ... }`, so TypeScript reports missing keys.
+2. Add its code to `shared/locales.ts` and register it in `LANGUAGES` in `src/i18n/index.tsx`.
+3. Look at the dates in Chrome. It does not know every language; the words for Uzbek are in `src/i18n/intl.ts`.
+
+The language is picked before signing in (RU / UZ / EN) and in Settings. Dates follow it; digits are grouped as in English everywhere, the way they are typed.
 
 ## Add a currency
 
@@ -126,18 +129,17 @@ has no email service.
 ## Known limits
 
 - Money cannot be moved from one card to another in one step; change both sums, or add an expense and an income.
-- Records of a removed card count as cash. Debt is only a category: nobody is reminded.
+- Records of a removed card count as cash. Debts are only categories (I borrowed, Repaid to me, I repaid, I lent): nobody is reminded.
 - There is no limit on how many records one person may add. The overview reads all records of the person, so very large accounts use up more of the free daily limit of D1.
-- The app needs the internet: it opens no pages offline, and says so when the connection is lost.
+- The app needs the internet: without it the app on the home screen still opens (`public/sw.js` keeps its files, never any data), but only says that there is no connection, and goes on by itself when it is back.
 - PDF files leave out emoji, and neither file lists single records.
 - Tested in Chromium, Firefox and WebKit with the sizes of phones, a tablet and a computer, not on every real device.
 
 ## Font
 
-The interface is set in Neue Montreal by Pangram Pangram. It is a commercial typeface, so its files are not in this
-repository. If you have a licence, put `neue-montreal-300.woff2`, `-400` and `-500` into `public/fonts/`,
-and 400 and 500 also as `.ttf` for the PDF files.
-Without them the interface uses Geist, which is open source and included.
+The interface uses the font of the system on Apple devices, San Francisco, and Geist everywhere else. Geist is open source
+and included; it also sets the PDF files. The files of San Francisco are not here and must not be served by the site:
+the licence of Apple does not allow it.
 
 ## Rights
 
