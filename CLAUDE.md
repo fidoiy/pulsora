@@ -27,6 +27,11 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 
 - Money is a whole number of the smallest unit from `shared/money.ts`. Never use fractions.
 - A record keeps what was typed in `origin_amount` and `origin_currency`; `amount` and `currency` are what is shown. Always convert from the origin.
+- What a person has is the sum of `GET /api/wallets` (cash and cards), not income minus expenses: a wallet is `wallets.amount`, set by hand, plus its records (`transactions.wallet`). Changing a sum changes `wallets.amount`, never records, and always asks first.
+- `wallets.id` is the kind of the card and, from the second one of that kind, a number (`humo`, `humo-2`); see `shared/wallets.ts`.
+- A card may have its own currency (`wallets.currency`, null follows the person): it then counts in `origin_amount` plus `transactions.wallet_amount`, and `rate` turns that into the currency of the person. Cash never has one.
+- `wallets.date` is the day the money set by hand came in. It may be any day up to today. A card shows it, or a later day of income added after it was chosen (`date_set_at`); spending never moves it.
+- `categories.need` sorts expenses into must, need and want (`shared/categories.ts`); income has none. An expense may have its own, chosen by hand (`transactions.need`, null follows the category); always read it through `NEED` (`worker/transactions.ts`).
 - `date` is the day the person chose, as `YYYY-MM-DD`, without a time zone. Use `shared/dates.ts`.
 - Names go through `modernUzbek` (`shared/uzbek.ts`): old Uzbek letters become the new ones, foreign names stay.
 - SQLite lowers only Latin letters, so search uses `note_search`, lowered in JavaScript.
@@ -41,7 +46,7 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 ## Design
 
 - Minimalism: colour only for details such as icons, chart marks and changes. No gradients, except the soft light in the Total card of Income and Expenses. Money in text stays plain.
-- Plain CSS in `src/styles/app.css`; use its tokens and `data-color`, add no new colours or UI libraries.
+- Plain CSS in `src/styles/app.css`; use its tokens and `data-color`, add no new colours or UI libraries. The cards in `src/components/Wallets.tsx` are the exception: they wear the colours and marks of their brands.
 - Check both themes, at 320, 390 and 1280 px. Phones have a floating bar at the bottom, which the owner calls "hover".
 - Income comes before expenses. UZS, KGS and AED have no currency sign: their word follows the sums, also outside the balance (söm in the new Uzbek alphabet, som, AED).
 - Motion is short, and respects `prefers-reduced-motion`.

@@ -10,10 +10,12 @@ It works on phones, tablets and computers, in light and dark themes.
 
 **Open it: https://pulsora.uz**
 
-- **Overview**: only the essentials: current balance (can be hidden), this month in one line, latest records.
-- **Stats**: income against expenses, comparison with the previous period, spending pace, a grid of days, categories. By month, by year or for any dates.
-- **Income and expenses**: add, edit, delete, search, filter by period and category.
-- **Categories**: 16 ready-made ones, plus your own with an icon and a colour.
+- **Overview**: only the essentials: current balance (can be hidden), cash and cards apart (Humo, Uzcard, Visa, Uzum Visa, Mastercard), this month in one line, latest records.
+  The balance can be corrected by hand; a warning shows it before and after, and income and expenses do not change.
+- **Stats**: income against expenses, comparison with the previous period, spending pace, a grid of days, categories. By month, by year or for any dates. Expenses are sorted into must, need and want. A report is saved as PDF or Excel.
+- **Income and expenses**: add, edit, delete, search, filter by period, category, priority and card.
+- **Categories**: 18 ready-made ones, plus your own with an icon and a colour.
+- **On a phone**: Settings puts the app on the home screen and, on Android, opens it in full screen.
 - **Currencies**: UZS and nine others. A change of currency converts every record at the official rate, and the way back is exact.
 - **Accounts**: every person sees only their own data. Password change, a recovery code and full account deletion are built in.
 - **No paid plans, ads, trackers or paid APIs.**
@@ -42,7 +44,7 @@ Open http://localhost:8787. The local database is created automatically in `.wra
 |---|---|
 | `npm run dev` | Runs the site and the server, rebuilding on changes |
 | `npm run check` | Checks the types |
-| `npm test` | Unit tests: money, dates, validation |
+| `npm test` | Unit tests: money, dates, validation, cards, Excel files |
 | `npm run test:e2e` | Tests the server and the interface on four screen sizes and in three browsers, in a separate local database with fixed exchange rates |
 | `npm run deploy` | Publishes to Cloudflare |
 
@@ -121,10 +123,20 @@ A forgotten password is replaced with a **recovery code**: 100 random bits, show
 Settings. It works once, and only its hash is stored. Without the code the password cannot be reset, because the app
 has no email service.
 
+## Known limits
+
+- Money cannot be moved from one card to another in one step; change both sums, or add an expense and an income.
+- Records of a removed card count as cash. Debt is only a category: nobody is reminded.
+- There is no limit on how many records one person may add. The overview reads all records of the person, so very large accounts use up more of the free daily limit of D1.
+- The app needs the internet: it opens no pages offline, and says so when the connection is lost.
+- PDF files leave out emoji, and neither file lists single records.
+- Tested in Chromium, Firefox and WebKit with the sizes of phones, a tablet and a computer, not on every real device.
+
 ## Font
 
 The interface is set in Neue Montreal by Pangram Pangram. It is a commercial typeface, so its files are not in this
-repository. If you have a licence, put `neue-montreal-400.woff2` and `neue-montreal-500.woff2` into `public/fonts/`.
+repository. If you have a licence, put `neue-montreal-300.woff2`, `-400` and `-500` into `public/fonts/`,
+and 400 and 500 also as `.ttf` for the PDF files.
 Without them the interface uses Geist, which is open source and included.
 
 ## Rights
