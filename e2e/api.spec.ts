@@ -36,7 +36,7 @@ test('every private address refuses strangers', async ({ playwright }) => {
   for (const [method, path] of [
     ['GET', '/transactions'], ['POST', '/transactions'], ['PUT', '/transactions/x'], ['DELETE', '/transactions/x'],
     ['GET', '/categories'], ['POST', '/categories'], ['PUT', '/categories/x'], ['DELETE', '/categories/x'],
-    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['POST', '/me/password'], ['GET', '/me/rates'], ['POST', '/me/recovery'], ['GET', '/admin'], ['DELETE', '/admin/people/x'],
+    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['POST', '/me/password'], ['GET', '/me/rates'], ['POST', '/me/recovery'], ['GET', '/wallets'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['GET', '/admin'], ['DELETE', '/admin/people/x'],
   ] as const) {
     expect((await stranger.call(method, path)).status, `${method} ${path}`).toBe(401);
   }
@@ -486,4 +486,176 @@ test('search engines get a map of the site and pages that explain themselves', a
   expect(titles.size).toBe(3);
   const data = JSON.parse(/ld\+json">(.*?)<\/script>/.exec(await (await request.get('/')).text())![1]!);
   expect(data).toMatchObject({ '@type': 'WebApplication', url: 'https://pulsora.uz/', offers: { price: '0' } });
+});
+
+test('cash and cards are counted apart, and a sum set by hand changes no records', async ({ playwright }) => {
+  const [a, b] = await Promise.all([client(playwright), client(playwright)]);
+  await Promise.all([a.register(), b.register()]);
+  const sums = async (who = a) => Object.fromEntries((await who.call('GET', '/wallets')).body.wallets.map((wallet: { kind: string; balance: number }) => [wallet.kind, wallet.balance]));
+  const set = (kind: string, balance: unknown, from: number, currency = 'UZS') => a.call('PUT', `/wallets/${kind}`, { balance, from, currency });
+  expect(await sums()).toEqual({ cash: 0 });
+
+  // A card has to be added before a record can use it.
+  expect(await a.call('POST', '/transactions', record({ wallet: 'humo' }))).toMatchObject({ status: 400, body: { error: 'wallet_not_found' } });
+  expect((await set('humo', 100_000, 0)).status).toBe(204);
+  const spent = (await a.call('POST', '/transactions', record({ wallet: 'humo' }))).body.transaction;
+  expect(spent.wallet).toBe('humo');
+  await a.call('POST', '/transactions', record({ type: 'income', amount: 70_000 }));
+  expect(await sums()).toEqual({ cash: 70_000, humo: 95_000 });
+
+  // The sum on the screen was out of date, the currency is another one, the sum is not a sum.
+  expect(await set('humo', 1, 100_000)).toMatchObject({ status: 409, body: { error: 'balance_changed' } });
+  expect(await set('humo', 1, 95_000, 'USD')).toMatchObject({ status: 409, body: { error: 'currency_changed' } });
+  for (const bad of [1.5, '5', null, 1e15]) expect((await set('humo', bad, 95_000)).status).toBe(400);
+  expect((await set('amex', 1, 0)).status).toBe(404);
+
+  expect((await set('humo', -20_000, 95_000)).status).toBe(204);
+  expect(await sums()).toEqual({ cash: 70_000, humo: -20_000 });
+  const totals = async () => (await a.call('GET', `/summary?view=month&period=${today.slice(0, 7)}&today=${today}`)).body.allTime;
+  expect(await totals()).toEqual({ income: 70_000, expense: 5000 });
+
+  // Another currency and back again gives the same sums.
+  await a.call('PATCH', '/me', { currency: 'USD' });
+  expect((await sums()).humo).toBeLessThan(0);
+  await a.call('PATCH', '/me', { currency: 'UZS' });
+  expect(await sums()).toEqual({ cash: 70_000, humo: -20_000 });
+
+  // The lists say how much was cash and how much each card, and show one of them alone.
+  expect((await a.call('GET', '/transactions?type=expense')).body).toMatchObject({ total: { count: 1, amount: 5000 }, wallets: [{ id: 'humo', amount: 5000 }] });
+  expect((await a.call('GET', '/transactions?type=expense&wallet=cash')).body).toMatchObject({ items: [], total: { count: 0, amount: 0 }, wallets: [] });
+  expect((await a.call('GET', '/transactions?wallet=amex')).status).toBe(400);
+
+  // A page opened before wallets existed sends none: the record stays where it was.
+  expect((await a.call('PUT', `/transactions/${spent.id}`, record({ note: 'old page' }))).body.transaction.wallet).toBe('humo');
+
+  // A card gets a name; not when the sum was out of date.
+  const edit = (from: number, change: object) => a.call('PUT', '/wallets/humo', { balance: -20_000, from, currency: 'UZS', ...change });
+  expect((await edit(1, { name: 'Salary' })).body.error).toBe('balance_changed');
+  expect((await edit(-20_000, { name: 'x'.repeat(25) })).body.error).toBe('too_long');
+  expect((await edit(-20_000, { name: ' Salary ' })).status).toBe(204);
+  expect((await a.call('GET', '/wallets')).body.wallets).toMatchObject([{ kind: 'cash' }, { kind: 'humo', name: 'Salary', balance: -20_000, count: 1 }]);
+
+  // Another person sees none of it and cannot touch it.
+  expect(await sums(b)).toEqual({ cash: 0 });
+  expect((await b.call('DELETE', '/wallets/humo')).status).toBe(404);
+
+  // A removed card takes its money away; its records stay, and cash does not change.
+  expect((await a.call('DELETE', '/wallets/cash')).status).toBe(404);
+  expect((await a.call('DELETE', '/wallets/humo')).status).toBe(204);
+  expect(await sums()).toEqual({ cash: 70_000 });
+  expect(await totals()).toEqual({ income: 70_000, expense: 5000 });
+});
+
+test('a card counts in a currency of its own', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  const visa = async () => (await a.call('GET', '/wallets')).body.wallets.find((wallet: { kind: string }) => wallet.kind === 'visa');
+  const put = (kind: string, data: object) => a.call('PUT', `/wallets/${kind}`, data);
+  expect((await put('visa', { balance: 120_000_000, from: 0, currency: 'UZS' })).status).toBe(204);
+  expect((await put('visa', { balance: 10_000, from: 120_000_000, currency: 'UZS', into: 'USD' })).status).toBe(204);
+  expect(await visa()).toMatchObject({ currency: 'USD', own: 10_000, balance: 120_000_000 });
+  // Cash stays in the currency of the person, and a page that has not seen the change is refused.
+  expect((await put('cash', { balance: 1, from: 0, currency: 'UZS', into: 'USD' })).status).toBe(400);
+  expect((await put('visa', { balance: 1, from: 120_000_000, currency: 'UZS' })).body.error).toBe('currency_changed');
+
+  const { id: categoryId } = await a.category('expense', 'debtExpense');
+  const record = { type: 'expense', amount: 500, categoryId, note: '', date: new Date().toISOString().slice(0, 10), wallet: 'visa', currency: 'USD' };
+  const { transaction } = (await a.call('POST', '/transactions', record)).body;
+  expect(transaction).toMatchObject({ amount: 6_000_000, currency: 'UZS', walletAmount: 500 });
+  expect(await visa()).toMatchObject({ own: 9500 });
+
+  // The currency of the person changes and comes back; the card does not notice.
+  await a.call('PATCH', '/me', { currency: 'USD' });
+  expect(await visa()).toMatchObject({ own: 9500, balance: 9500 });
+  await a.call('PATCH', '/me', { currency: 'UZS' });
+  expect(await visa()).toMatchObject({ own: 9500, balance: 114_000_000 });
+
+  expect((await a.call('DELETE', '/wallets/visa')).status).toBe(204);
+  expect((await a.call('GET', '/wallets')).body.wallets).toMatchObject([{ kind: 'cash', balance: 0 }]);
+});
+
+test('a wallet knows the last day money came in', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  const put = (balance: number, from: number, date?: unknown) => a.call('PUT', '/wallets/humo', { balance, from, currency: 'UZS', date });
+  const humo = async () => (await a.call('GET', '/wallets')).body.wallets.find((one: { id: string }) => one.id === 'humo');
+  expect((await put(1000, 0, '2025-03-10')).status).toBe(204);
+  expect(await humo()).toMatchObject({ date: '2025-03-10' });
+  // Pages opened before the change send no date.
+  expect((await put(900, 1000)).status).toBe(204);
+  expect(await humo()).toMatchObject({ balance: 900, date: '2025-03-10' });
+  for (const wrong of ['2025-02-30', 5]) expect((await put(900, 900, wrong)).body).toMatchObject({ error: 'invalid_date', field: 'date' });
+  const record = { amount: 300, note: '', wallet: 'humo', currency: 'UZS' };
+  const food = await a.category('expense', 'food');
+  const salary = await a.category('income', 'salary');
+  await a.call('POST', '/transactions', { ...record, type: 'expense', categoryId: food.id, date: '2025-05-01' });
+  expect(await humo()).toMatchObject({ date: '2025-03-10' });
+  await a.call('POST', '/transactions', { ...record, type: 'income', categoryId: salary.id, date: '2025-04-01' });
+  expect(await humo()).toMatchObject({ balance: 900, date: '2025-04-01' });
+  // The day chosen by hand stands, even before that income.
+  expect((await put(900, 900, '2999-01-01')).body).toMatchObject({ error: 'date_in_future', field: 'date' });
+  expect((await put(900, 900, '2025-02-01')).status).toBe(204);
+  expect(await humo()).toMatchObject({ date: '2025-02-01' });
+});
+
+test('categories say how much an expense is needed', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  const food = await a.category('expense', 'food');
+  const salary = await a.category('income', 'salary');
+  expect(food).toMatchObject({ need: 'need' });
+  expect(salary.need).toBeNull();
+  const record = { amount: 300, note: '', date: '2025-05-01', currency: 'UZS', type: 'expense', categoryId: food.id };
+  await a.call('POST', '/transactions', record);
+  expect((await a.call('GET', '/transactions?type=expense&need=need')).body.items).toHaveLength(1);
+  expect((await a.call('GET', '/transactions?type=expense&need=want')).body.items).toHaveLength(0);
+  expect((await a.call('GET', '/transactions?need=other')).status).toBe(400);
+  // Chosen by hand, one expense goes its own way.
+  const { id } = (await a.call('POST', '/transactions', { ...record, amount: 500, need: 'want' })).body.transaction;
+  expect((await a.call('GET', '/summary?view=month&period=2025-05&today=2025-05-02')).body.needs.sort((x: { amount: number }, y: { amount: number }) => x.amount - y.amount))
+    .toEqual([{ need: 'need', amount: 300 }, { need: 'want', amount: 500 }]);
+  expect((await a.call('GET', '/transactions?need=want')).body.items).toMatchObject([{ id, need: 'want' }]);
+  // Pages opened before this send none, and it stays.
+  expect((await a.call('PUT', `/transactions/${id}`, { ...record, amount: 500 })).body.transaction.need).toBe('want');
+  expect((await a.call('PUT', `/transactions/${id}`, { ...record, amount: 500, need: 'no' })).status).toBe(400);
+  expect((await a.call('PUT', `/transactions/${id}`, { ...record, type: 'income', categoryId: salary.id })).body.transaction.need).toBeNull();
+});
+
+test('there may be several cards of one kind, each counted apart', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  const put = (id: string, balance: number, name?: string) => a.call('PUT', `/wallets/${id}`, { balance, from: 0, currency: 'UZS', name });
+  for (const id of ['uzum-2', 'uzum', 'humo']) expect((await put(id, 1000, id === 'uzum-2' ? 'Salary' : undefined)).status).toBe(204);
+  for (const id of ['cash-2', 'uzum-1', 'uzum-10', 'amex']) expect((await put(id, 1000)).status).toBe(404);
+  const { id: categoryId } = await a.category('expense', 'food');
+  const record = { type: 'expense', amount: 300, categoryId, note: '', date: new Date().toISOString().slice(0, 10), wallet: 'uzum-2', currency: 'UZS' };
+  expect((await a.call('POST', '/transactions', record)).body.transaction.wallet).toBe('uzum-2');
+  expect((await a.call('GET', '/wallets')).body.wallets).toMatchObject([
+    { id: 'cash', balance: 0 }, { id: 'humo', balance: 1000 }, { id: 'uzum', kind: 'uzum', balance: 1000 }, { id: 'uzum-2', kind: 'uzum', name: 'Salary', balance: 700 },
+  ]);
+  expect((await a.call('GET', '/transactions?wallet=uzum')).body.items).toHaveLength(0);
+  expect((await a.call('DELETE', '/wallets/uzum-2')).status).toBe(204);
+  expect((await a.call('GET', '/wallets')).body.wallets).toMatchObject([{ id: 'cash', balance: 0 }, { id: 'humo' }, { id: 'uzum', balance: 1000 }]);
+});
+
+test('a card changed from two places at once keeps an exact sum', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  const put = (balance: number, from: number) => a.call('PUT', '/wallets/humo', { balance, from, currency: 'UZS' });
+  await put(100_000, 0);
+  // Only the first of these was made with the sum that is there.
+  const answers = await Promise.all([1, 2, 3, 4, 5].map((n) => put(100_000 + n, 100_000)));
+  expect(answers.map(({ status }) => status).sort()).toEqual([204, 409, 409, 409, 409]);
+  const humo = async () => (await a.call('GET', '/wallets')).body.wallets.find((one: { id: string }) => one.id === 'humo').balance;
+  const before = await humo();
+  const added = await Promise.all(Array.from({ length: 20 }, () => a.call('POST', '/transactions', record({ wallet: 'humo', amount: 7 }))));
+  expect(added.map(({ status }) => status)).toEqual(Array(20).fill(201));
+  expect(await humo()).toBe(before - 140);
+  // The card goes away while records are still being written to it: none of them is lost, none is left without a place.
+  const [removed, ...late] = await Promise.all([a.call('DELETE', '/wallets/humo'), ...Array.from({ length: 10 }, () => a.call('POST', '/transactions', record({ wallet: 'humo', amount: 7 })))]);
+  expect(removed!.status).toBe(204);
+  const kept = late.filter(({ status }) => status === 201).length;
+  const { wallets } = (await a.call('GET', '/wallets')).body;
+  expect(wallets.map(({ id }: { id: string }) => id)).toEqual(['cash']);
+  expect((await a.call('GET', '/transactions')).body.total).toEqual({ count: 20 + kept, amount: (20 + kept) * 7 });
 });

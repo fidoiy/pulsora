@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { periodOf, shiftPeriod, toDateString } from '../shared/dates';
 import { freshEmail, newPage, PASSWORD, register, signIn } from './helpers';
@@ -241,12 +242,14 @@ test('forms explain mistakes', async ({ page }) => {
 
   await expect(page.locator('.balance__value')).toHaveText('−1,250,000söm');
   await expect(page.locator('.record')).toHaveCount(1);
-  await page.waitForLoadState('networkidle');
-  await page.context().clearCookies();
   await openAdd(page);
   await sheet(page).getByLabel('Amount').fill('5000');
+  // A phone loads the page beside this one in advance. Without the cookie that would end the session before the press below.
+  await page.route('**/api/**', (route) => (route.request().method() === 'GET' ? route.abort() : route.fallback()));
+  await page.context().clearCookies();
   await sheet(page).getByRole('button', { name: 'Add expense' }).click();
   await expect(page.getByText('Your session ended. Sign in again.')).toBeVisible();
+  await page.unroute('**/api/**');
   await signIn(page, email, 'wrong password');
   await expect(page.getByText('Wrong email or password.')).toBeVisible();
 });
@@ -423,7 +426,7 @@ test('the picture of the account can be changed', async ({ page }) => {
 test('the privacy policy opens with and without an account', async ({ page }) => {
   await page.goto('/privacy');
   await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
-  await expect(page.getByText('We never ask for bank or card details')).toBeVisible();
+  await expect(page.getByText('We never ask for card numbers or bank details')).toBeVisible();
   await expect(page.getByRole('link', { name: '@asrorshef' })).toHaveAttribute('href', 'https://t.me/asrorshef');
   await noSideScroll(page);
   await register(page);
@@ -485,4 +488,174 @@ test('a forgotten password is replaced with the recovery code', async ({ page, b
   await sheet(other).getByRole('button', { name: 'Make a new code' }).click();
   await expect(other.getByTestId('recovery-code')).toHaveText(/^([0-9A-Z]{4}-){4}[0-9A-Z]{4}$/);
   await other.context().close();
+});
+
+test('the balance changes only after a warning, and a card gets a place of its own', async ({ page }) => {
+  await register(page);
+  const value = page.locator('.balance__value');
+  await page.getByRole('button', { name: 'Change the balance' }).click();
+  await sheet(page).getByLabel('Current balance').fill('2000000');
+  await sheet(page).getByRole('button', { name: 'Continue' }).click();
+  await expect(sheet(page).getByRole('heading', { name: 'Change the balance?' })).toBeVisible();
+  await noSideScroll(page);
+  await sheet(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(value).toHaveText('0söm');
+  await sheet(page).getByRole('button', { name: 'Continue' }).click();
+  await sheet(page).getByRole('button', { name: 'Confirm change' }).click();
+  await expect(value).toHaveText('2,000,000söm');
+
+  await page.getByRole('button', { name: 'Add card' }).click();
+  await sheet(page).getByRole('radio', { name: 'Uzum Visa' }).check({ force: true });
+  await sheet(page).getByLabel('Amount').fill('500000');
+  await sheet(page).getByRole('button', { name: 'Add card' }).click();
+  // A new card changes nothing that was there: no warning.
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(value).toHaveText('2,500,000söm');
+  await expect(page.locator('.wallets [data-wallet="uzum"]')).toContainText('500,000');
+
+  await page.locator('.wallets [data-wallet="uzum"]').click();
+  // Which card it is cannot be changed here.
+  await expect(sheet(page).getByRole('radio')).toHaveCount(0);
+  await expect(sheet(page)).toContainText('Warning!');
+  await sheet(page).getByLabel('Name').fill('Salary');
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.wallets [data-wallet="uzum"]')).toContainText('Salary');
+  await expect(page.locator('.wallets [data-wallet="uzum"]')).toContainText('söm');
+  await expect(value).toHaveText('2,500,000söm');
+  await noSideScroll(page);
+});
+
+test('stats are saved as PDF and Excel', async ({ page }) => {
+  await register(page);
+  await page.evaluate(async () => {
+    const send = (amount: number, note: string) => fetch('/api/transactions', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'expense', amount, categoryId: null, note, date: new Date().toLocaleDateString('sv'), currency: 'UZS' }),
+    });
+    await send(150_000, '=1+1');
+    await send(50_000, 'Қўшни билан тушлик');
+  });
+  await page.goto('/stats');
+  for (const [kind, end, start] of [['PDF', '.pdf', '%PDF-'], ['Excel', '.xlsx', 'PK']] as const) {
+    await page.getByRole('button', { name: 'Save as a file' }).click();
+    const [file] = await Promise.all([page.waitForEvent('download'), sheet(page).getByRole('button', { name: kind }).click()]);
+    expect(file.suggestedFilename()).toBe(`pulsora-stats-${periodOf('month', toDateString(new Date()))}${end}`);
+    const content = await readFile(await file.path());
+    expect(content.toString('latin1', 0, start.length)).toBe(start);
+    if (kind === 'Excel') expect(content.toString()).toContain('</f><v>2000</v>');
+    await expect(sheet(page)).toHaveCount(0);
+  }
+});
+
+/** Writes straight to the server, for tests about what is shown. */
+const send = (page: Page, method: string, path: string, body: object) => page.evaluate(async ([method, path, body]) => {
+  const response = await fetch(`/api${path}`, { method: method as string, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!response.ok) throw new Error(await response.text());
+}, [method, path, body] as const);
+
+test('an expense is must, need or want: by its category, or by hand', async ({ page }) => {
+  await register(page);
+  await openAdd(page);
+  await sheet(page).getByLabel('Amount').fill('30000');
+  await sheet(page).getByRole('radio', { name: 'Groceries' }).check();
+  await expect(sheet(page).getByRole('radio', { name: 'Need' })).toBeChecked();
+  await sheet(page).getByRole('radio', { name: 'Want' }).check();
+  // The choice made by hand stays when the category changes.
+  await sheet(page).getByRole('radio', { name: 'Home' }).check();
+  await expect(sheet(page).getByRole('radio', { name: 'Want' })).toBeChecked();
+  await noSideScroll(page);
+  await sheet(page).getByRole('button', { name: 'Add expense' }).click();
+  await expect(sheet(page)).toBeHidden();
+  await add(page, 'Expense', '10000', 'Home');
+
+  await go(page, 'Expenses');
+  await expect(page.locator('.record')).toHaveCount(2);
+  await page.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Want' });
+  await expect(page.locator('.record')).toHaveCount(1);
+  await page.locator('.record').click();
+  await expect(sheet(page).getByText('Priority')).toBeVisible();
+  await expect(sheet(page).getByText('Want', { exact: true })).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Close' }).click();
+
+  await go(page, 'Stats');
+  await expect(page.locator('.needs li').filter({ hasText: 'Must' })).toContainText('25%');
+  await expect(page.locator('.needs li').filter({ hasText: 'Want' })).toContainText('75%');
+  await noSideScroll(page);
+});
+
+test('a card keeps the day its money came in: today, or an earlier one', async ({ page }) => {
+  await register(page);
+  await page.getByRole('button', { name: 'Add card' }).click();
+  await sheet(page).getByLabel('Amount').fill('500000');
+  await sheet(page).getByRole('button', { name: 'Add card' }).click();
+  const card = page.locator('.wallets [data-wallet="humo"]');
+  await expect(card.locator('time')).toContainText('Today');
+  await card.click();
+  await sheet(page).getByLabel('Date received').fill('2025-03-05');
+  await sheet(page).getByLabel('Date received').press('Tab');
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  // Only the day has changed, so there is no warning.
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(card.locator('time')).toHaveAttribute('datetime', '2025-03-05');
+});
+
+test('many cards: a row that moves by whole cards, and the parts of a total', async ({ page }) => {
+  await register(page);
+  const date = toDateString(new Date());
+  for (const id of ['humo', 'humo-2', 'uzcard', 'visa', 'uzum']) {
+    await send(page, 'PUT', `/wallets/${id}`, { balance: 1_000_000, from: 0, currency: 'UZS', date });
+    await send(page, 'POST', '/transactions', { type: 'expense', amount: 100_000, categoryId: null, note: '', date, currency: 'UZS', wallet: id });
+  }
+  await page.reload();
+  const row = page.locator('.wallets ul');
+  await expect(row.locator('li')).toHaveCount(7);
+  await noSideScroll(page);
+  const large = page.viewportSize()!.width > 860;
+  if (large) {
+    const place = () => row.evaluate((list) => {
+      const [first, second] = [...list.children] as HTMLElement[];
+      return Number((list.scrollLeft / (second!.offsetLeft - first!.offsetLeft)).toFixed(1));
+    });
+    const arrow = (side: string) => page.locator(`.wallets .row-arrow[data-side="${side}"]`);
+    await expect(arrow('back')).not.toHaveAttribute('data-shown');
+    await row.hover();
+    await arrow('on').click();
+    await expect.poll(place).toBe(1);
+    // Two quick presses move by two cards or stop at one of them, never between.
+    await arrow('on').click();
+    await expect.poll(place).toBe(2);
+    await arrow('back').click();
+    await expect.poll(place).toBe(1);
+    await expect(sheet(page)).toHaveCount(0);
+  }
+
+  await go(page, 'Expenses');
+  const parts = page.locator('.total__wallets li');
+  await expect(parts).toHaveCount(5);
+  await expect(parts.first()).toContainText('20%');
+  const more = page.getByRole('button', { name: 'Show 3 more' });
+  if (await more.isVisible()) {
+    await expect(parts.filter({ visible: true })).toHaveCount(2);
+    await more.click();
+    await expect(parts.filter({ visible: true })).toHaveCount(5);
+    await page.getByRole('button', { name: 'Show less' }).click();
+    await expect(parts.filter({ visible: true })).toHaveCount(2);
+  } else expect(page.viewportSize()!.width).toBeGreaterThan(600);
+  await page.getByRole('combobox', { name: 'Cards' }).selectOption({ label: 'Humo 2' });
+  await expect(page.locator('.record')).toHaveCount(1);
+  await noSideScroll(page);
+});
+
+test('the next person on the same device sees nothing of the one before', async ({ page }) => {
+  await register(page);
+  await add(page, 'Expense', '777000', 'Home', 'Only mine');
+  await expect(page.locator('.record')).toContainText('Only mine');
+  await go(page, 'Settings');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText('Only mine')).toHaveCount(0);
+  await register(page);
+  await expect(page.getByText('Only mine')).toHaveCount(0);
+  const kept = await page.evaluate(async () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, 'caches' in window ? await caches.keys() : []]));
+  expect(kept).not.toMatch(/Only mine|777|@example/);
 });

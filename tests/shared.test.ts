@@ -4,6 +4,7 @@ import { addDays, comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, sh
 import { parseAvatar, randomAvatar } from '../shared/avatars';
 import { amountToInput, commaToPoint, conversionFactor, groupAmountInput, MAX_AMOUNT, parseAmount } from '../shared/money';
 import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
+import { byKind, isWallet, nextId, spreadDifference, type WalletId } from '../shared/wallets';
 import { checkCategory, checkEmail, checkTransaction } from '../shared/validation';
 import { niceStep } from '../src/components/charts';
 import { createFormat } from '../src/lib/format';
@@ -94,7 +95,14 @@ describe('picked dates', () => {
 describe('validation', () => {
   const good = { type: 'expense', amount: 5000, categoryId: null, note: '  tea \n and  bread ', date: '2026-12-01' };
   it('cleans a good record', () => {
-    expect(checkTransaction(good, '2026-12-23')).toEqual({ ok: true, value: { ...good, note: 'tea and bread' } });
+    expect(checkTransaction(good, '2026-12-23')).toEqual({ ok: true, value: { ...good, note: 'tea and bread', wallet: null, need: null } });
+    expect(checkTransaction({ ...good, wallet: 'humo' }, '2026-12-23')).toMatchObject({ ok: true, value: { wallet: 'humo' } });
+    expect(checkTransaction({ ...good, wallet: 'amex' }, '2026-12-23')).toMatchObject({ ok: false, field: 'wallet' });
+  });
+  it('keeps how much an expense is needed, and never for income', () => {
+    expect(checkTransaction({ ...good, need: 'want' }, '2026-12-23')).toMatchObject({ ok: true, value: { need: 'want' } });
+    expect(checkTransaction({ ...good, need: 'want', type: 'income' }, '2026-12-23')).toMatchObject({ ok: true, value: { need: null } });
+    for (const need of ['other', 5, '']) expect(checkTransaction({ ...good, need }, '2026-12-23')).toMatchObject({ ok: false, field: 'need' });
   });
   it('names the field and the reason for a bad one', () => {
     const error = (change: object) => {
@@ -153,4 +161,40 @@ it('a recorded error keeps no ids, addresses or values', () => {
   const { place, message } = describeError('PUT', '/api/transactions/3f2b9c1e-aa', new Error('Bad "my salary" of aziza@example.com, 7654321'));
   expect(place).toBe('PUT /api/transactions/…');
   expect(message).toBe('Error: Bad … of … …');
+});
+
+describe('a new total', () => {
+  const wallets = [{ kind: 'cash', balance: 50 }, { kind: 'humo', balance: 30 }, { kind: 'visa', balance: 100 }] as const;
+  const after = (difference: number) => Object.fromEntries(spreadDifference([...wallets], difference).map(({ wallet, to }) => [wallet.kind, to]));
+  it('adds to cash, and takes from cash before the fullest card', () => {
+    expect(after(20)).toEqual({ cash: 70 });
+    expect(after(-20)).toEqual({ cash: 30 });
+    expect(after(-120)).toEqual({ cash: 0, visa: 30 });
+    expect(after(-180)).toEqual({ cash: 0, visa: 0, humo: 0 });
+    expect(after(0)).toEqual({});
+  });
+  it('is exact also with a card in another currency', () => {
+    const mixed = [{ kind: 'cash', balance: 0, rate: 1 }, { kind: 'visa', balance: 120_000, rate: 12_000 }] as const;
+    for (const difference of [-1, -5000, -12_000, -119_999, -120_000]) {
+      const parts = spreadDifference([...mixed], difference);
+      const left = mixed.reduce((sum, wallet) => sum + (parts.find((part) => part.wallet === wallet)?.to ?? wallet.balance), 0);
+      expect(left).toBe(120_000 + difference);
+      for (const { own, to, wallet } of parts) expect(own * wallet.rate).toBe(to);
+    }
+  });
+});
+
+describe('cards', () => {
+  it('get the first free number of their kind', () => {
+    expect(nextId('humo', [])).toBe('humo');
+    expect(nextId('humo', ['cash', 'humo'])).toBe('humo-2');
+    expect(nextId('humo', ['humo', 'humo-3'])).toBe('humo-2');
+    expect(nextId('cash', ['cash'])).toBeNull();
+    expect(nextId('visa', ['visa', ...[2, 3, 4, 5, 6, 7, 8, 9].map((n) => `visa-${n}` as WalletId)])).toBeNull();
+  });
+  it('are known by a strict id, and stand in the order of their kinds', () => {
+    for (const good of ['cash', 'humo', 'uzum-9']) expect(isWallet(good)).toBe(true);
+    for (const bad of ['cash-2', 'humo-1', 'humo-10', 'humo-2 ', 'HUMO', '', null, 5]) expect(isWallet(bad)).toBe(false);
+    expect((['visa', 'humo-2', 'cash', 'humo'] as WalletId[]).sort(byKind)).toEqual(['cash', 'humo', 'humo-2', 'visa']);
+  });
 });
