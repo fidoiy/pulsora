@@ -2,6 +2,7 @@ import '@fontsource-variable/geist';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import './lib/install';
 import './styles/app.css';
 
 // Fast presses on a button are not a double click on text: without this the browser marks the words near it.

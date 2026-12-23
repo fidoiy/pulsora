@@ -1,7 +1,12 @@
 import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, House, Moon, Plus, Sun, UserRound } from 'lucide-react';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useLocation } from 'wouter';
 import { useI18n } from '../i18n';
+import { periodOf, periodRange } from '../../shared/dates';
+import { preload, useData } from '../lib/data';
+import { today } from '../lib/format';
+import { placeInBar, useSwipe, type Beside } from '../lib/swipe';
 import { toggleTheme, useTheme } from '../lib/theme';
 import { Logo } from './icons';
 import { Avatar } from './Avatar';
@@ -26,9 +31,18 @@ export function ThemeButton() {
   );
 }
 
-export function Layout({ children }: { children: ReactNode }) {
+/** What the pages of the bar load first, so the one beside is ready when a finger pulls it in. */
+function pathsOf(page: string) {
+  const now = today();
+  const month = periodOf('month', now);
+  const { from, to } = periodRange('month', month);
+  return [`/summary?view=month&period=${month}&today=${now}`,
+    ...(page === '/' ? ['/transactions?limit=15'] : page === '/stats' ? [] : [`/transactions?${new URLSearchParams({ type: page === '/income' ? 'income' : 'expense', from, to })}`])];
+}
+
+export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (path: string) => ReactNode }) {
   const { t } = useI18n();
-  const [path] = useLocation();
+  const [path, navigate] = useLocation();
   const { user, code, setCode } = useSession();
   const [editor, setEditor] = useState<(EditorTarget & { id: number }) | null>(null);
   const opener = useRef<Element | null>(null);
@@ -46,7 +60,7 @@ export function Layout({ children }: { children: ReactNode }) {
     requestAnimationFrame(() => (opener.current as HTMLElement | null)?.focus?.());
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (firstPath.current === path) return;
     firstPath.current = path;
     window.scrollTo(0, 0);
@@ -65,6 +79,22 @@ export function Layout({ children }: { children: ReactNode }) {
   const current = links.findIndex((link) => link.href === path);
   const [at, setAt] = useState(Math.max(current, 0));
   if (current >= 0 && current !== at) setAt(current);
+  const { version } = useData();
+  const [beside, setBeside] = useState<Beside | null>(null);
+  useSwipe(main, {
+    pages: links.map((link) => link.href),
+    path,
+    show: (next) => flushSync(() => setBeside(next)),
+    go: (next) => flushSync(() => {
+      setBeside(null);
+      navigate(next);
+    }),
+  });
+  useEffect(() => {
+    if (current < 0 || !window.matchMedia('(max-width: 860px)').matches) return;
+    const timer = setTimeout(() => preload([links[current - 1], links[current + 1]].flatMap((link) => (link ? pathsOf(link.href) : [])), version), 400);
+    return () => clearTimeout(timer);
+  }, [current, version]);
   const others = [{ href: '/settings', label: t('nav.settings') }, { href: '/account', label: t('settings.manage') }, { href: '/categories', label: t('nav.categories') }, { href: '/privacy', label: t('privacy.title') },
     ...(user?.admin ? [{ href: '/admin', label: t('admin.title') }] : [])];
   const title = path === '/' ? undefined : [...links, ...others].find((link) => link.href === path)?.label;
@@ -93,7 +123,14 @@ export function Layout({ children }: { children: ReactNode }) {
         </Link>
       </header>
 
-      <main id="main" ref={main} tabIndex={-1} className="main" data-page={links.find((link) => link.href === path)?.color}>{children}</main>
+      <main id="main" ref={main} tabIndex={-1} className="main" data-page={links.find((link) => link.href === path)?.color}>
+        {children}
+        {beside && (
+          <div key={beside.path} className="beside" data-page={links.find((link) => link.href === beside.path)?.color} inert aria-hidden="true" style={{ top: beside.top, left: `${beside.side * 100}%` }}>
+            {pageAt(beside.path)}
+          </div>
+        )}
+      </main>
       <Credits />
 
       {path === '/privacy' || path === '/account' ? <BackBar /> : <nav className="dock" aria-label={t('nav.main')}>
@@ -102,7 +139,7 @@ export function Layout({ children }: { children: ReactNode }) {
           <Plus size={22} strokeWidth={2} aria-hidden="true" />
         </button>
         {icons(links.slice(2))}
-        <span className="dock__mark" data-color={links[at]!.color} style={{ '--at': at < 2 ? at : at + 1, opacity: current < 0 ? 0 : 1 } as object} />
+        <span className="dock__mark" data-color={links[at]!.color} style={{ '--at': placeInBar(at), opacity: current < 0 ? 0 : 1 } as object} />
       </nav>}
       {editor && <TransactionEditor key={editor.id} target={editor} onClose={close} />}
       {code && <RecoveryCode code={code} onClose={() => setCode(null)} />}

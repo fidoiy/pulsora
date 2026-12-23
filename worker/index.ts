@@ -8,6 +8,7 @@ import type { AppEnv } from './env';
 import { fail, protectWrites, requireUser, tellCurrency } from './http';
 import { summary } from './summary';
 import { transactions } from './transactions';
+import { wallets } from './wallets';
 
 const app = new Hono<AppEnv>().basePath('/api');
 
@@ -27,7 +28,7 @@ app.use('*', protectWrites);
 app.use('*', bodyLimit({ maxSize: 10_000, onError: (c) => fail(c, 413, 'invalid_request') }));
 
 app.route('/', account);
-for (const path of ['/transactions', '/categories', '/summary']) {
+for (const path of ['/transactions', '/categories', '/summary', '/wallets']) {
   app.use(path, requireUser, tellCurrency);
   app.use(`${path}/*`, requireUser, tellCurrency);
 }
@@ -37,6 +38,7 @@ app.route('/admin', admin);
 app.route('/transactions', transactions);
 app.route('/categories', categories);
 app.route('/summary', summary);
+app.route('/wallets', wallets);
 
 app.notFound((c) => fail(c, 404, 'not_found'));
 app.onError((error, c) => {

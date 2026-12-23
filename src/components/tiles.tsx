@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { useId, useState, type ReactNode } from 'react';
 import { daysBetween, periodRange, shiftPeriod } from '../../shared/dates';
 import type { Summary, TransactionType } from '../../shared/types';
+import { kindOf, type WalletId } from '../../shared/wallets';
 import { useI18n } from '../i18n';
-import { useData } from '../lib/data';
 import { useFormat } from '../lib/format';
 import { Amount } from './ui';
+import { useRow, WalletBadge } from './Wallets';
 
 /** The last day or month of the period that has already begun. */
 export function lastSlotOf({ view, period }: Summary, now: string) {
@@ -49,13 +51,14 @@ export function Stat({ icon, label, value, tone, wide, aside, children }: {
   );
 }
 
-/** The top of the Income and Expenses pages: the total, and the three largest categories of the same period. */
-export function TotalCard({ type, total, records, summary }: { type: TransactionType; total: number; records: string; summary?: Summary }) {
-  const { t, categoryName } = useI18n();
-  const { categoryById } = useData();
+/** The top of the Income and Expenses pages: the total, and beside it how much of it went through cash and each card. */
+export function TotalCard({ type, total, records, wallets }: {
+  type: TransactionType; total: number; records: string;
+  wallets?: { id: WalletId; name: string; amount: number }[];
+}) {
+  const { t } = useI18n();
   const format = useFormat();
   const text = format.number(total);
-  const rows = summary?.categories.filter((row) => row.type === type).sort((a, b) => b.amount - a.amount).slice(0, 3) ?? [];
   return (
     <section className="card total">
       <div className="total__text page-head__total" style={{ '--length': text.length } as object}>
@@ -63,21 +66,36 @@ export function TotalCard({ type, total, records, summary }: { type: Transaction
         <p className="figure"><Amount count={`total-${type}`} text={text} /> <span>{format.unit}</span></p>
         <p>{records}</p>
       </div>
-      {rows.length > 0 && (
-        <ul key={summary!.period} className="tops" aria-label={t('overview.breakdown')}>
-          {rows.map((row) => {
-            const category = row.categoryId ? categoryById.get(row.categoryId) : undefined;
-            return (
-              <li key={row.categoryId ?? 'none'} data-color={category?.color ?? 'slate'}>
-                <span className="tops__name">{category ? categoryName(category) : t('common.uncategorized')}</span>
-                <span className="tops__bar" aria-hidden="true"><i style={{ width: `${(row.amount / rows[0]!.amount) * 100}%` }} /></span>
-                <span className="tops__amount" aria-hidden="true">{format.compact(row.amount)}</span>
-                <span className="sr-only">{format.money(row.amount)}</span>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {wallets && wallets.length > 0 && <Shares wallets={wallets} total={total} />}
     </section>
+  );
+}
+
+/** Cash and each card with its part of the total. From the fifth on they stay in two rows, and the rest is a swipe away. A phone shows two, and the others open below. */
+function Shares({ wallets, total }: { wallets: { id: WalletId; name: string; amount: number }[]; total: number }) {
+  const { t } = useI18n();
+  const format = useFormat();
+  const { arrows, props } = useRow(wallets.length);
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  return (
+    <div className="total__side">
+      <ul id={id} className="total__wallets" data-many={wallets.length > 4 || undefined} data-open={open || undefined} style={{ '--count': wallets.length } as object} aria-label={t('wallet.title')} {...props}>
+        {wallets.map(({ id, name, amount }) => (
+          <li key={id}>
+            <WalletBadge kind={kindOf(id)} />
+            <span className="total__wallet"><span>{name}</span>{wallets.length > 1 && <small>{format.percent(amount / total)}</small>}</span>
+            <b>{format.number(amount)} <span>{format.unit}</span></b>
+          </li>
+        ))}
+      </ul>
+      {arrows}
+      {wallets.length > 2 && (
+        <button type="button" className="total__more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+          {open ? t('history.less') : t('history.moreCards', { count: String(wallets.length - 2) })}
+          <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+        </button>
+      )}
+    </div>
   );
 }

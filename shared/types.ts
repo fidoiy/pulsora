@@ -1,3 +1,6 @@
+import type { Need } from './categories';
+import type { WalletId, WalletKind } from './wallets';
+
 export type TransactionType = 'income' | 'expense';
 /** Periods that follow the calendar */
 export type CalendarView = 'month' | 'year';
@@ -53,6 +56,8 @@ export interface Category {
   name: string;
   icon: string;
   color: string;
+  /** Null for income, and for expenses not sorted yet */
+  need: Need | null;
   count: number;
 }
 
@@ -64,6 +69,33 @@ export interface Transaction {
   categoryId: string | null;
   note: string;
   date: string;
+  wallet: WalletId;
+  /** The sum in the currency of the card, when the card has one of its own */
+  walletAmount: number | null;
+  /** Chosen by hand for this expense; null follows its category */
+  need: Need | null;
+}
+
+/** Cash or a card. Cash always comes first. */
+export interface Wallet {
+  id: WalletId;
+  kind: WalletKind;
+  /** Given by the person; empty means the name of the kind */
+  name: string;
+  /** In the currency of the person; may be below zero */
+  balance: number;
+  /** The currency it counts in: of its own, or that of the person */
+  currency: string;
+  /** The balance in that currency */
+  own: number;
+  /** Multiply `own` by this to get `balance` */
+  rate: number;
+  /** How many records it has */
+  count: number;
+  /** When its latest record was added, or 0 */
+  usedAt: number;
+  /** The last day money came in: the one chosen by hand, or a later one of income added since; null when neither is known */
+  date: string | null;
 }
 
 export interface TransactionPage {
@@ -71,6 +103,8 @@ export interface TransactionPage {
   nextCursor: string | null;
   /** Totals for the whole filter, not just this page. Sent with the first page only. */
   total: { count: number; amount: number } | null;
+  /** The same total, split between cash and cards, the largest first */
+  wallets: { id: WalletId; amount: number }[] | null;
 }
 
 export interface Totals {
@@ -96,6 +130,8 @@ export interface Summary {
   series: SeriesPoint[];
   previousSeries: SeriesPoint[];
   categories: { categoryId: string | null; type: TransactionType; amount: number }[];
+  /** Expenses by how much they are needed; null is not sorted */
+  needs: { need: Need | null; amount: number }[];
   /** Expenses day by day, for the grid of squares. Days without expenses are left out. */
   days: { date: string; amount: number }[];
 }

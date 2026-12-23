@@ -49,7 +49,8 @@ admin.get('/', async (c) => {
       db.prepare('SELECT id, at, place, message FROM errors ORDER BY at DESC, id DESC LIMIT 10'),
       db.prepare(
         `SELECT id, name, last_name AS lastName, avatar, currency, created_at AS joinedAt, seen_at AS seenAt,
-           (SELECT total(CASE type WHEN 'income' THEN amount ELSE -amount END) FROM transactions WHERE user_id = users.id) AS balance
+           (SELECT total(CASE type WHEN 'income' THEN amount ELSE -amount END) FROM transactions WHERE user_id = users.id)
+             + (SELECT total(amount) FROM wallets WHERE user_id = users.id) AS balance
          FROM users ORDER BY seen_at DESC, created_at DESC, id LIMIT ? OFFSET ?`,
       ).bind(PEOPLE_PAGE, first),
     ]);

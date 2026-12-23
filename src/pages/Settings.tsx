@@ -17,6 +17,7 @@ import { Avatar, EditAvatar } from '../components/Avatar';
 import { INSIDE } from '../components/Back';
 import { Credits } from '../components/Credits';
 import { Solid } from '../components/solid';
+import { useFullScreen, useInstall } from '../lib/install';
 import { setTheme, useTheme, type Theme } from '../lib/theme';
 import { useSignOut } from '../lib/useSignOut';
 
@@ -273,6 +274,18 @@ function DeleteAccount({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** How to put the app on the home screen, where the phone does not let a site ask for it. */
+function InstallHelp({ apple, onClose }: { apple: boolean; onClose: () => void }) {
+  const { t } = useI18n();
+  return (
+    <Sheet title={t('settings.install')} onClose={onClose}>
+      <ol className="steps">
+        {t(apple ? 'settings.installApple' : 'settings.installOther').split('\n').map((step) => <li key={step}>{step}</li>)}
+      </ol>
+    </Sheet>
+  );
+}
+
 /** A row with the current value on the right. The whole row opens the list. */
 function PickRow({ icon, label, value, onChange, children }: {
   icon: ReactNode; label: string; value: string; onChange: (value: string) => void; children: ReactNode;
@@ -295,7 +308,9 @@ export function Settings() {
   const { user } = useSession();
   const { choice } = useTheme();
   const update = useProfile();
-  const [open, setOpen] = useState<'currency' | 'password' | 'recovery' | null>(null);
+  const [open, setOpen] = useState<'currency' | 'password' | 'recovery' | 'install' | null>(null);
+  const install = useInstall();
+  const fullScreen = useFullScreen();
   const out = useSignOut();
   const [saveError, setError] = useState<string | null>(null);
   const error = saveError ?? out.error;
@@ -349,6 +364,18 @@ export function Settings() {
         <li><Link href="/privacy" state={INSIDE}><Solid name="shield" /><span>{t('privacy.title')}</span>{arrow}</Link></li>
         {user!.admin === 1 && <li><Link href="/admin"><Solid name="monitor" /><span>{t('admin.title')}</span>{arrow}</Link></li>}
       </ul>
+      {(install.offered || fullScreen.offered) && (
+        <ul className="settings__group">
+          {install.offered && <li><button type="button" onClick={async () => { if (!(await install.ask())) setOpen('install'); }}><Solid name="phone" /><span>{t('settings.install')}</span>{arrow}</button></li>}
+          {fullScreen.offered && (
+            <li>
+              <button type="button" role="switch" aria-checked={fullScreen.on} onClick={() => void fullScreen.toggle().catch(() => {})}>
+                <Solid name="expand" /><span>{t('settings.fullScreen')}</span><span className="switch" aria-hidden="true" />
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
       <ul className="settings__group">
         <li className="settings__out"><button type="button" disabled={out.busy} onClick={out.signOut}><Solid name="signOut" /><span>{t('settings.signOut')}</span>{arrow}</button></li>
       </ul>
@@ -356,6 +383,7 @@ export function Settings() {
       {open === 'currency' && <EditCurrency onClose={close} />}
       {open === 'password' && <ChangePassword onClose={close} />}
       {open === 'recovery' && <NewRecoveryCode onClose={close} />}
+      {open === 'install' && <InstallHelp apple={install.isApple} onClose={close} />}
     </div>
   );
 }

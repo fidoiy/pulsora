@@ -21,11 +21,13 @@ const ICONS = {
   theme: <><circle cx="12" cy="12" r="9" {...line(2.2)} /><path d="M12 3a9 9 0 0 1 0 18z" /></>,
   signOut: <><path d="M6.5 2.5H11A1.5 1.5 0 0 1 12.5 4v16a1.5 1.5 0 0 1-1.5 1.5H6.5a4 4 0 0 1-4-4v-11a4 4 0 0 1 4-4z" /><path d="M16 12h5.5M18.3 8.3 22 12l-3.7 3.7" {...line(2.2)} /></>,
   monitor: <Cut id="monitor" lines="M6 12.5h2.5L10.5 8l3 8 2-3.5H18"><rect x="2" y="2.5" width="20" height="19" rx="5" /></Cut>,
+  phone: <Cut id="phone" lines="M12 7v7M9 11.2l3 3 3-3M10 18h4"><rect x="4.5" y="1.5" width="15" height="21" rx="4" /></Cut>,
+  expand: <Cut id="expand" lines="M7 10V7h3M14 7h3v3M17 14v3h-3M10 17H7v-3"><rect x="2" y="2" width="20" height="20" rx="5.5" /></Cut>,
   mail: <Cut id="mail" lines="m3 7.5 9 6 9-6"><rect x="1.5" y="4" width="21" height="16" rx="3.5" /></Cut>,
 };
 
 /** One colour each; the letter beside the email stays quiet. */
-const COLORS: Partial<Record<keyof typeof ICONS, string>> = { coin: 'green', lock: 'blue', key: 'amber', theme: 'violet', shield: 'teal', monitor: 'pink' };
+const COLORS: Partial<Record<keyof typeof ICONS, string>> = { coin: 'green', lock: 'blue', key: 'amber', theme: 'violet', shield: 'teal', monitor: 'pink', phone: 'sky', expand: 'coral' };
 
 export const Solid = ({ name, size = 22 }: { name: keyof typeof ICONS; size?: number }) => (
   <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" data-color={COLORS[name]} aria-hidden="true">{ICONS[name]}</svg>

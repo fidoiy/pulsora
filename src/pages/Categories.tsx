@@ -33,7 +33,7 @@ export function Categories() {
                   <CategoryIcon category={category} />
                   <span className="row__text">
                     <span className="row__title">{categoryName(category)}</span>
-                    <span className="row__sub">{plural('history.records', category.count)}</span>
+                    <span className="row__sub">{plural('history.records', category.count)}{category.need && ` · ${t(`needs.${category.need}`)}`}</span>
                   </span>
                   <Pencil size={16} strokeWidth={1.75} aria-hidden="true" className="row__edit" />
                   <span className="sr-only">{t('common.edit')}</span>

@@ -1,13 +1,14 @@
-import { CATEGORY_COLORS, CATEGORY_ICONS } from './categories';
+import { CATEGORY_COLORS, CATEGORY_ICONS, NEEDS, type Need } from './categories';
 import { isDate } from './dates';
 import { MAX_AMOUNT } from './money';
 import type { TransactionType } from './types';
+import { isWallet, type WalletId } from './wallets';
 
 /**
  * Rules used by both the forms and the server. They return an error code, never a sentence:
  * the sentences live in the translation files under `errors`.
  */
-export const LIMITS = { name: 60, email: 254, password: 8, passwordMax: 200, category: 40, note: 200 } as const;
+export const LIMITS = { name: 60, email: 254, password: 8, passwordMax: 200, category: 40, wallet: 24, note: 200 } as const;
 
 export const normalizeEmail = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
 
@@ -28,7 +29,7 @@ export const checkPassword = (password: string) =>
 
 export const isType = (value: unknown): value is TransactionType => value === 'income' || value === 'expense';
 
-const text = (value: unknown) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '');
+export const text = (value: unknown) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '');
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string; field: string };
 
@@ -38,6 +39,10 @@ export interface TransactionInput {
   categoryId: string | null;
   note: string;
   date: string;
+  /** Left out by a page opened before wallets existed: a new record is then cash, an old one stays where it is */
+  wallet: WalletId | null;
+  /** Left out: a new expense follows its category, an old one stays as it is */
+  need: Need | null;
 }
 
 /** `latest` is the last date allowed: records describe money that has already moved. */
@@ -51,14 +56,19 @@ export function checkTransaction(body: Record<string, unknown>, latest: string):
   if (date > latest) return fail('date', 'date_in_future');
   const note = text(body.note);
   if (note.length > LIMITS.note) return fail('note', 'too_long');
+  if (body.wallet !== undefined && !isWallet(body.wallet)) return fail('wallet', 'wallet_not_found');
+  const need = body.need ?? null;
+  if (need !== null && !(NEEDS as readonly unknown[]).includes(need)) return fail('need', 'invalid_request');
   const categoryId = typeof body.categoryId === 'string' && body.categoryId ? body.categoryId : null;
-  return { ok: true, value: { type, amount, date, note, categoryId } };
+  return { ok: true, value: { type, amount, date, note, categoryId, wallet: body.wallet ?? null, need: type === 'expense' ? need as Need | null : null } };
 }
 
 export interface CategoryInput {
   name: string;
   icon: string;
   color: string;
+  /** Left out by a page opened before there were any */
+  need: Need | null;
 }
 
 export function checkCategory(body: Record<string, unknown>): Checked<CategoryInput> {
@@ -68,5 +78,7 @@ export function checkCategory(body: Record<string, unknown>): Checked<CategoryIn
   const { icon, color } = body;
   if (!(CATEGORY_ICONS as readonly unknown[]).includes(icon)) return { ok: false, field: 'icon', error: 'invalid_request' };
   if (!(CATEGORY_COLORS as readonly unknown[]).includes(color)) return { ok: false, field: 'color', error: 'invalid_request' };
-  return { ok: true, value: { name, icon: icon as string, color: color as string } };
+  const need = body.need ?? null;
+  if (need !== null && !(NEEDS as readonly unknown[]).includes(need)) return { ok: false, field: 'need', error: 'invalid_request' };
+  return { ok: true, value: { name, icon: icon as string, color: color as string, need: need as Need | null } };
 }

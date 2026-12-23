@@ -1,8 +1,9 @@
 import { Fragment, useId, useState, type FormEvent } from 'react';
-import { CATEGORY_COLORS, CATEGORY_ICONS } from '../../shared/categories';
+import { CATEGORY_COLORS, CATEGORY_ICONS, type Need } from '../../shared/categories';
 import type { Category, TransactionType } from '../../shared/types';
 import { checkCategory, LIMITS } from '../../shared/validation';
 import { CategoryIcon, ICONS } from './icons';
+import { NeedPicker } from './NeedPicker';
 import { Button, Field, FormError, Sheet, Swatch } from './ui';
 import { useI18n } from '../i18n';
 import { api, ApiError, errorCode } from '../lib/api';
@@ -18,6 +19,8 @@ export function CategoryEditor({ type, category, onClose, onAdded, onDeleted }: 
   const [name, setName] = useState(original);
   const [icon, setIcon] = useState<string>(category?.icon ?? 'dots');
   const [color, setColor] = useState<string>(category?.color ?? 'blue');
+  const isExpense = type === 'expense';
+  const [need, setNeed] = useState<Need>(category?.need ?? 'need');
   const [error, setError] = useState<{ code: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -41,7 +44,7 @@ export function CategoryEditor({ type, category, onClose, onAdded, onDeleted }: 
   function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const checked = checkCategory({ name, icon, color });
+    const checked = checkCategory({ name, icon, color, need: isExpense ? need : null });
     if (!checked.ok) return setError({ code: checked.error, field: checked.field });
     void run(
       () => category
@@ -60,6 +63,9 @@ export function CategoryEditor({ type, category, onClose, onAdded, onDeleted }: 
             <Field label={t('categoryPage.name')} name="name" value={name} maxLength={LIMITS.category} autoComplete="off" autoFocus={!category}
               error={error?.field === 'name' ? errorText(error.code) : null} onChange={(event) => setName(event.target.value)} />
           </div>
+          {isExpense && (
+            <NeedPicker value={need} onChange={setNeed} />
+          )}
           <fieldset className="choices">
             <legend>{t('categoryPage.color')}</legend>
             <div className="swatches">

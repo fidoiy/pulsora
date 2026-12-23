@@ -1,9 +1,11 @@
 import { ArrowDownLeft, ArrowUpRight, Pencil, Plus } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { latestToday } from '../../shared/dates';
-import { amountToInput, commaToPoint, currencyDecimals, currencyWord, groupAmountInput, parseAmount } from '../../shared/money';
+import type { Need } from '../../shared/categories';
+import { amountToInput, convert, currencyDecimals, currencyWord, parseAmount } from '../../shared/money';
 import type { Category, Transaction, TransactionType } from '../../shared/types';
 import { checkTransaction, LIMITS } from '../../shared/validation';
+import type { WalletId } from '../../shared/wallets';
 import { useI18n } from '../i18n';
 import { api, ApiError, errorCode } from '../lib/api';
 import { useData } from '../lib/data';
@@ -12,7 +14,9 @@ import { useSession } from '../lib/session';
 import { CategoryEditor } from './CategoryEditor';
 import { DateField } from './DateField';
 import { CategoryIcon } from './icons';
-import { Amount, Button, Field, FormError, LoadError, Segmented, Sheet, Skeleton } from './ui';
+import { NeedPicker } from './NeedPicker';
+import { Amount, AmountInput, Button, Field, FormError, LoadError, Segmented, Sheet, Skeleton } from './ui';
+import { walletName, WalletPicker } from './Wallets';
 
 export interface EditorTarget {
   type: TransactionType;
@@ -24,13 +28,19 @@ export interface EditorTarget {
 /** Everything about one record, only to read. */
 function Details({ record, share }: { record: Transaction; share?: string }) {
   const { t, categoryName } = useI18n();
-  const { categoryById } = useData();
+  const { categoryById, wallets } = useData();
   const format = useFormat();
   const category = record.categoryId ? categoryById.get(record.categoryId) : undefined;
   const amount = (record.type === 'income' ? '+' : '−') + format.number(record.amount);
+  const purse = wallets.data?.wallets.find((one) => one.id === record.wallet);
+  const need = record.type === 'expense' ? record.need ?? category?.need : null;
   const facts = [
     [t('editor.category'), category ? categoryName(category) : t('common.uncategorized')],
     [t('editor.date'), format.longDate(record.date)],
+    // Says nothing new to someone who has only cash.
+    (record.wallet !== 'cash' || (wallets.data?.wallets.length ?? 0) > 1) && [t(record.type === 'income' ? 'wallet.received' : 'wallet.paid'), walletName(t, record.wallet, purse?.name)],
+    purse && purse.currency !== record.currency && record.walletAmount !== null && [t('wallet.onCard'), format.moneyIn(record.walletAmount, purse.currency)],
+    need && [t('needs.short'), t(`needs.${need}`)],
     share && [t('editor.share'), share],
     record.note && [t('editor.note'), record.note],
   ].filter((fact) => Array.isArray(fact));
@@ -48,15 +58,28 @@ function Details({ record, share }: { record: Transaction; share?: string }) {
 export function TransactionEditor({ target, onClose }: { target: EditorTarget; onClose: () => void }) {
   const { t, error: errorText, categoryName } = useI18n();
   const { user } = useSession();
-  const { categories, changed, notify } = useData();
+  const { categories, wallets, changed, notify } = useData();
   const existing = target.transaction;
-  const currency = existing?.currency ?? user!.currency;
-  const decimals = currencyDecimals(currency);
 
   const [type, setType] = useState<TransactionType>(existing?.type ?? target.type);
-  const [amount, setAmount] = useState(existing ? amountToInput(existing.amount, decimals) : '');
   const [categoryId, setCategoryId] = useState<string | null>(existing?.categoryId ?? null);
   const [date, setDate] = useState(existing?.date ?? today());
+  const [picked, setPicked] = useState<WalletId | null>(existing?.wallet ?? null);
+  // A new record goes where the latest one went.
+  const purses = wallets.data?.wallets ?? [];
+  const wallet = picked ?? purses.reduce<{ id: WalletId; usedAt: number }>((last, one) => (one.usedAt > last.usedAt ? one : last), { id: 'cash', usedAt: 0 }).id;
+  const purse = purses.find(({ id }) => id === wallet);
+  // Money is typed in the currency of the card it comes from.
+  const currency = purse?.currency ?? existing?.currency ?? user!.currency;
+  const decimals = currencyDecimals(currency);
+  const [amount, setAmount] = useState(() => (existing ? amountToInput(currency === existing.currency ? existing.amount : existing.walletAmount ?? existing.amount, decimals) : ''));
+  function pickWallet(id: WalletId) {
+    setPicked(id);
+    const next = purses.find((one) => one.id === id);
+    const sum = parseAmount(amount, decimals);
+    // A saved record keeps its worth when it moves to a card in another currency; a new one keeps the number just typed.
+    if (existing && sum && purse && next && next.currency !== purse.currency) setAmount(amountToInput(convert(sum, purse.rate / next.rate, 1), currencyDecimals(next.currency)));
+  }
   const [note, setNote] = useState(existing?.note ?? '');
   const [error, setError] = useState<{ code: string; field?: string } | null>(null);
   // A record opens to be read; the pencil turns the same window into the form.
@@ -81,6 +104,9 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
   // The categories of the other type hold their place unseen, so switching the type never changes the height of the window.
   const unseen = categories.data?.categories.filter((c) => c.type !== type && (c.name || !c.slug?.startsWith('other')));
   const chosenId = categoryId ?? (existing && existing.type === type ? null : other?.id ?? null);
+  // An expense is as needed as its category, until its owner says otherwise.
+  const [pickedNeed, setPickedNeed] = useState<Need | null>(existing?.need ?? null);
+  const need = pickedNeed ?? options?.find((c) => c.id === chosenId)?.need ?? null;
   const fieldError = (field: string) => (error?.field === field ? errorText(error.code) : null);
 
   const changeType = (next: TransactionType) => {
@@ -88,8 +114,8 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
     setCategoryId(null);
   };
 
-  async function run(kind: 'save' | 'delete', action: () => Promise<{ transaction?: Transaction } | null | undefined | void>, message: string) {
-    setBusy(kind);
+  async function run(id: 'save' | 'delete', action: () => Promise<{ transaction?: Transaction } | null | undefined | void>, message: string) {
+    setBusy(id);
     setError(null);
     try {
       const result = await action();
@@ -100,7 +126,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
       setError({ code: errorCode(reason), field: reason instanceof ApiError ? reason.field : undefined });
       setBusy(null);
       // Changed elsewhere: refresh what is behind the form.
-      if (['not_found', 'invalid_category', 'currency_changed'].includes(errorCode(reason))) changed();
+      if (['not_found', 'invalid_category', 'wallet_not_found', 'currency_changed'].includes(errorCode(reason))) changed();
     }
   }
 
@@ -108,7 +134,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
     event.preventDefault();
     if (busy) return;
     const checked = checkTransaction(
-      { type, amount: parseAmount(amount, decimals), categoryId: chosenId, date, note },
+      { type, amount: parseAmount(amount, decimals), categoryId: chosenId, date, note, wallet, need: pickedNeed },
       today() > latestToday(Date.now()) ? latestToday(Date.now()) : today(),
     );
     if (!checked.ok) return setError({ code: checked.error, field: checked.field });
@@ -143,38 +169,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
               ]}
             />
 
-            <div className="amount">
-              <label htmlFor="amount" className="sr-only">{t('editor.amount')}</label>
-              <div className="amount__line" style={{ '--length': Math.max(amount.length, 7) } as object}>
-                <input
-                  id="amount"
-                  name="amount"
-                  autoFocus={!existing}
-                  autoComplete="off"
-                  inputMode={decimals ? 'decimal' : 'numeric'}
-                  placeholder="0"
-                  value={amount}
-                  aria-invalid={amountError ? true : undefined}
-                  aria-describedby={amountError ? 'amount-error' : undefined}
-                  onChange={(event) => {
-                    const { selectionStart } = event.target;
-                    const value = decimals ? commaToPoint(event.target.value, selectionStart ?? 0, amount) : event.target.value;
-                    const next = groupAmountInput(value, decimals);
-                    // Keep the caret after the same digit while the separators move around it.
-                    const digits = value.slice(0, selectionStart ?? value.length).replace(/[^\d.]/g, '').length;
-                    setAmount(next);
-                    const input = event.target;
-                    requestAnimationFrame(() => {
-                      let position = 0;
-                      for (let seen = 0; position < next.length && seen < digits; position++) if (next[position] !== ',') seen++;
-                      input.setSelectionRange(position, position);
-                    });
-                  }}
-                />
-                <span aria-hidden="true">{currencyWord(currency)}</span>
-              </div>
-              {amountError && <p id="amount-error" className="field__error">{amountError}</p>}
-            </div>
+            <AmountInput label={t('editor.amount')} currency={currency} value={amount} error={amountError} autoFocus={!existing} onChange={setAmount} />
 
             <div className="category-field">
               <fieldset className="choices">
@@ -223,6 +218,11 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
                 </button>
               )}
             </div>
+
+            {/* Income has none; its place stays, so the window keeps its height. */}
+            <NeedPicker value={need} hidden={type === 'income'} onChange={setPickedNeed} />
+
+            {purses.length > 1 && <WalletPicker label={t(type === 'income' ? 'wallet.received' : 'wallet.paid')} wallets={purses} value={wallet} onChange={pickWallet} />}
 
             <div className="editor__pair">
               <DateField label={t('editor.date')} value={date} max={today()} min="1970-01-01" error={fieldError('date')} onChange={setDate} />

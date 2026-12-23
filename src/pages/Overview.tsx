@@ -1,16 +1,19 @@
-import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, Plus } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, Pencil, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { periodOf } from '../../shared/dates';
 import { CURRENCIES } from '../../shared/money';
-import type { Summary, TransactionPage } from '../../shared/types';
+import type { Summary } from '../../shared/types';
 import { Cover } from '../components/Cover';
+import { CategoryIcon } from '../components/icons';
 import { useEditor } from '../components/Layout';
 import { TransactionTiles } from '../components/TransactionTiles';
+import { WalletEditor, WalletRow, type WalletTarget } from '../components/Wallets';
 import { Amount, Button, Count, LoadError, Skeleton, Words } from '../components/ui';
 import { useI18n } from '../i18n';
 import { useData, useResource } from '../lib/data';
 import { today, useFormat } from '../lib/format';
+import { addSearch, useRecords, useSearch } from '../lib/records';
 
 /** Covers the balance when somebody looks over the shoulder. Remembered on this device. */
 function useHidden() {
@@ -33,22 +36,78 @@ function useHidden() {
   return [hidden, change] as const;
 }
 
+/** The latest records, or those a search finds: by a word, or by a category with one press. */
+function Latest({ month }: { month: { period: string; income: number } }) {
+  const { t, categoryName, error: errorText } = useI18n();
+  const { version, categories } = useData();
+  const [open, setOpen] = useState(false);
+  const { text, setText, search, pick } = useSearch();
+  const all = categories.data?.categories ?? [];
+  const params = new URLSearchParams(search ? {} : { limit: '15' });
+  addSearch(params, search, all, categoryName);
+  const { items, page, cursor, more, ...first } = useRecords(`/transactions?${params}`, version);
+  // Income and expenses may have a category with the same name: one press finds both.
+  const named = [...new Map(all.map((category) => [categoryName(category), category]))];
+  const toggle = () => {
+    setOpen(!open);
+    pick('');
+  };
+  return (
+    <section className="latest">
+      <div className="latest__head">
+        <h2>{t(search ? 'overview.found' : 'overview.recent')}</h2>
+        <button type="button" aria-label={t(open ? 'overview.closeSearch' : 'overview.search')} aria-expanded={open} onClick={toggle}>
+          {open ? <X size={18} strokeWidth={1.75} aria-hidden="true" /> : <Search size={18} strokeWidth={1.75} aria-hidden="true" />}
+        </button>
+      </div>
+      {open && (
+        <div className="latest__search">
+          <label className="search">
+            <span className="sr-only">{t('history.search')}</span>
+            <Search size={18} strokeWidth={1.75} aria-hidden="true" />
+            <input type="search" autoFocus value={text} maxLength={100} placeholder={t('history.search')} enterKeyHint="search"
+              onChange={(event) => setText(event.target.value)} onKeyDown={(event) => event.key === 'Escape' && toggle()} />
+          </label>
+          <ul className="chips" aria-label={t('nav.categories')}>
+            {named.map(([name, category]) => (
+              <li key={name}>
+                <button type="button" aria-pressed={text === name} onClick={() => pick(text === name ? '' : name)}><CategoryIcon category={category} />{name}</button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {page ? (
+        <div data-stale={first.loading && search ? true : undefined}>
+          {items.length ? <TransactionTiles items={items} month={month} /> : <p className="empty-line">{t('overview.notFound')}</p>}
+          {more.error && <p className="form-error" role="alert">{errorText(more.error)}</p>}
+          {cursor && <Button variant="line" busy={more.busy} busyLabel={`${t('common.loading')}…`} onClick={more.load}>{t('history.more')}</Button>}
+        </div>
+      ) : first.error ? <LoadError code={first.error} onRetry={first.reload} /> : <Skeleton />}
+    </section>
+  );
+}
+
 /** Only what matters every day: what is left, this month, and the latest records. The rest lives in Stats. */
 export function Overview() {
   const { t } = useI18n();
   const format = useFormat();
-  const { version } = useData();
+  const { version, wallets } = useData();
+  const [wallet, setWallet] = useState<WalletTarget | null>(null);
   const openEditor = useEditor();
   const [hidden, setHidden] = useHidden();
   const now = today();
   const summary = useResource<Summary>(`/summary?view=month&period=${periodOf('month', now)}&today=${now}`, version);
-  const recent = useResource<TransactionPage>('/transactions?limit=5', version);
 
   const data = summary.data;
-  if (!data) return summary.error ? <LoadError code={summary.error} onRetry={summary.reload} /> : <div className="page-skeleton"><Skeleton rows={6} /></div>;
+  const purses = wallets.data?.wallets;
+  const failed = summary.error ? summary : wallets.error ? wallets : null;
+  if (!data || !purses) return failed ? <LoadError code={failed.error!} onRetry={failed.reload} /> : <div className="page-skeleton"><Skeleton rows={6} /></div>;
 
-  const balance = data.allTime.income - data.allTime.expense;
-  const isNew = !data.allTime.income && !data.allTime.expense;
+  // Everything there is: the records and the sums set by hand.
+  const balance = purses.reduce((sum, { balance }) => sum + balance, 0);
+  const noRecords = !data.allTime.income && !data.allTime.expense;
+  const isNew = noRecords && !balance && purses.length === 1;
   // The sign of the currency, the fraction and the word look the same.
   const [whole = '', fraction] = format.number(Math.abs(balance)).split('.');
   const minus = balance < 0 ? '−' : '';
@@ -73,7 +132,10 @@ export function Overview() {
     <div className="home">
       <h1 className="sr-only">{t('overview.title')}</h1>
       <section className="balance">
-        <h2 className="balance__name">{t('overview.balance')}</h2>
+        <div className="balance__name">
+          <h2>{t('overview.balance')}</h2>
+          <button type="button" className="balance__edit" aria-label={t('wallet.edit')} onClick={() => setWallet('total')}><Pencil size={14} strokeWidth={1.75} aria-hidden="true" /></button>
+        </div>
         <p className="balance__value" data-hidden={hidden || undefined} style={{ '--length': length } as object}>
           <Cover hidden={hidden}>{value}</Cover>
         </p>
@@ -100,7 +162,10 @@ export function Overview() {
         )}
       </section>
 
-      {isNew ? (
+      <WalletRow wallets={purses} hidden={hidden} onOpen={setWallet} />
+      {wallet && <WalletEditor wallets={purses} target={wallet} onClose={() => setWallet(null)} />}
+
+      {noRecords ? (
         <section className="card welcome">
           <h2><Words text={t('overview.welcome')} /></h2>
           <p>{t('overview.welcomeText')}</p>
@@ -110,12 +175,7 @@ export function Overview() {
           </div>
         </section>
       ) : (
-        <section className="latest">
-          <h2>{t('overview.recent')}</h2>
-          {recent.data ? <TransactionTiles items={recent.data.items} month={{ period: data.period, income: data.current.income }} />
-            : recent.error ? <LoadError code={recent.error} onRetry={recent.reload} />
-            : <Skeleton />}
-        </section>
+        <Latest month={{ period: data.period, income: data.current.income }} />
       )}
     </div>
   );

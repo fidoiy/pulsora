@@ -43,6 +43,11 @@ class Crash extends Component<{ children: ReactNode }, { crashed: boolean }> {
   }
 }
 
+/** The pages of the bar. On a phone two of them are on the screen while a finger moves. */
+const pageAt = (path: string) => path === '/income' ? <History key="income" type="income" />
+  : path === '/expenses' ? <History key="expense" type="expense" />
+  : path === '/stats' ? <Stats /> : <Overview />;
+
 function Pages() {
   const { user, error, retry } = useSession();
   const [path] = useLocation();
@@ -60,12 +65,9 @@ function Pages() {
   return (
     // The key drops everything one person loaded before another one signs in.
     <DataProvider key={user.id}>
-      <Layout>
+      <Layout pageAt={pageAt}>
         <Switch>
-          <Route path="/"><Overview /></Route>
-          <Route path="/income"><History key="income" type="income" /></Route>
-          <Route path="/expenses"><History key="expense" type="expense" /></Route>
-          <Route path="/stats"><Stats /></Route>
+          {['/', '/income', '/expenses', '/stats'].map((one) => <Route key={one} path={one}>{pageAt(one)}</Route>)}
           <Route path="/categories"><Categories /></Route>
           <Route path="/settings"><Settings /></Route>
           <Route path="/account"><Account /></Route>

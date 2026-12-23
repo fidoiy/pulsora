@@ -1,8 +1,10 @@
 import { Hono } from 'hono';
 import { comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
+import type { Need } from '../shared/categories';
 import type { SeriesPoint, Summary, Totals } from '../shared/types';
 import type { AppEnv } from './env';
 import { fail } from './http';
+import { NEED } from './transactions';
 
 export const summary = new Hono<AppEnv>();
 
@@ -31,7 +33,7 @@ summary.get('/', async (c) => {
     db.prepare(`SELECT ${slot(from)} AS slot, ${SUMS} ${mine} AND date BETWEEN ? AND ? GROUP BY slot ORDER BY slot`)
       .bind(user.id, user.currency, from, to);
 
-  const [allTime, now, before, points, previousPoints, byCategory, byDay] = await db.batch([
+  const [allTime, now, before, points, previousPoints, byCategory, byDay, byNeed] = await db.batch([
     db.prepare(`SELECT ${SUMS}, MIN(date) AS since ${mine}`).bind(user.id, user.currency),
     totals(current.from, current.to),
     totals(previous.from, comparison.to),
@@ -43,6 +45,8 @@ summary.get('/', async (c) => {
     ).bind(user.id, user.currency, current.from, current.to),
     db.prepare(`SELECT date, SUM(amount) AS amount ${mine} AND type = 'expense' AND date BETWEEN ? AND ? GROUP BY date ORDER BY date`)
       .bind(user.id, user.currency, grid.from, grid.to),
+    db.prepare(`SELECT ${NEED} AS level, SUM(amount) AS amount ${mine} AND type = 'expense' AND date BETWEEN ? AND ? GROUP BY level`)
+      .bind(user.id, user.currency, current.from, current.to),
   ]);
 
   const { since, ...sums } = allTime!.results[0] as Totals & { since: string | null };
@@ -57,6 +61,7 @@ summary.get('/', async (c) => {
     series: points!.results as SeriesPoint[],
     previousSeries: previousPoints!.results as SeriesPoint[],
     categories: byCategory!.results as Summary['categories'],
+    needs: (byNeed!.results as { level: Need | null; amount: number }[]).map(({ level, amount }) => ({ need: level, amount })),
     days: byDay!.results as Summary['days'],
   };
   return c.json(response);

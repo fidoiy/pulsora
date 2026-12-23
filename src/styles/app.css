@@ -1,3 +1,4 @@
+@font-face { font-family: 'Neue Montreal'; src: url('/fonts/neue-montreal-300.woff2') format('woff2'); font-weight: 300; font-display: swap; }
 @font-face { font-family: 'Neue Montreal'; src: url('/fonts/neue-montreal-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Neue Montreal'; src: url('/fonts/neue-montreal-500.woff2') format('woff2'); font-weight: 500; font-display: swap; }
 /* Our own font with one glyph, the dot of a hidden password: Safari draws a huge one from the text font.
@@ -127,7 +128,7 @@ main:focus-visible { outline: none; }
 }
 
 .field { display: grid; gap: 6px; min-width: 0; }
-.field label, .choices legend { font-size: .875rem; font-weight: 500; color: var(--ink-2); }
+.field label, .field__label, .choices legend { font-size: .875rem; font-weight: 500; color: var(--ink-2); }
 .field__box { position: relative; }
 /* Edge adds an eye of its own beside ours. */
 input::-ms-reveal, input::-ms-clear { display: none; }
@@ -158,6 +159,8 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 .search { position: relative; display: block; }
 .search svg { position: absolute; left: 18px; top: 15px; color: var(--ink-2); pointer-events: none; }
 .search input { width: 100%; height: 48px; padding: 0 18px 0 46px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); appearance: none; }
+/* The button of the browser that clears the text, in our own look: a thin grey cross instead of a blue one. */
+.search input::-webkit-search-cancel-button { appearance: none; width: 32px; height: 32px; margin-right: -8px; cursor: pointer; background: linear-gradient(45deg, transparent calc(50% - .8px), var(--ink-2) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .8px)) center / 11px 11px no-repeat, linear-gradient(-45deg, transparent calc(50% - .8px), var(--ink-2) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .8px)) center / 11px 11px no-repeat; }
 .search input::placeholder { color: var(--ink-2); }
 
 /* Where the browser allows it, the open list is ours too. Elsewhere it stays the system one. */
@@ -175,6 +178,10 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
   .select option:hover, .select option:focus-visible { background: var(--soft); }
   .select option::checkmark { content: ''; order: 1; width: 6px; height: 11px; margin: -3px 4px 0 auto; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
   @media (pointer: coarse) { .select option { min-height: 40px; } }
+  /* The arrow stands over the end of the text, so a long name of a card fades out under it. */
+  .filters .select select { position: relative; overflow: hidden; white-space: nowrap; }
+  .filters .select select::picker-icon { position: absolute; inset: 0 0 0 auto; width: 44px; height: auto; margin: 0; border: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E") no-repeat right 18px center, linear-gradient(to right, transparent, var(--under, var(--card)) 6px); transform: none; }
+  .filters .select select:open::picker-icon { transform: scaleY(-1); }
 }
 
 .date-field input::-webkit-calendar-picker-indicator { display: none; }
@@ -301,16 +308,34 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 
 /* A sum is written in one hand: the fraction and the word of the currency are as large, bold and bright as the rest. */
 .cents { font-size: inherit; }
-.total { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: end; gap: 24px 40px; margin-bottom: 16px; }
-.total:not(:has(.tops)) { grid-template-columns: minmax(0, 1fr); }
+.total { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: 24px 40px; margin-bottom: 16px; }
+.total:not(:has(.total__wallets)) { grid-template-columns: minmax(0, 1fr); }
 .total__text { container-type: inline-size; color: var(--ink-2); }
 /* 18px from the digits themselves to the text above and below: the em parts are the empty space this font has over and under a digit. */
 .total .figure { margin: calc(13.5px - .205em) 0 calc(10px - .176em); color: var(--ink); font-size: min(3rem, calc(100cqi / (var(--length) * .5 + 2.4))); line-height: 1.1; white-space: nowrap; }
-.tops { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto; gap: 14px 16px; align-self: center; font-size: .9375rem; line-height: 1.2; color: var(--ink-2); }
-.tops li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; }
-.tops__name { max-width: 34vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tops__bar i { display: block; height: 4px; min-width: 4px; border-radius: 99px; background: var(--c); }
-.tops__amount { text-align: right; color: var(--ink); }
+/* Where the money was: cash and each card. */
+.total__wallets { display: grid; gap: 8px; line-height: 1.25; }
+/* Even tiles in two columns; an odd one closes the block over both. */
+@media (min-width: 1100px) {
+  .total__wallets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .total__wallets li:last-child:nth-child(odd):not(:only-child) { grid-column: 1 / -1; }
+  .total__wallets li:only-child { grid-column: 2; }
+}
+.total__side { position: relative; min-width: 0; }
+.total__more { display: none; }
+@media (min-width: 601px) {
+  .total__wallets[data-many] { grid-template: repeat(2, auto) / none; grid-auto-flow: column; grid-auto-columns: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
+  .total__wallets[data-many] li { grid-column: auto !important; scroll-snap-align: start; }
+}
+@media (min-width: 1100px) { .total__wallets[data-many] { grid-auto-columns: calc((100% - 8px) / 2); } }
+.total__wallets li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 1px 12px; min-width: 0; padding: 10px 18px 10px 10px; border-radius: 18px; background: var(--card); box-shadow: inset 0 0 0 1px var(--edge); }
+.total__wallets .wallet-badge { grid-row: span 2; width: 58px; height: 38px; border-radius: 9px; }
+.total__wallets [data-wallet='uzum'].wallet-badge .wallet__mark { height: 9px; } .total__wallets [data-wallet='humo'].wallet-badge .wallet__mark { height: 11px; } .total__wallets [data-wallet='uzcard'].wallet-badge .wallet__mark { height: 22px; }
+.total__wallets [data-wallet='visa'].wallet-badge .wallet__mark { height: 13px; } .total__wallets [data-wallet='mastercard'].wallet-badge .wallet__mark { height: 20px; }
+.total__wallets .wallet-badge .wallet__mark { max-width: 46px; }
+.total__wallet { display: flex; gap: 6px; min-width: 0; font-size: .8125rem; color: var(--ink-2); }
+.total__wallet > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .total__wallet small { font-size: inherit; opacity: .75; }
+.total__wallets b { font-size: 1.0625rem; font-weight: 400; letter-spacing: -.015em; color: var(--ink); white-space: nowrap; } .total__wallets b span { color: var(--ink-2); }
 
 /* ---------- Overview ---------- */
 /* One number, then everything else, in one narrow column. */
@@ -328,7 +353,8 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 .total { --low: 2%; --high: 12%; background: linear-gradient(color-mix(in oklab, var(--tint) var(--low), var(--card)), color-mix(in oklab, var(--tint) var(--high), var(--card))); }
 [data-theme='dark'] .total { --low: 3%; --high: 15%; }
 .balance { container-type: inline-size; padding: clamp(20px, 5vh, 64px) 0 clamp(32px, 5vh, 56px); text-align: center; }
-.balance__name { display: flex; justify-content: center; align-items: center; gap: 8px; margin-bottom: 14px; font-size: .9375rem; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
+.balance__name { display: flex; justify-content: center; align-items: center; margin-bottom: 4px; color: var(--ink-2); }
+.balance__name h2 { padding-left: 40px; font-size: .9375rem; font-weight: 400; letter-spacing: 0; color: var(--ink-2); }
 .balance__value { display: flex; justify-content: center; align-items: baseline; height: 1em; font-size: min(7.5rem, calc((100cqi - 8px) / (var(--length) * .52))); font-weight: 400; line-height: 1; letter-spacing: -.05em; white-space: nowrap; }
 .balance__sign { margin-right: .04em; }
 .balance__word { margin-left: .22em; font-size: inherit; }
@@ -360,9 +386,115 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 .balance__eye { display: grid; place-items: center; width: 40px; height: 44px; margin-left: 2px; border-radius: 50%; color: var(--ink-2); }
 .balance__add { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: var(--on-ink); transition: transform .15s var(--ease); }
 .balance__add:active { transform: scale(.94); }
-.latest h2 { margin: 0 4px 10px; letter-spacing: 0; font-size: .9375rem; font-weight: 400; color: var(--ink-2); }
+.balance__edit { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; transition: transform .15s var(--ease), color .15s; }
+.balance__edit:active { transform: scale(.9); }
+@media (hover: hover) { .balance__edit:hover { color: var(--ink); } }
+
+/* Cash and cards. The colours of the cards are those of their brands, so they are the same in both themes. */
+.wallets { position: relative; margin-bottom: 32px; }
+/* One row to swipe. The padding leaves room for the shadows and the focus ring, which the edge would cut. */
+.wallets ul { display: flex; justify-content: safe center; gap: 10px; margin: -6px; padding: 6px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: 6px; scrollbar-width: none; }
+:is(.wallets ul, .total__wallets)[data-moving] { scroll-snap-type: none; user-select: none; }
+.wallets li { flex: none; scroll-snap-align: start; }
+/* Only the sign, in the free space beside the row. */
+.row-arrow { position: absolute; top: 50%; display: grid; place-items: center; width: 28px; height: 56px; margin-top: -28px; color: var(--ink-2); opacity: 0; visibility: hidden; transition: opacity .2s var(--ease), visibility .2s, color .15s; }
+.row-arrow[data-shown] { opacity: 1; visibility: visible; }
+.row-arrow[data-side='back'] { left: -28px; } .row-arrow[data-side='on'] { right: -28px; }
+@media (hover: hover) { .row-arrow:hover { color: var(--ink); } }
+@media (min-width: 861px) {
+  :is(.wallets ul, .total__wallets[data-many]) { mask-image: linear-gradient(90deg, transparent calc(var(--fade, 0px) - 28px), #000 var(--fade, 0px) calc(100% - var(--fade, 0px)), transparent calc(100% + 28px - var(--fade, 0px))); }
+}
+.wallet { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; width: 168px; height: 104px; padding: 14px; overflow: hidden; border-radius: 16px; background: var(--card); color: var(--ink); text-align: left; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--edge), var(--lift); }
+button.wallet { transition: transform .15s var(--ease); }
+button.wallet:active { transform: scale(.97); }
+.wallet { container-type: inline-size; }
+/* A long sum with its currency gets smaller, so it stays clear of the pencil. */
+.wallet strong { font-size: min(1.125rem, calc((100cqi - 22px) / (var(--length, 1) * .51))); font-weight: 400; line-height: 1.2; letter-spacing: -.02em; }
+.wallet__name { display: flex; width: 100%; align-items: center; gap: 8px; height: 22px; font-size: .9375rem; }
+.wallet__figure { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; fill: #fff; opacity: .07; }
+[data-wallet='cash'] { --wallet: #a6dbd7; }
+[data-wallet='humo'] { --wallet: #1d4652; } [data-wallet='uzcard'] { --wallet: #001a6f; }
+[data-wallet='visa'] { --wallet: #1434cb; } [data-wallet='mastercard'] { --wallet: #26262b; }
+[data-wallet='uzum'] { --wallet: #5b1fd6; }
+:is(.wallet, .wallet-badge)[data-wallet] { --edge: rgb(255 255 255 / .1); background: var(--wallet); color: #fff; }
+[data-wallet='humo'] .wallet__figure { fill: #c9ab52; opacity: .3; }
+[data-wallet='uzum'] .wallet__figure { opacity: .13; }
+:is(.wallet, .wallet-badge)[data-wallet='cash'] { --edge: rgb(10 60 66 / .2); color: #0c333a; }
+.wallet__note { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.wallet__mark { width: auto; height: 20px; }
+[data-wallet='humo'] .wallet__mark { height: 19px; } [data-wallet='uzcard'] .wallet__mark { height: 24px; } [data-wallet='visa'] .wallet__mark { height: 17px; }
+[data-wallet='uzum'] .wallet__mark { height: 13px; } [data-wallet='uzum'] .wallet__visa { height: 11px; margin-left: auto; }
+.wallet--new { align-items: center; justify-content: center; gap: 6px; border: 1px dashed var(--control); background: none; box-shadow: none; font-size: .9375rem; color: var(--ink-2); }
+@media (hover: hover) { .wallet--new:hover { color: var(--ink); border-color: var(--ink); } }
+.wallet-badge { position: relative; isolation: isolate; overflow: hidden; display: grid; place-items: center; flex: none; width: 40px; height: 26px; border-radius: 6px; }
+.wallet-badge .wallet__mark { max-width: 30px; }
+[data-wallet='humo'].wallet-badge .wallet__mark { height: 8px; } [data-wallet='uzcard'].wallet-badge .wallet__mark { height: 16px; }
+[data-wallet='uzum'].wallet-badge .wallet__mark { height: 6px; }
+[data-wallet='visa'].wallet-badge .wallet__mark { height: 9px; } [data-wallet='mastercard'].wallet-badge .wallet__mark { height: 14px; }
+/* Three in sight, the others a swipe away. */
+@media (min-width: 861px) { .wallets li { width: calc((100% - 20px) / 3); } .wallets .wallet { width: 100%; } }
+/* One text that breaks where the window ends, in lines of about the same length. */
+.caution { margin-top: 16px; font-size: .9375rem; line-height: 1.45; text-align: center; text-wrap: balance; color: var(--ink-2); }
+.caution strong { font-weight: 500; color: var(--danger); white-space: nowrap; }
+.caution svg { display: inline-block; margin-right: 5px; vertical-align: -.15em; }
+.caution + .wallet-label { margin: 10px 0 0; }
+.field .select { display: block; }
+.currency-select { position: relative; }
+.currency-sign { flex: none; color: var(--ink-2); }
+.currency-select > .currency-sign { position: absolute; z-index: 1; top: 17px; left: 16px; pointer-events: none; }
+.field .select.currency-select select { padding-left: 46px; }
+.field .currency-select select::picker(select) { max-width: anchor-size(width); }
+.currency-select option, .currency-select option:checked { font-weight: 300; }
+.currency-select option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field .select select { width: 100%; height: 52px; padding-left: 16px; border-color: var(--control); border-radius: 14px; }
+/* Every wallet to pick is a small tile: its card, its name and what is there. */
+.wallet-picker > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 164px), 1fr)); gap: 8px; }
+.wallet-picker .choice__box { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: 1px 8px; min-height: 58px; padding: 8px; border-radius: 16px; line-height: 1.25; }
+.wallet-picker .wallet-badge { grid-row: span 2; width: 44px; height: 31px; border-radius: 8px; }
+.wallet-picker .choice__box > :not(.wallet-badge) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wallet-picker small { font-size: .8125rem; color: var(--ink-2); }
+.wallet-label { margin-bottom: 10px; font-size: .9375rem; text-align: center; color: var(--ink-2); }
+.wallet-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.wallet-kinds label { position: relative; }
+.wallet-kinds input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.wallet-kinds .wallet { width: 100%; height: 92px; }
+.wallet-kinds .wallet strong { font-size: .9375rem; letter-spacing: 0; }
+.wallet-kinds .wallet > svg:last-child { position: absolute; right: 14px; bottom: 14px; opacity: 0; }
+.wallet-kinds :checked + .wallet { outline: 2px solid var(--ink); outline-offset: 2px; } .wallet-kinds :checked + .wallet > svg:last-child { opacity: 1; }
+.wallet-kinds :focus-visible + .wallet { outline: 2px solid var(--focus); outline-offset: 4px; }
+.wallet__pencil { position: absolute; right: 14px; bottom: 17px; opacity: .6; }
+.wallet__own { display: flex; max-width: 100%; margin: auto 0 1px; font-size: .8125rem; line-height: 1.2; opacity: .8; }
+/* A long name gives way to the date. */
+.wallet__own > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wallet__own > time { flex: none; }
+.wallet__own > span + time::before { content: '·'; margin: 0 4px; }
+/* The last look before a sum changes. */
+.warning { justify-items: center; gap: 16px; text-align: center; }
+.warning > p:not([class]) { max-width: 40ch; color: var(--ink-2); text-wrap: pretty; }
+.warning__icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: color-mix(in oklab, #e09a00 18%, var(--card)); color: #9a6200; }
+[data-theme='dark'] .warning__icon { color: #ffb62e; }
+.warning__was { color: var(--ink-2); }
+.warning__sum { white-space: nowrap; font-size: min(2rem, calc((100vw - 72px) / (var(--length) * .5))); line-height: 1.2; letter-spacing: -.03em; overflow-wrap: anywhere; }
+
+.steps { display: grid; gap: 16px; margin: 0; padding: 8px 28px max(28px, env(safe-area-inset-bottom)); list-style: none; counter-reset: step; }
+.steps li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; line-height: 1.45; counter-increment: step; }
+.steps li::before { content: counter(step); display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--soft); font-size: .875rem; }
+.switch { flex: none; width: 44px; height: 26px; margin-left: auto; padding: 3px; border-radius: 99px; background: var(--control); transition: background-color .15s; }
+.switch::before { content: ''; display: block; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform .2s var(--ease); }
+[aria-checked='true'] > .switch { background: #1c7c43; } [aria-checked='true'] > .switch::before { transform: translateX(18px); }
+.latest__head { display: flex; align-items: center; justify-content: space-between; min-height: 40px; margin: -10px 0 4px; }
+.latest__head button { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; color: var(--ink-2); }
+@media (hover: hover) { .latest__head button:hover { background: var(--soft); color: var(--ink); } }
+.latest__search { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; margin-bottom: 14px; animation: settle .18s var(--ease); }
+.latest div > .btn { display: flex; width: fit-content; margin: 16px auto 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { display: flex; align-items: center; gap: 7px; height: 38px; padding: 0 14px 0 11px; border: 1px solid var(--line); border-radius: 99px; background: var(--card); font-size: .875rem; white-space: nowrap; }
+.chips .tile { width: 18px; height: 18px; } .chips svg { width: 16px; height: 16px; }
+.chips [aria-pressed='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.latest h2 { margin: 0 4px; letter-spacing: 0; font-size: .9375rem; font-weight: 400; color: var(--ink-2); }
 .period { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 20px; }
 .period > .picker { order: 1; }
+.period > .filters__save { order: 2; margin-left: -8px; }
 .period > .link { margin-left: auto; } .period > .segmented + .picker { margin-left: auto; }
 .picker__open { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 16px 0 20px; border-radius: 99px; background: var(--soft); transition: transform .15s var(--ease); }
 .picker__open:active { transform: scale(.97); }
@@ -372,7 +504,18 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 .picker__open, .picker > span { font-size: .9375rem; font-weight: 500; letter-spacing: -.01em; white-space: nowrap; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; transition: opacity .2s; }
 [data-stale] { opacity: .6; }
-.stats, .pace { grid-column: 1 / -1; }
+.stats, .pace, .needs { grid-column: 1 / -1; }
+.needs ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px 24px; margin: 0; padding: 0; list-style: none; }
+.needs li { display: grid; gap: 2px; min-width: 0; }
+.needs__name { display: flex; align-items: center; gap: 8px; }
+.need-icon { flex: none; color: var(--c); }
+.needs__name b { font-weight: 500; color: var(--ink-2); }
+.needs small { font-size: .875rem; color: var(--ink-2); }
+.needs strong { margin-top: 4px; font-size: 1.25rem; font-weight: 400; letter-spacing: -.02em; }
+.need-pick { display: grid; gap: 8px; }
+.need-pick .segmented label span { padding: 0 4px; }
+.need-pick[inert] { visibility: hidden; }
+.need-pick small { font-size: .875rem; color: var(--ink-2); }
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
 .stat__icon[data-tone='income'] { color: var(--income); } .stat__icon[data-tone='expense'] { color: var(--expense); } .stat__icon:is([data-tone='left'], [data-tone='stats']) { color: var(--left); }
 [data-good='true'] { color: var(--good); } [data-good='false'] { color: var(--bad); }
@@ -575,7 +718,21 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 @media (hover: hover) { .row:hover .row__edit { color: var(--ink); } }
 .history { display: grid; gap: 24px; justify-items: center; }
 .history .records { width: 100%; }
+.filters__save { display: grid; flex: none; place-items: center; width: 48px; height: 48px; border: 1px solid var(--line); border-radius: 50%; background: var(--card); color: var(--ink-2); transition: color .15s, scale .16s var(--ease); }
+.filters__save:active { scale: .96; }
+@media (hover: hover) { .filters__save:hover, .export__kind:not(:disabled):hover { color: var(--ink); background: var(--soft); } }
+.export { display: grid; gap: 10px; padding: 0 24px 24px; }
+.export > p { margin-bottom: 8px; color: var(--ink-2); overflow-wrap: anywhere; }
+.export__kind { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 14px; width: 100%; min-height: 72px; padding: 12px 18px; border: 1px solid var(--line); border-radius: 18px; text-align: left; transition: background-color .15s, scale .16s var(--ease); }
+.export__kind:not(:disabled):active { scale: .98; }
+.export__kind[aria-busy] { opacity: .6; }
+.export__kind svg { grid-row: span 2; color: var(--good); }
+.export__kind svg[data-kind='pdf'] { color: var(--bad); }
+.export__kind strong { align-self: end; font-weight: 500; }
+.export__kind span { align-self: start; font-size: .875rem; color: var(--ink-2); }
 .filters { display: grid; grid-template-columns: minmax(0, 1fr) 180px 220px; gap: 12px; margin-bottom: 28px; }
+.filters:has(> :nth-child(4)) { grid-template-columns: minmax(0, 1fr) 160px 200px 190px; }
+@media (max-width: 1000px) { .filters:has(> :nth-child(4)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }   .filters:has(> :nth-child(4)) > .search { grid-column: 1 / -1; } }
 .toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 .category-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; }
 .empty { display: grid; justify-items: center; gap: 12px; padding: 72px 24px; text-align: center; }
@@ -637,13 +794,16 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 .editor__confirm { flex: 1 1 200px; text-wrap: pretty; }
 .editor__pair { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 16px; }
 .amount { text-align: center; }
-.amount__line { display: flex; align-items: baseline; font-size: min(3.5rem, calc((min(100vw, 560px) - 120px) / (var(--length) * .58))); letter-spacing: -.035em; }
-.amount__line input { width: 100%; min-width: 0; padding: 4px 0; border: 0; border-bottom: 2px solid var(--line); border-radius: 0; background: none; outline: none; font-weight: 400; line-height: 1.15; text-align: center; transition: border-color .15s; }
-.amount__line input:focus { border-color: var(--focus); }
-.amount__line input[aria-invalid] { border-color: var(--danger); }
-.amount__line input::placeholder { color: var(--faint); }
-/* It lies over the end of the field, so the number and the line stand in the middle of the form. */
-.amount__line span { flex: none; width: 3rem; margin-left: -3rem; text-align: right; pointer-events: none; font-size: 1.125rem; letter-spacing: 0; color: var(--ink-2); }
+.amount__line { display: flex; justify-content: center; align-items: baseline; gap: .22em; padding: 14px 20px; border-radius: 20px; background: color-mix(in oklab, var(--soft) 55%, var(--card)); box-shadow: inset 0 0 0 1.5px transparent; font-size: min(3rem, calc((min(100vw, 560px) - 110px) / (var(--length) * .56))); line-height: 1.15; letter-spacing: -.035em; white-space: nowrap; cursor: text; transition: box-shadow .15s; }
+.amount__line:has(input:focus) { box-shadow: inset 0 0 0 1.5px var(--control); }
+.amount__line:has([aria-invalid]) { box-shadow: inset 0 0 0 1.5px var(--danger); }
+/* The unseen copy of the number gives the field its width, so the currency stands right after the last digit. */
+.amount__number { display: inline-grid; min-width: 0; }
+.amount__number::after { content: attr(data-value); visibility: hidden; padding-right: 2px; }
+.amount__number > input, .amount__number::after { grid-area: 1 / 1; }
+.amount__line input { width: 0; min-width: 100%; padding: 0; border: 0; border-radius: 0; background: none; outline: none; font-weight: 400; line-height: inherit; }
+.amount__line input::placeholder { color: var(--faint); opacity: 1; }
+.amount__line > [aria-hidden] { color: var(--ink-2); }
 .amount .field__error { margin-top: 8px; }
 .choices legend { margin-bottom: 10px; }
 .choices__stage { display: grid; }
@@ -767,6 +927,11 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 }
 @media (max-width: 860px) {
   .balance__add { display: none; }
+  /* One row to swipe, from edge to edge; the cards that do not fit look out from the side. */
+  .wallets { margin-inline: -20px; }
+  .wallets ul { margin-inline: 0; padding-inline: 20px; scroll-padding-inline: 20px; }
+  .row-arrow { display: none; }
+  .wallets .wallet { width: 146px; height: 92px; padding: 12px 14px; }
   .header { padding: 12px 20px; }
   /* The title is in the header; here it stays for screen readers. */
   .main .page-head { display: block; margin: 0 0 16px; }
@@ -774,10 +939,16 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
   .page-head > svg, .account__back { display: none; }
   .page-head > p { margin: 0; }
   .settings > .page-head > p { margin-top: -14px; }
+  /* A sideways finger opens the next page: up and down stays with the browser. */
+  .main { position: relative; overflow-x: clip; touch-action: pan-y pinch-zoom; }
+  .main[data-sliding] > * { pointer-events: none; }
+  .dock { touch-action: none; -webkit-touch-callout: none; }
+  .main[data-sliding] ~ .dock :is(.dock__add, .dock__link svg) { transform: none; }
+  .main > .beside { position: absolute; width: 100%; height: 100dvh; padding: 8px 20px 0; overflow: clip; animation: none; }
   .main { padding: 8px 20px calc(120px + env(safe-area-inset-bottom)); }
   .dock { position: fixed; z-index: 30; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); width: min(400px, 100vw - 24px); height: 66px; padding: 0 8px; border-radius: 24px; background: var(--dock); box-shadow: inset 0 0 0 1px var(--line); filter: drop-shadow(0 6px 18px rgb(0 0 0 / .14)); transform: translateX(-50%); }
   .dock__link { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; height: 66px; padding: 0 0 10px; font-size: .6875rem; line-height: 1.2; font-weight: 500; color: var(--ink-2); transition: color .15s; }
-  .dock__link[aria-current] { color: var(--ink); }
+  .dock__link:is([aria-current], [data-over]) { color: var(--ink); }
   .dock__add { place-self: center; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: var(--ink); color: var(--on-ink); }
   .dock__link svg, .dock__add { transition: transform .15s var(--ease); }
   .dock__link:active svg, .dock__add:active { transform: scale(.92); }
@@ -790,20 +961,28 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 @media (max-width: 600px) {
   h1 { font-size: 2.5rem; }
   :root { --pace: .75; }
-  .main { padding-inline: 16px; }
+  .main, .main > .beside { padding-inline: 16px; }
   .header, .auth__top { padding-inline: 16px; }
   .card { padding: 20px; }
   .card { border-radius: 26px; }
   /* Stats: what to show stays in reach under the title while the page scrolls. */
-  .main:has(.period) { padding-top: 0; } .main:has(.period) .page-head { margin: 0; }
-  .period { position: sticky; top: 68px; z-index: 10; gap: 8px; margin: 0 -16px 8px; padding: 12px 16px; background: var(--bg); }
-  .period > .segmented { flex: 1 0 200px; }
-  .period > .segmented label span { padding: 0 8px; }
-  .period > .picker, .period > .segmented + .picker { order: 0; margin-left: 0; }
+  .main:has(> .period), .main > .beside:has(> .period) { padding-top: 0; } .main .page-head:has(+ .period) { margin: 0; }
+  .period { position: sticky; top: 68px; z-index: 10; gap: 4px; margin: 0 -16px 8px; padding: 4px 20px 8px; background: var(--bg); }
+  /* One quiet line, as the filters: only words, the picked one is brighter. */
+  .period > .segmented { flex: none; grid-template-columns: repeat(var(--count), auto); gap: 18px; padding: 0; border-radius: 0; background: none; }
+  .period > .segmented .segmented__thumb { display: none; }
+  .period > .segmented label span { min-height: 44px; padding: 0; }
+  .period > .filters__save { order: 0; width: 40px; height: 44px; margin: 0 -10px 0 0; border: 0; background: none; }
+  .export { padding: 0 16px 24px; }
+  .period > .picker, .period > .segmented + .picker { order: 0; margin-left: auto; }
+  .period .picker__open { gap: 6px; min-height: 44px; padding: 0; background: none; }
   .period > .link { order: 1; margin: 0 auto; }
   .picker__long { display: none; } .picker__brief { display: inline; }
   .stats { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .stat[data-wide] { grid-area: auto; }
+  .needs ul { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .needs li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+  .needs strong { grid-area: 1 / 2 / span 2; margin: 0; font-size: 1.125rem; }
   .split__names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; }
   .split__names b { margin-left: auto; }
   .stat:not([data-wide]) { min-height: 70px; padding: 12px 18px; }
@@ -820,15 +999,30 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
   .pace { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .pace h2 { margin-bottom: 6px; }
   .figure { margin: 2px 0; font-size: 1.75rem; }
-  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .search { grid-column: 1 / -1; }
+  /* The search, and under it one quiet line: only words, no boxes. */
+  .filters { grid-template-columns: repeat(2, minmax(0, auto)); justify-content: space-between; gap: 4px; margin-bottom: 16px; }
+  .filters:has(> :nth-child(4)) { grid-template-columns: repeat(3, minmax(0, auto)); }
+  .filters .select select { height: 44px; padding: 0 24px 0 6px; border-color: transparent; background-color: transparent; background-position: right 5px center; color: var(--ink-2); --under: var(--bg); }
+  .filters .select select::picker-icon { width: 24px; background-position: right 5px center, 0 0; }
+  /* Two in sight, the others open below. Every tile is equally tall, so the list knows its height and can grow smoothly. */
+  .total__side { margin: 0 -8px -8px; }
+  .total__wallets { grid-auto-rows: 58px; height: calc(min(var(--count), 2) * 66px - 8px); overflow: hidden; transition: height .3s var(--ease); }
+  .total__wallets[data-open] { height: calc(var(--count) * 66px - 8px); }
+  .total__wallets li { transition: visibility .3s; }
+  .total__wallets:not([data-open]) li:nth-child(n + 3) { visibility: hidden; }
+  .total__more { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 44px; margin-bottom: -12px; font-size: .9375rem; color: var(--ink-2); }
+  .total__more svg { transition: transform .3s var(--ease); }
+  .total__more[aria-expanded='true'] svg { transform: rotate(180deg); }
+  .filters > .search { grid-column: 1 / -1; }
+  .chips { flex-wrap: nowrap; margin: 0 -16px; padding: 0 16px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .chips li { flex: none; }
   .sheet { width: 100%; max-height: calc(100dvh - 24px); margin: auto 0 0; border-radius: 28px 28px 0 0; }
   .sheet[open] { animation: sheet-up .3s var(--ease); }
   .sheet::backdrop { animation-duration: .3s; }
   .sheet__head { padding: 12px 16px 6px; }
   .editor__body { padding: 4px 16px 16px; gap: 16px; }
   .editor__body .segmented label span { min-height: 36px; }
-  .editor__body .amount__line { font-size: min(2.75rem, calc((100vw - 112px) / (var(--length) * .58))); }
+  .editor__body .amount__line { padding: 12px 16px; font-size: min(2.5rem, calc((100vw - 108px) / (var(--length) * .56))); }
   .editor__body .field input { height: 46px; }
   .editor__foot { gap: 8px; padding: 10px 16px max(12px, env(safe-area-inset-bottom)); }
   /* Categories as equal tiles, three to a line; the new one takes what is left of the last line. */
@@ -860,7 +1054,8 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 .privacy section { margin-top: 18px; }
 .privacy h2 { margin-bottom: 2px; font-size: 1rem; font-weight: 500; letter-spacing: -.01em; }
 .privacy section p { font-size: .9375rem; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
-.privacy section a { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.privacy section a { color: var(--ink); }
+@media (hover: hover) { .privacy section a:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .privacy__date { margin-top: 20px; font-size: .875rem; color: var(--ink-2); }
 .credits { display: flex; justify-content: center; gap: 20px; padding: 0 20px 20px; font-size: .875rem; color: var(--ink-2); }
 .credits a { display: inline-flex; align-items: center; min-height: 44px; }
@@ -900,8 +1095,8 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 .main > * { animation: fade-in calc(.16s * var(--pace)); }
 
 /* A page builds itself from top to bottom: every block starts a little after the one above, all within a third of a second. */
-.balance__row, .latest > h2, .records > li, .total, .filters, .stat, .pace, .rhythm, .settings__group, .account__icon, .account__delete, .category-list > li, .privacy section { animation: settle calc(.2s * var(--pace)) var(--ease) backwards; }
-.balance__row { animation-delay: calc(25ms * var(--pace)); } .latest > h2 { animation-delay: calc(45ms * var(--pace)); }
+.balance__row, .wallets, .latest__head, .records > li, .total, .filters, .stat, .pace, .rhythm, .settings__group, .account__icon, .account__delete, .category-list > li, .privacy section { animation: settle calc(.2s * var(--pace)) var(--ease) backwards; }
+.balance__row { animation-delay: calc(25ms * var(--pace)); } .latest__head { animation-delay: calc(45ms * var(--pace)); }
 .filters { animation-delay: calc(25ms * var(--pace)); }
 .stat:nth-child(2) { animation-delay: calc(20ms * var(--pace)); } .stat:nth-child(3) { animation-delay: calc(40ms * var(--pace)); }
 .pace { animation-delay: calc(60ms * var(--pace)); } .rhythm { animation-delay: calc(80ms * var(--pace)); }
@@ -924,8 +1119,6 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 .count[data-slow] .wheel::after { animation-duration: calc((.6s + var(--place) * .055s) * var(--pace)); }
 .picker__name { animation: swap calc(.24s * var(--pace)) var(--ease); } .picker__name { display: inline-block; }
 /* Another period: bars and squares fill from the left. */
-.tops__bar i { transform-origin: left; animation: grow-right calc(.24s * var(--pace)) var(--ease) backwards; }
-.tops li:nth-child(1) i { animation-delay: calc(20ms * var(--pace)); } .tops li:nth-child(2) i { animation-delay: calc(35ms * var(--pace)); } .tops li:nth-child(3) i { animation-delay: calc(50ms * var(--pace)); }
 .split { animation: reveal calc(.25s * var(--pace)) var(--ease) calc(.04s * var(--pace)) backwards; }
 .daygrid__grid { animation: reveal calc(.25s * var(--pace)) var(--ease) calc(.04s * var(--pace)) backwards; }
 .line--faint { animation: fade-in calc(.2s * var(--pace)); }
@@ -987,7 +1180,6 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 @media (max-width: 360px) {
   .editor__pair { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
   .choices__grid .choice__box { padding-inline: 2px; font-size: .75rem; }
-  .filters .select select { padding-inline: 14px; font-size: .875rem; white-space: nowrap; }
   .balance__month { padding-left: 6px; } .balance__month > span { display: none; }
 }
 
@@ -1036,6 +1228,10 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
   .auth:has(.dock--back) { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
 }
 
+/* A short window needs no line above its button. */
+[data-dock] .editor__foot { border-top-color: transparent; }
+@media (min-width: 601px) { [data-dock] .editor__foot { padding-top: 4px; } }
+
 /* What saves is green, like the currency beside the balance. */
 .editor__foot .btn--solid { background: color-mix(in oklab, var(--good) 18%, var(--card)); color: var(--good); }
 @media (hover: hover) { .editor__foot .btn--solid:hover:not(:disabled) { background: color-mix(in oklab, var(--good) 22%, var(--card)); } }
@@ -1064,3 +1260,5 @@ input[type='password'] { font-family: 'Pulsora Dots', var(--font); }
 .recovery { gap: 16px; }
 .recovery > p:first-child { line-height: 1.45; color: var(--ink-2); text-wrap: pretty; }
 .recovery__code { padding: 18px 12px; border-radius: 16px; background: var(--soft); font-size: clamp(.8125rem, 4.4vw, 1.25rem); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; text-align: center; letter-spacing: .02em; user-select: all; }
+
+@media (max-width: 359px) { .filters .select select { padding: 0 20px 0 4px; font-size: .875rem; } .filters .select select::picker-icon { width: 20px; } .period > .segmented { gap: 12px; } .period > .segmented label span, .period .picker__open { font-size: .875rem; } }

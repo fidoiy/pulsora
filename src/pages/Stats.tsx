@@ -1,10 +1,13 @@
-import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, Wallet } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, Download, Wallet } from 'lucide-react';
 import { useState } from 'react';
+import { NEEDS } from '../../shared/categories';
 import { addDays, dayGridRange, daysBetween, periodOf, periodRange, rangeKey, shiftPeriod } from '../../shared/dates';
-import type { PeriodView, Summary } from '../../shared/types';
+import type { PeriodView, Summary, TransactionType } from '../../shared/types';
 import { PaceChart } from '../components/charts';
 import { PeriodPicker } from '../components/DateField';
 import { DayGrid } from '../components/DayGrid';
+import { NEED_COLORS, NeedIcon } from '../components/NeedPicker';
+import { ExportSheet, type FileKind } from '../components/ExportSheet';
 import { lastSlotOf, Stat, useChange } from '../components/tiles';
 import { Count, LoadError, Segmented, Skeleton, Trend } from '../components/ui';
 import { useI18n } from '../i18n';
@@ -50,6 +53,75 @@ function Split({ summary }: { summary: Summary }) {
   );
 }
 
+/** Expenses by how much they were needed. What has no group is shown only when there is any. */
+function useNeeds(data: Summary) {
+  const { t } = useI18n();
+  const sums = { must: 0, need: 0, want: 0, none: 0 };
+  for (const { need, amount } of data.needs) sums[need ?? 'none'] += amount;
+  return ([...NEEDS, 'none'] as const).filter((key) => key !== 'none' || sums.none).map((key) => ({ key, name: t(`needs.${key}`), amount: sums[key] }));
+}
+
+function Needs({ data }: { data: Summary }) {
+  const { t } = useI18n();
+  const format = useFormat();
+  const needs = useNeeds(data);
+  const total = data.current.expense;
+  return (
+    <section className="card needs">
+      <h2>{t('needs.title')}</h2>
+      <span key={data.period} className="split" aria-hidden="true">
+        {needs.filter(({ amount }) => amount).map(({ key, amount }) => <i key={key} data-color={NEED_COLORS[key]} style={{ flexGrow: amount / total }} />)}
+      </span>
+      <ul>
+        {needs.map(({ key, name, amount }) => (
+          <li key={key}>
+            <span className="needs__name"><NeedIcon need={key} />{name} <b>{format.percent(amount / total)}</b></span>
+            {key !== 'none' && <small>{t(`needs.${key}Hint`)}</small>}
+            <strong>{format.number(amount)} <span>{format.unit}</span></strong>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Saves the report on the screen as a file. */
+function SaveStats({ data }: { data: Summary }) {
+  const { t, categoryName } = useI18n();
+  const { categoryById } = useData();
+  const format = useFormat();
+  const [open, setOpen] = useState(false);
+  const needs = useNeeds(data).map(({ name, amount }): [string, number] => [name, amount]);
+  const { view, period, current, series } = data;
+
+  async function make(kind: FileKind) {
+    const { statsExcel, statsReport } = await import('../lib/report');
+    const named = (type: TransactionType) => data.categories.filter((row) => row.type === type).sort((a, b) => b.amount - a.amount)
+      .map((row): [string, number] => [row.categoryId && categoryById.has(row.categoryId) ? categoryName(categoryById.get(row.categoryId)!) : t('common.uncategorized'), row.amount]);
+    const report = {
+      title: t('nav.stats'), subtitle: format.period(view, period), current,
+      needs: current.expense ? needs : [],
+      categories: { income: named('income'), expense: named('expense') },
+      rows: series.map(({ slot, income, expense }) => ({
+        name: format.slot(view, period, slot), date: view === 'year' ? null : addDays(periodRange(view, period).from, slot - 1), income, expense,
+      })),
+      words: {
+        income: t('common.income'), expense: t('common.expenses'), net: t('overview.net'), slot: t(view === 'year' ? 'overview.month' : 'editor.date'),
+        category: t('history.category'), amount: t('editor.amount'), currency: t('wallet.currency'), total: t('history.total'), needs: t('needs.title'),
+      },
+    };
+    return { blob: kind === 'pdf' ? await statsReport(report, format) : statsExcel(report, format), name: `pulsora-stats-${period}` };
+  }
+  return (
+    <>
+      <button type="button" className="filters__save" aria-label={t('export.open')} title={t('export.open')} onClick={() => setOpen(true)}>
+        <Download size={18} strokeWidth={1.75} aria-hidden="true" />
+      </button>
+      {open && <ExportSheet title={t('export.stats')} about={format.period(view, period)} make={make} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 export function Stats() {
   const { t } = useI18n();
   const { version } = useData();
@@ -82,6 +154,7 @@ export function Stats() {
           <button type="button" className="link" onClick={() => setPeriod(running)}>{t('overview.currentPeriod')}</button>
         )}
         <PeriodPicker key={view} mode={view} value={period} since={summary.data?.since ?? now} max={now} onChange={setPeriod} />
+        {summary.data && (summary.data.current.income > 0 || summary.data.current.expense > 0) && <SaveStats data={summary.data} />}
       </div>
       {summary.error && <LoadError code={summary.error} onRetry={summary.reload} />}
       {summary.data ? <Report data={summary.data} stale={summary.loading} now={now} /> : !summary.error && <Skeleton rows={6} />}
@@ -124,6 +197,8 @@ function Report({ data, stale, now }: { data: Summary; stale: boolean; now: stri
         })}
         <Split summary={data} />
       </div>
+
+      {expense > 0 && <Needs data={data} />}
 
       <section className="card pace">
         <div className="pace__text">

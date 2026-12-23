@@ -1,5 +1,6 @@
 import { ArrowDownRight, ArrowUpRight, Check, Eye, EyeOff } from 'lucide-react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { commaToPoint, currencyDecimals, currencyWord, groupAmountInput } from '../../shared/money';
 import { useI18n } from '../i18n';
 import { useData } from '../lib/data';
 
@@ -28,6 +29,55 @@ export function Field({ label, error, hint, icon, trailing, ...props }: FieldPro
         {trailing}
       </div>
       {note && <p id={`${id}-note`} className={error ? 'field__error' : 'field__hint'}>{note}</p>}
+    </div>
+  );
+}
+
+/** A large field for a sum: it groups the digits while they are typed. */
+export function AmountInput({ label, currency, value, error, autoFocus, describedBy, onChange }: {
+  label: string; currency: string; value: string; error: string | null; autoFocus?: boolean; describedBy?: string; onChange: (value: string) => void;
+}) {
+  const decimals = currencyDecimals(currency);
+  return (
+    <div className="amount">
+      <label htmlFor="amount" className="sr-only">{label}</label>
+      {/* The whole field is for typing, also beside the number */}
+      <div className="amount__line" style={{ '--length': Math.max(value.length, 5) + currencyWord(currency).length * 1.1 } as object}
+        onMouseDown={(event) => {
+          const input = event.currentTarget.querySelector('input')!;
+          if (event.target === input) return;
+          event.preventDefault();
+          input.focus();
+        }}>
+        <span className="amount__number" data-value={value || '0'}><input
+          id="amount"
+          size={1}
+          name="amount"
+          autoFocus={autoFocus}
+          autoComplete="off"
+          inputMode={decimals ? 'decimal' : 'numeric'}
+          placeholder="0"
+          value={value}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? 'amount-error' : describedBy}
+          onChange={(event) => {
+            const { selectionStart } = event.target;
+            const typed = decimals ? commaToPoint(event.target.value, selectionStart ?? 0, value) : event.target.value;
+            const next = groupAmountInput(typed, decimals);
+            // Keep the caret after the same digit while the separators move around it.
+            const digits = typed.slice(0, selectionStart ?? typed.length).replace(/[^\d.]/g, '').length;
+            onChange(next);
+            const input = event.target;
+            requestAnimationFrame(() => {
+              let position = 0;
+              for (let seen = 0; position < next.length && seen < digits; position++) if (next[position] !== ',') seen++;
+              input.setSelectionRange(position, position);
+            });
+          }}
+        /></span>
+        <span aria-hidden="true">{currencyWord(currency)}</span>
+      </div>
+      {error && <p id="amount-error" className="field__error">{error}</p>}
     </div>
   );
 }
@@ -66,12 +116,12 @@ export function PasswordField(props: Omit<FieldProps, 'type' | 'trailing'>) {
 /** One choice out of a few, always visible. Real radio buttons, so arrow keys work. */
 export function Segmented<T extends string>({
   label, value, options, onChange,
-}: { label: string; value: T; options: { value: T; label: string; icon?: ReactNode }[]; onChange: (value: T) => void }) {
+}: { label: string; value: T | null; options: { value: T; label: string; icon?: ReactNode }[]; onChange: (value: T) => void }) {
   const name = useId();
   return (
     <fieldset className="segmented" style={{ '--count': options.length, '--index': options.findIndex((o) => o.value === value) } as object}>
       <legend className="sr-only">{label}</legend>
-      <span className="segmented__thumb" aria-hidden="true" />
+      {value !== null && <span className="segmented__thumb" aria-hidden="true" />}
       {options.map((option) => (
         <label key={option.value}>
           <input type="radio" name={name} checked={option.value === value} onChange={() => onChange(option.value)} />

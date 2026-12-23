@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { Category } from '../../shared/types';
+import type { Category, Wallet } from '../../shared/types';
 import { api, errorCode } from './api';
 
 interface Resource<T> {
@@ -10,19 +10,49 @@ interface Resource<T> {
   reload: () => void;
 }
 
+/** Answers of this visit, only in memory, so a page seen before opens at once. A change makes all of them old. */
+let seen = new Map<string, { version: number; at: number; data: unknown }>();
+const FRESH = 10_000;
+
+function keep(path: string, version: number, data: unknown) {
+  seen.delete(path);
+  seen.set(path, { version, at: Date.now(), data });
+  if (seen.size > 40) seen.delete(seen.keys().next().value!);
+}
+
+/** Loads what a page will need, before it is opened. */
+export function preload(paths: string[], version: number) {
+  const mine = seen;
+  for (const path of paths) {
+    // An answer that comes after its person has signed out is dropped.
+    if (seen.get(path)?.version !== version) api(path).then((data) => { if (mine === seen) keep(path, version, data); }, () => {});
+  }
+}
+
 /** Loads a path and reloads it whenever anything was changed. Pass null to wait. */
 export function useResource<T>(path: string | null, version: number): Resource<T> {
-  const [state, setState] = useState<{ data: T | undefined; error: string | null; loading: boolean }>({
-    data: undefined, error: null, loading: true,
+  const [state, setState] = useState<{ data: T | undefined; error: string | null; loading: boolean }>(() => {
+    const known = path === null ? undefined : seen.get(path);
+    return { data: known?.version === version ? known.data as T : undefined, error: null, loading: true };
   });
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (path === null) return;
+    const known = seen.get(path);
+    if (known?.version === version && !attempt) {
+      const fresh = Date.now() - known.at < FRESH;
+      setState({ data: known.data as T, error: null, loading: !fresh });
+      if (fresh) return;
+    }
     const controller = new AbortController();
     setState((previous) => ({ ...previous, loading: true, error: null }));
     api<T>(path, { signal: controller.signal }).then(
-      (data) => !controller.signal.aborted && setState({ data, error: null, loading: false }),
+      (data) => {
+        if (controller.signal.aborted) return;
+        keep(path, version, data);
+        setState({ data, error: null, loading: false });
+      },
       (error) => !controller.signal.aborted && setState((previous) => ({ ...previous, error: errorCode(error), loading: false })),
     );
     return () => controller.abort();
@@ -40,6 +70,7 @@ interface Data {
   changed: () => void;
   categories: Resource<{ categories: Category[] }>;
   categoryById: Map<string, Category>;
+  wallets: Resource<{ wallets: Wallet[] }>;
   /** Says what happened; with an id, the record it happened to lights up in the lists for a moment */
   notify: (message: string, recordId?: string) => void;
   freshId: string | null;
@@ -49,9 +80,13 @@ const DataContext = createContext<Data | null>(null);
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const [version, setVersion] = useState(0);
+  // Nothing of one person stays for the next one.
+  useState(() => { seen = new Map(); });
+  useEffect(() => () => { seen = new Map(); }, []);
   const [toast, setToast] = useState<{ id: number; message: string; recordId: string | null; leaving?: boolean } | null>(null);
   const timer = useRef<number>(undefined);
   const categories = useResource<{ categories: Category[] }>('/categories', version);
+  const wallets = useResource<{ wallets: Wallet[] }>('/wallets', version);
   const list = categories.data?.categories;
 
   const changed = useCallback(() => setVersion((n) => n + 1), []);
@@ -67,7 +102,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const categoryById = useMemo(() => new Map((list ?? []).map((category) => [category.id, category])), [list]);
   const [counted] = useState(() => new Map<string, string>());
-  const value = { counted, version, changed, categories, categoryById, notify, freshId: toast?.recordId ?? null };
+  const value = { counted, version, changed, categories, categoryById, wallets, notify, freshId: toast?.recordId ?? null };
   return (
     <DataContext value={value}>
       {children}

@@ -16,4 +16,5 @@ playwright-report/
 
 # Neue Montreal is a commercial typeface: it is served with the site but not redistributed here (see README)
 public/fonts/*.woff2
+public/fonts/*.ttf
 /font/

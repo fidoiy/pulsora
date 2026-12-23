@@ -6,11 +6,13 @@ import { useFormat } from '../lib/format';
 import { CategoryIcon } from './icons';
 import { Amount } from './ui';
 import { useEditor } from './Layout';
+import { walletName } from './Wallets';
 
 /** What a tile needs to know about a record. */
 function useRecord() {
   const { t, categoryName } = useI18n();
-  const { categoryById, freshId } = useData();
+  const { categoryById, freshId, wallets } = useData();
+  const purses = wallets.data?.wallets ?? [];
   const format = useFormat();
   const openEditor = useEditor();
   return (item: Transaction) => {
@@ -19,6 +21,8 @@ function useRecord() {
       category,
       name: category ? categoryName(category) : t('common.uncategorized'),
       day: format.day(item.date),
+      // With cash alone there is nothing to tell apart.
+      paid: purses.length > 1 ? walletName(t, item.wallet, purses.find(({ id }) => id === item.wallet)?.name) : undefined,
       sign: item.type === 'income' ? '+' as const : '−' as const,
       fresh: item.id === freshId || undefined,
       show: (share?: string) => openEditor({ type: item.type, transaction: item, share }),
@@ -70,7 +74,7 @@ export function TransactionTiles({ items, month }: {
   return (
     <ul ref={list} className="records">
       {items.map((item) => {
-        const { category, name, day, sign, fresh, show } = record(item);
+        const { category, name, day, paid, sign, fresh, show } = record(item);
         const amount = sign + format.number(item.amount);
         const share = month?.income && item.date.startsWith(month.period) ? item.amount / month.income : 0;
         const percent = format.percent(share);
@@ -86,7 +90,7 @@ export function TransactionTiles({ items, month }: {
                   {percent}<span className="sr-only"> {t('overview.shareIncome')}</span>
                 </span>
               )}
-              <span className="record__note">{item.note ? `${day} · ${item.note}` : day}</span>
+              <span className="record__note">{day}{paid && <> · <span className="sr-only">{t(item.type === 'income' ? 'wallet.received' : 'wallet.paid')} </span>{paid}</>}{item.note && ` · ${item.note}`}</span>
             </button>
           </li>
         );

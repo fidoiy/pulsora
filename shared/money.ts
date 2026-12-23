@@ -31,6 +31,9 @@ export const currencyDecimals = (currency: string) => CURRENCIES[currency]?.deci
 export const conversionFactor = (uzs: Record<string, number>, from: string, to: string) =>
   (uzs[from]! / uzs[to]!) * 10 ** (currencyDecimals(to) - currencyDecimals(from));
 
+/** A converted sum, always in whole units. A record is never nothing, so it asks for at least one. */
+export const convert = (amount: number, factor: number, least = -Infinity) => Math.max(Math.round(amount * factor), least);
+
 /** Turns what a person typed ("1 250 000", "1,250,000", "12.5") into a stored amount, or null. */
 export function parseAmount(text: string, decimals: number): number | null {
   const compact = text.replace(/[\s\u00a0\u202f,]/g, '');

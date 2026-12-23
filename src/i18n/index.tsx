@@ -31,6 +31,7 @@ function createTranslator(locale: string, dictionary: Dictionary) {
 }
 
 type Translator = ReturnType<typeof createTranslator> & { locale: string };
+export type Translate = Translator['t'];
 const I18nContext = createContext<Translator | null>(null);
 
 export function I18nProvider({ locale, children }: { locale: string; children: ReactNode }) {

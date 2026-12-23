@@ -45,6 +45,8 @@ export function createFormat(locale: string, currency: string, words: { today: s
     rounded: (amount: number) => (amount && amount < 100 * divisor ? number(Math.round(amount)) : whole.format(amount / divisor)),
     /** "1,250,000 söm", with + or − when a sign is asked for */
     money: (amount: number, sign?: '+' | '−') => `${sign ?? ''}${number(amount)}\u00a0${unit}`,
+    /** The same in another currency, such as that of a card */
+    moneyIn: (amount: number, code: string) => `${number(amount)}\u00a0${currencyWord(code)}`,
     /** "1.4K", "1.2M"; there is nothing to shorten below a thousand */
     compact: (amount: number) => (Math.abs(amount) < 1000 * divisor ? number(Math.round(amount)) : compact.format(amount / divisor)),
     percent: (share: number) => (share > 0 && share < 0.01 ? `<${percent.format(0.01)}` : percent.format(share)),
@@ -55,10 +57,19 @@ export function createFormat(locale: string, currency: string, words: { today: s
       if (date === addDays(now, -1)) return words.yesterday;
       return (date.slice(0, 4) === now.slice(0, 4) ? dayMonth : full).format(asDate(date));
     },
+    /** The same where there is little room: "Today", "Dec 3", "Dec 3, 2025" */
+    dayBrief: (date: string) => {
+      const now = today();
+      if (date === now) return words.today;
+      if (date === addDays(now, -1)) return words.yesterday;
+      return (date.slice(0, 4) === now.slice(0, 4) ? shortDay : shortDate).format(asDate(date));
+    },
     /** With the day of the week */
     longDate: (date: string) => capitalize(long.format(asDate(date))),
     /** "Dec 23" */
     shortDay: (date: string) => shortDay.format(asDate(date)),
+    /** "Dec 23, 2026" */
+    shortDate: (date: string) => shortDate.format(asDate(date)),
     fullDate: (date: string) => full.format(asDate(date)),
     period: (view: PeriodView, key: string) => (view === 'range' ? range(key, shortDate) : view === 'year' ? key : capitalize(month.format(asDate(`${key}-01`)))),
     /** "Dec 2026", where there is little room */

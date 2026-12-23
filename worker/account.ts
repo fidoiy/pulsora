@@ -52,8 +52,8 @@ account.post('/auth/register', async (c) => {
         'INSERT INTO users (id, email, name, last_name, avatar, salt, password_hash, currency, locale, recovery_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       ).bind(user.id, email, name, lastName, user.avatar, salt, await hashKey(salt, body.key), user.currency, user.locale, await hashRecovery(readRecoveryCode(code)!), now),
       c.env.DB.prepare(
-        `INSERT INTO categories (id, user_id, type, slug, icon, color, position, created_at)
-         SELECT value ->> 'id', ?1, value ->> 'type', value ->> 'slug', value ->> 'icon', value ->> 'color', value ->> 'position', ?2
+        `INSERT INTO categories (id, user_id, type, slug, icon, color, position, created_at, need)
+         SELECT value ->> 'id', ?1, value ->> 'type', value ->> 'slug', value ->> 'icon', value ->> 'color', value ->> 'position', ?2, value ->> 'need'
          FROM json_each(?3)`,
       ).bind(user.id, now, JSON.stringify(defaults)),
     ]);
@@ -197,7 +197,10 @@ account.patch('/me', async (c) => {
     const factors = JSON.stringify(Object.fromEntries(Object.keys(CURRENCIES).map((from) => [from, conversionFactor(rates.uzs, from, currency)])));
     const tooBig = await c.env.DB.prepare(
       `SELECT 1 FROM transactions, json_each(?1) AS factor
-       WHERE user_id = ?2 AND origin_currency = factor.key AND origin_amount * factor.value > ?3 LIMIT 1`,
+       WHERE user_id = ?2 AND origin_currency = factor.key AND origin_amount * factor.value > ?3
+       UNION ALL
+       SELECT 1 FROM wallets, json_each(?1) AS factor
+       WHERE user_id = ?2 AND origin_currency = factor.key AND ABS(origin_amount) * factor.value > ?3 LIMIT 1`,
     ).bind(factors, user.id, MAX_AMOUNT).first();
     if (tooBig) return fail(c, 400, 'conversion_too_big', 'currency');
     // Always from what was typed, so rounding never adds up and the way back is exact.
@@ -205,6 +208,10 @@ account.patch('/me', async (c) => {
       c.env.DB.prepare(
         `UPDATE transactions SET currency = ?3, amount = CASE WHEN origin_currency = ?3 THEN origin_amount
            ELSE MAX(1, CAST(ROUND(origin_amount * factor.value) AS INTEGER)) END
+         FROM json_each(?1) AS factor WHERE user_id = ?2 AND origin_currency = factor.key`,
+      ).bind(factors, user.id, currency),
+      c.env.DB.prepare(
+        `UPDATE wallets SET amount = CASE WHEN origin_currency = ?3 THEN origin_amount ELSE CAST(ROUND(origin_amount * factor.value) AS INTEGER) END
          FROM json_each(?1) AS factor WHERE user_id = ?2 AND origin_currency = factor.key`,
       ).bind(factors, user.id, currency),
     );
