@@ -1,4 +1,7 @@
-<img src="brand/pulsora-star.svg" width="88" alt="">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/pulsora-wordmark-light.svg">
+  <img src="brand/pulsora-wordmark.svg" width="260" alt="">
+</picture>
 
 # Pulsora
 
