@@ -3,6 +3,9 @@
   "name": "pulsora",
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
+  // The domain is in the `deploy` command of package.json: written here, it would also rename the local site.
+  // The first address keeps working and leads to the domain (public/theme.js).
+  "workers_dev": true,
   // Builds the interface before `wrangler dev` and `wrangler deploy`, and again when its files change.
   "build": { "command": "npx vite build", "watch_dir": ["src", "shared", "public"] },
   "assets": {

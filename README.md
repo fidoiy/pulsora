@@ -8,7 +8,7 @@
 A free personal finance manager. Write down what you earn and spend, and see your month and your year clearly.
 It works on phones, tablets and computers, in light and dark themes.
 
-**Open it: https://pulsora.asrorshef.workers.dev**
+**Open it: https://pulsora.uz**
 
 - **Overview**: only the essentials: current balance (can be hidden), this month in one line, latest records.
 - **Stats**: income against expenses, comparison with the previous period, spending pace, a grid of days, categories. By month, by year or for any dates.
@@ -43,24 +43,39 @@ Open http://localhost:8787. The local database is created automatically in `.wra
 | `npm run dev` | Runs the site and the server, rebuilding on changes |
 | `npm run check` | Checks the types |
 | `npm test` | Unit tests: money, dates, validation |
-| `npm run test:e2e` | Tests the server and the interface on four screen sizes, in a separate local database with fixed exchange rates |
+| `npm run test:e2e` | Tests the server and the interface on four screen sizes and in three browsers, in a separate local database with fixed exchange rates |
 | `npm run deploy` | Publishes to Cloudflare |
 
-Before the first `npm run test:e2e`, install the test browsers: `npx playwright install chromium webkit`.
+Before the first `npm run test:e2e`, install the test browsers: `npx playwright install chromium firefox webkit`.
 
 ## Publish it
 
 1. Create a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and sign in: `npx wrangler login`
 2. Create the database: `npx wrangler d1 create pulsora`
 3. Put the printed `database_id` into the main `d1_databases` section of `wrangler.jsonc`, as `database_id`
-4. Publish: `npm run deploy`
+4. Put your own domain instead of `pulsora.uz` into `deploy` in `package.json`, or remove both `--domain` parts to use the free `workers.dev` address
+5. If you changed it, change it as well in `vite.config.ts`, `public/theme.js`, `public/robots.txt` and `public/sitemap.xml`
+6. Publish: `npm run deploy`
 
-The command prints the address of the site. A custom domain can be added in the Cloudflare dashboard.
 Check the current limits of the free plan for [Workers](https://developers.cloudflare.com/workers/platform/limits/)
 and [D1](https://developers.cloudflare.com/d1/platform/limits/). On the free plan, going over a daily limit makes
 requests fail until the next day; it does not create a bill.
 
 To back up the data: `npx wrangler d1 export pulsora --remote --output backup.sql`
+
+## Monitoring
+
+The owner has an **Admin panel** (a row in Settings): accounts, active people, records, server errors,
+the state of the database and of the exchange rates. It also lists people by name, with their balance and the days they joined and were last active, but never emails or single records. An account can be deleted there, after giving the admin's password. For
+everyone else the page does not exist.
+
+There is no address that grants this right; it is a mark in the database, set by whoever has access to Cloudflare:
+
+```bash
+npx wrangler d1 execute pulsora --remote --command "UPDATE users SET admin = 1 WHERE email = 'you@example.com'"
+```
+
+Register that account first. There can be only one admin: to pass the right on, set `admin = 0` for the old account first.
 
 ## Structure
 

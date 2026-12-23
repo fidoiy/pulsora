@@ -13,7 +13,7 @@
     "test:e2e": "playwright test",
     "db:local": "wrangler d1 migrations apply DB --local",
     "db:remote": "wrangler d1 migrations apply DB --remote",
-    "deploy": "npm run check && npm run db:remote && wrangler deploy"
+    "deploy": "npm run check && npm run db:remote && wrangler deploy --domain pulsora.uz --domain www.pulsora.uz"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

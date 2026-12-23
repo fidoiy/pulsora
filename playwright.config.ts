@@ -13,6 +13,7 @@ export default defineConfig({
   projects: [
     { name: 'api', testMatch: 'api.spec.ts' },
     { name: 'desktop', testMatch: 'app.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
+    { name: 'firefox', testMatch: 'app.spec.ts', use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 800 } } },
     { name: 'tablet', testMatch: 'app.spec.ts', use: { ...devices['iPad Mini'] } },
     { name: 'phone', testMatch: 'app.spec.ts', use: { ...devices['iPhone 13'] } },
     { name: 'small-android', testMatch: 'app.spec.ts', use: { ...devices['Galaxy S9+'], viewport: { width: 320, height: 658 } } },
