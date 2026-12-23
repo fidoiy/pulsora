@@ -1,3 +1,5 @@
+<img src="brand/pulsora-star.svg" width="88" alt="">
+
 # Pulsora
 
 A free personal finance manager. Write down what you earn and spend, and see your month and your year clearly.
@@ -56,6 +58,7 @@ To back up the data: `npx wrangler d1 export pulsora --remote --output backup.sq
 ## Structure
 
 ```
+brand/        Logo files
 migrations/   Database schema
 shared/       Rules used by both sides: money, dates, validation, categories, types
 worker/       Server: accounts, records, categories, statistics, security

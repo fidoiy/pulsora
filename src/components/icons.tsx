@@ -23,14 +23,19 @@ export function CategoryIcon({ category, small }: { category?: Pick<Category, 'i
   );
 }
 
-/** The mark: two beats around a line, one up (income) and one down (expenses). */
+/**
+ * The mark: a letter P built like the pointed arches on Uzbek banknotes, with a second arch as its opening.
+ * Source files are in brand/.
+ */
 export function Logo() {
   return (
     <span className="logo">
-      <svg viewBox="0 0 28 24" width="28" height="24" aria-hidden="true" fill="none" strokeWidth="3.4" strokeLinecap="round">
-        <path stroke="currentColor" d="M3 12h.01M25 12h.01" />
-        <path stroke="var(--income)" d="M10.3 3.5V12" />
-        <path stroke="var(--expense)" d="M17.7 12v8.5" />
+      <svg viewBox="11 3.5 42 56.5" width="21" height="28" aria-hidden="true">
+        <path
+          fill="currentColor"
+          fillRule="evenodd"
+          d="M11 60V28.5C11 17.2 20.5 10.2 32 3.5C43.5 10.2 53 17.2 53 28.5C53 40.2 44 47.5 32 47.5H24.5V60ZM24.5 34.5V28.5C24.5 24.3 27.6 21.4 32 18.2C36.4 21.4 39.5 24.3 39.5 28.5V34.5Z"
+        />
       </svg>
       Pulsora
     </span>
