@@ -14,8 +14,10 @@
     {
       "binding": "DB",
       "database_name": "pulsora",
-      // Replace with the id printed by `npx wrangler d1 create pulsora` before the first deploy.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // The published database. For a copy of your own, put the id printed by `npx wrangler d1 create pulsora` here.
+      "database_id": "bc489d5d-78f8-4806-83e9-e227e516ecc5",
+      // Names the database of `npm run dev`, which stays on this computer.
+      "preview_database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
   ],

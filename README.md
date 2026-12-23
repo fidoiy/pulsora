@@ -8,6 +8,8 @@
 A free personal finance manager. Write down what you earn and spend, and see your month and your year clearly.
 It works on phones, tablets and computers, in light and dark themes.
 
+**Open it: https://pulsora.asrorshef.workers.dev**
+
 - **Overview**: only the essentials: current balance (can be hidden), this month in one line, latest records.
 - **Stats**: income against expenses, comparison with the previous period, spending pace, a grid of days, categories. By month, by year or for any dates.
 - **Income and expenses**: add, edit, delete, search, filter by period and category.
@@ -50,7 +52,7 @@ Before the first `npm run test:e2e`, install the test browsers: `npx playwright 
 
 1. Create a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and sign in: `npx wrangler login`
 2. Create the database: `npx wrangler d1 create pulsora`
-3. Put the printed `database_id` into the main `d1_databases` section of `wrangler.jsonc`
+3. Put the printed `database_id` into the main `d1_databases` section of `wrangler.jsonc`, as `database_id`
 4. Publish: `npm run deploy`
 
 The command prints the address of the site. A custom domain can be added in the Cloudflare dashboard.

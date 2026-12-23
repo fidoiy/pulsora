@@ -14,6 +14,12 @@ app.use('*', async (c, next) => {
   c.header('Cache-Control', 'no-store');
   c.header('X-Content-Type-Options', 'nosniff');
 });
+// Nothing private travels in the open. Only this computer itself, where the app is developed, may do without https.
+app.use('*', async (c, next) => {
+  const { protocol, hostname } = new URL(c.req.url);
+  if (protocol === 'http:' && !['localhost', '127.0.0.1'].includes(hostname)) return fail(c, 403, 'invalid_request');
+  await next();
+});
 app.use('*', protectWrites);
 // Counts what really arrives: a request does not have to state its length.
 app.use('*', bodyLimit({ maxSize: 10_000, onError: (c) => fail(c, 413, 'invalid_request') }));
