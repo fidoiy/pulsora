@@ -1,0 +1,39 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "pulsora",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // Builds the interface before `wrangler dev` and `wrangler deploy`, and again when its files change.
+  "build": { "command": "npx vite build", "watch_dir": ["src", "shared", "public"] },
+  "assets": {
+    "directory": "dist",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "pulsora",
+      // Replace with the id printed by `npx wrangler d1 create pulsora` before the first deploy.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // New accounts allowed per IP address per hour. Mobile networks share addresses, so keep it generous.
+  "vars": { "REGISTER_LIMIT": "30" },
+  "observability": { "enabled": true },
+  "env": {
+    // Used only by the end-to-end tests: a separate local database, never deployed.
+    "test": {
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "pulsora-test",
+          "database_id": "00000000-0000-0000-0000-00000000e2e0",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "vars": { "REGISTER_LIMIT": "10000" }
+    }
+  }
+}

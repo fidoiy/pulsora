@@ -1,0 +1,39 @@
+import type { Context, MiddlewareHandler } from 'hono';
+import type { AppEnv } from './env';
+import { clearCookie, readSession } from './security';
+
+type FailStatus = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 500;
+
+/** Every error has the same shape: a code the interface translates, and the form field it belongs to. */
+export const fail = (c: Context, status: FailStatus, error: string, field?: string) => c.json({ error, field }, status);
+
+export async function readBody(c: Context): Promise<Record<string, unknown>> {
+  try {
+    const body: unknown = await c.req.json();
+    return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
+  const session = await readSession(c);
+  if (!session) {
+    clearCookie(c);
+    return fail(c, 401, 'signed_out');
+  }
+  c.set('user', session.user);
+  c.set('tokenHash', session.tokenHash);
+  await next();
+};
+
+/** Changes are accepted only from our own pages, and only as JSON, which other sites cannot send. */
+export const protectWrites: MiddlewareHandler<AppEnv> = async (c, next) => {
+  if (!['GET', 'HEAD'].includes(c.req.method)) {
+    const origin = c.req.header('origin');
+    if (!origin || origin !== new URL(c.req.url).origin) return fail(c, 403, 'invalid_request');
+    if (!c.req.header('content-type')?.startsWith('application/json')) return fail(c, 415, 'invalid_request');
+    if (Number(c.req.header('content-length') ?? 0) > 10_000) return fail(c, 413, 'invalid_request');
+  }
+  await next();
+};

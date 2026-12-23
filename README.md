@@ -1,0 +1,97 @@
+# Pulsora
+
+A free personal finance manager. Write down what you earn and spend, and see your month and your year clearly.
+It works on phones, tablets and computers, in light and dark themes.
+
+- **Overview**: current balance, income against expenses, comparison with the previous period, charts, categories, latest records. Monthly and yearly views.
+- **Income and expenses**: add, edit, delete, search, filter by period and category.
+- **Categories**: 16 ready-made ones, plus your own with an icon and a colour.
+- **Accounts**: every person sees only their own data. Password change and full account deletion are built in.
+- **No paid plans, ads, trackers or paid APIs.**
+
+## Stack
+
+| Part | Choice | Why |
+|---|---|---|
+| Interface | React, TypeScript, Vite | Common, well documented, open source |
+| Server | [Hono](https://hono.dev) on Cloudflare Workers | Free plan, no server to maintain |
+| Database | Cloudflare D1 (SQLite) | Free plan, does not pause when idle, plain SQL that can be moved elsewhere |
+| Charts, forms, styles | Written in this repository | No heavy libraries |
+
+## Run it on your computer
+
+You need [Node.js](https://nodejs.org) 22 or newer. No Cloudflare account is required.
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:8787. The local database is created automatically in `.wrangler/`.
+
+| Command | What it does |
+|---|---|
+| `npm run dev` | Runs the site and the server, rebuilding on changes |
+| `npm run check` | Checks the types |
+| `npm test` | Unit tests: money, dates, validation |
+| `npm run test:e2e` | Tests the server and the interface on four screen sizes, in a separate local database |
+| `npm run deploy` | Publishes to Cloudflare |
+
+Before the first `npm run test:e2e`, install the test browsers: `npx playwright install chromium webkit`.
+
+## Publish it
+
+1. Create a free [Cloudflare](https://dash.cloudflare.com/sign-up) account and sign in: `npx wrangler login`
+2. Create the database: `npx wrangler d1 create pulsora`
+3. Put the printed `database_id` into the main `d1_databases` section of `wrangler.jsonc`
+4. Publish: `npm run deploy`
+
+The command prints the address of the site. A custom domain can be added in the Cloudflare dashboard.
+Check the current limits of the free plan for [Workers](https://developers.cloudflare.com/workers/platform/limits/)
+and [D1](https://developers.cloudflare.com/d1/platform/limits/). On the free plan, going over a daily limit makes
+requests fail until the next day; it does not create a bill.
+
+To back up the data: `npx wrangler d1 export pulsora --remote --output backup.sql`
+
+## Structure
+
+```
+migrations/   Database schema
+shared/       Rules used by both sides: money, dates, validation, categories, types
+worker/       Server: accounts, records, categories, statistics, security
+src/
+  i18n/       Every text of the interface
+  components/ Reusable parts: forms, charts, lists, navigation
+  pages/      Screens
+  lib/        Requests, session, formatting, theme
+  styles/     Design tokens and styles
+tests/, e2e/  Unit and end-to-end tests
+```
+
+## Add a language
+
+1. Copy `src/i18n/en.ts` to, for example, `src/i18n/uz.ts` and translate the values. Declare it as `export const uz: Dictionary = { ... }`, so TypeScript reports missing keys.
+2. Register it in `LANGUAGES` in `src/i18n/index.tsx`.
+
+The language picker appears in Settings by itself. Dates and numbers follow the language.
+
+## Add a currency
+
+Add a line to `CURRENCIES` in `shared/money.ts` with the number of decimal places in everyday use. The currency picker
+then appears in Settings. Every record keeps its own currency, and different currencies are never added together:
+the app shows the records of the selected one.
+
+## Security
+
+- The password never leaves the device. The browser derives a key from it (PBKDF2-SHA-256, 600,000 rounds), and the server stores only a salted hash of that key.
+- The session token lives in an `HttpOnly` cookie that scripts cannot read. The database holds only its hash.
+- Every query is limited to the signed-in person. Changes are accepted only from the site itself.
+- Sign-in attempts are limited, and a strict Content Security Policy blocks foreign scripts.
+
+**There is no password recovery yet**, because it needs an email service. A forgotten password cannot be reset.
+
+## Font
+
+The interface is set in Neue Montreal by Pangram Pangram. It is a commercial typeface, so its files are not in this
+repository. If you have a licence, put `neue-montreal-400.woff2` and `neue-montreal-500.woff2` into `public/fonts/`.
+Without them the interface uses Geist, which is open source and included.

@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars*
+.env*
+*.log
+*.tsbuildinfo
+test-results/
+playwright-report/
+.DS_Store
+
+# Local assistant tools and third-party design references: not ours to publish
+.claude/
+/*.webp
+/*.jpg
+
+# Neue Montreal is a commercial typeface: it is served with the site but not redistributed here (see README)
+public/fonts/*.woff2
+/font/

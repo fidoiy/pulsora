@@ -1,0 +1,50 @@
+import { expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
+import type { Category } from '../shared/types';
+
+export const ORIGIN = 'http://localhost:8799';
+export const PASSWORD = 'correct horse 42';
+export const freshEmail = () => `${crypto.randomUUID()}@example.com`;
+export const key = (seed = 'a') => seed.repeat(64);
+
+/** A client without a browser, holding its own cookies. */
+export async function client(playwright: { request: { newContext: (options: object) => Promise<APIRequestContext> } }) {
+  const context = await playwright.request.newContext({ baseURL: ORIGIN, extraHTTPHeaders: { Origin: ORIGIN } });
+  const call = async (method: string, path: string, data?: unknown, headers?: Record<string, string>) => {
+    const response = await context.fetch(`/api${path}`, {
+      method, headers: { 'Content-Type': 'application/json', ...headers }, data: method === 'GET' ? undefined : JSON.stringify(data ?? {}),
+    });
+    const text = await response.text();
+    return { status: response.status(), body: text ? JSON.parse(text) : null, headers: response.headers() };
+  };
+  return {
+    call,
+    async register(email = freshEmail()) {
+      const result = await call('POST', '/auth/register', { name: 'Test', email, key: key() });
+      expect(result.status).toBe(201);
+      return email;
+    },
+    async category(type: string, slug: string): Promise<Category> {
+      const { body } = await call('GET', '/categories');
+      return body.categories.find((c: Category) => c.type === type && c.slug === slug);
+    },
+  };
+}
+
+export async function register(page: Page, email = freshEmail()) {
+  await page.goto('/register');
+  await page.getByLabel('Name').fill('Aziza');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Start with one record' })).toBeVisible();
+  return email;
+}
+
+export async function signIn(page: Page, email: string, password = PASSWORD) {
+  await page.goto('/login');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
+
+export const newPage = async (browser: Browser) => (await browser.newContext()).newPage();

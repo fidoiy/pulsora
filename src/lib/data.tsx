@@ -1,0 +1,77 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { Category } from '../../shared/types';
+import { api, errorCode } from './api';
+
+interface Resource<T> {
+  data: T | undefined;
+  error: string | null;
+  /** True while newer data is on its way; the previous data stays visible meanwhile */
+  loading: boolean;
+  reload: () => void;
+}
+
+/** Loads a path and reloads it whenever anything was changed. Pass null to wait. */
+export function useResource<T>(path: string | null, version: number): Resource<T> {
+  const [state, setState] = useState<{ data: T | undefined; error: string | null; loading: boolean }>({
+    data: undefined, error: null, loading: true,
+  });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (path === null) return;
+    const controller = new AbortController();
+    setState((previous) => ({ ...previous, loading: true, error: null }));
+    api<T>(path, { signal: controller.signal }).then(
+      (data) => !controller.signal.aborted && setState({ data, error: null, loading: false }),
+      (error) => !controller.signal.aborted && setState((previous) => ({ ...previous, error: errorCode(error), loading: false })),
+    );
+    return () => controller.abort();
+  }, [path, version, attempt]);
+
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  return { ...state, reload };
+}
+
+interface Data {
+  /** Grows after every change, so open screens reload themselves */
+  version: number;
+  changed: () => void;
+  categories: Resource<{ categories: Category[] }>;
+  categoryById: Map<string, Category>;
+  notify: (message: string) => void;
+}
+
+const DataContext = createContext<Data | null>(null);
+
+export function DataProvider({ children }: { children: ReactNode }) {
+  const [version, setVersion] = useState(0);
+  const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
+  const timer = useRef<number>(undefined);
+  const categories = useResource<{ categories: Category[] }>('/categories', version);
+  const list = categories.data?.categories;
+
+  const changed = useCallback(() => setVersion((n) => n + 1), []);
+  const notify = useCallback((message: string) => {
+    window.clearTimeout(timer.current);
+    setToast({ id: Date.now(), message });
+    timer.current = window.setTimeout(() => setToast(null), 3000);
+  }, []);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const categoryById = useMemo(() => new Map((list ?? []).map((category) => [category.id, category])), [list]);
+  const value = { version, changed, categories, categoryById, notify };
+  return (
+    <DataContext value={value}>
+      {children}
+      <div className="toast-area" role="status">
+        {toast && <div className="toast" key={toast.id}>{toast.message}</div>}
+      </div>
+    </DataContext>
+  );
+}
+
+export function useData() {
+  const value = useContext(DataContext);
+  if (!value) throw new Error('useData needs DataProvider');
+  return value;
+}

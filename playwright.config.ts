@@ -1,0 +1,26 @@
+import { defineConfig, devices } from '@playwright/test';
+
+const PORT = 8799;
+
+export default defineConfig({
+  testDir: 'e2e',
+  fullyParallel: true,
+  workers: 4,
+  timeout: 45_000,
+  expect: { timeout: 8_000 },
+  reporter: 'list',
+  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', locale: 'en-GB', actionTimeout: 6_000 },
+  projects: [
+    { name: 'api', testMatch: 'api.spec.ts' },
+    { name: 'desktop', testMatch: 'app.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
+    { name: 'tablet', testMatch: 'app.spec.ts', use: { ...devices['iPad Mini'] } },
+    { name: 'phone', testMatch: 'app.spec.ts', use: { ...devices['iPhone 13'] } },
+    { name: 'small-android', testMatch: 'app.spec.ts', use: { ...devices['Galaxy S9+'], viewport: { width: 320, height: 658 } } },
+  ],
+  webServer: {
+    command: `npx wrangler d1 migrations apply DB --local --env test && npx wrangler dev --env test --port ${PORT}`,
+    url: `http://localhost:${PORT}/api/session`,
+    reuseExistingServer: true,
+    timeout: 60_000,
+  },
+});

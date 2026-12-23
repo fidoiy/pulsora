@@ -1,0 +1,54 @@
+import { Hono } from 'hono';
+import { comparisonEnd, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
+import type { SeriesPoint, Summary, Totals } from '../shared/types';
+import type { AppEnv } from './env';
+import { fail } from './http';
+
+export const summary = new Hono<AppEnv>();
+
+const SUMS = `COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS income,
+  COALESCE(SUM(CASE WHEN type = 'expense' THEN amount END), 0) AS expense`;
+
+summary.get('/', async (c) => {
+  const { view, period = '', today } = c.req.query();
+  if ((view !== 'month' && view !== 'year') || !isPeriod(view, period) || !isDate(today)) return fail(c, 400, 'invalid_request');
+
+  const { user } = c.var;
+  const db = c.env.DB;
+  const current = periodRange(view, period);
+  const previous = periodRange(view, shiftPeriod(view, period, -1));
+  const comparison = comparisonEnd(view, period, today);
+  const slot = view === 'month' ? 'CAST(substr(date, 9, 2) AS INTEGER)' : 'CAST(substr(date, 6, 2) AS INTEGER)';
+  const mine = 'FROM transactions WHERE user_id = ? AND currency = ?';
+
+  const totals = (from: string, to: string) =>
+    db.prepare(`SELECT ${SUMS} ${mine} AND date BETWEEN ? AND ?`).bind(user.id, user.currency, from, to);
+  const series = (from: string, to: string) =>
+    db.prepare(`SELECT ${slot} AS slot, ${SUMS} ${mine} AND date BETWEEN ? AND ? GROUP BY slot ORDER BY slot`)
+      .bind(user.id, user.currency, from, to);
+
+  const [allTime, now, before, points, previousPoints, byCategory] = await db.batch([
+    db.prepare(`SELECT ${SUMS} ${mine}`).bind(user.id, user.currency),
+    totals(current.from, current.to),
+    totals(previous.from, comparison.to),
+    series(current.from, current.to),
+    series(previous.from, previous.to),
+    db.prepare(
+      `SELECT category_id AS categoryId, type, SUM(amount) AS amount ${mine} AND date BETWEEN ? AND ?
+       GROUP BY type, category_id ORDER BY amount DESC`,
+    ).bind(user.id, user.currency, current.from, current.to),
+  ]);
+
+  const response: Summary = {
+    view,
+    period,
+    allTime: allTime!.results[0] as Totals,
+    current: now!.results[0] as Totals,
+    previous: before!.results[0] as Totals,
+    previousIsPartial: comparison.partial,
+    series: points!.results as SeriesPoint[],
+    previousSeries: previousPoints!.results as SeriesPoint[],
+    categories: byCategory!.results as Summary['categories'],
+  };
+  return c.json(response);
+});

@@ -1,0 +1,65 @@
+import { CATEGORY_COLORS, CATEGORY_ICONS } from './categories';
+import { isDate } from './dates';
+import { MAX_AMOUNT } from './money';
+import type { TransactionType } from './types';
+
+/**
+ * Rules used by both the forms and the server. They return an error code, never a sentence:
+ * the sentences live in the translation files under `errors`.
+ */
+export const LIMITS = { name: 60, email: 254, password: 8, passwordMax: 200, category: 40, note: 200 } as const;
+
+export const normalizeEmail = (value: unknown) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+
+export const checkEmail = (email: string) =>
+  email.length <= LIMITS.email && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email) ? null : 'invalid_email';
+
+export const checkName = (name: string) => (!name ? 'name_required' : name.length > LIMITS.name ? 'too_long' : null);
+
+export const checkPassword = (password: string) =>
+  password.length < LIMITS.password ? 'password_short' : password.length > LIMITS.passwordMax ? 'too_long' : null;
+
+export const isType = (value: unknown): value is TransactionType => value === 'income' || value === 'expense';
+
+const text = (value: unknown) => (typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '');
+
+export type Checked<T> = { ok: true; value: T } | { ok: false; error: string; field: string };
+
+export interface TransactionInput {
+  type: TransactionType;
+  amount: number;
+  categoryId: string | null;
+  note: string;
+  date: string;
+}
+
+/** `latest` is the last date allowed: records describe money that has already moved. */
+export function checkTransaction(body: Record<string, unknown>, latest: string): Checked<TransactionInput> {
+  const fail = (field: string, error: string) => ({ ok: false, field, error }) as const;
+  const { type, amount, date } = body;
+  if (!isType(type)) return fail('type', 'invalid_request');
+  if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0) return fail('amount', 'amount_required');
+  if (amount > MAX_AMOUNT) return fail('amount', 'amount_too_big');
+  if (!isDate(date)) return fail('date', 'invalid_date');
+  if (date > latest) return fail('date', 'date_in_future');
+  const note = text(body.note);
+  if (note.length > LIMITS.note) return fail('note', 'too_long');
+  const categoryId = typeof body.categoryId === 'string' && body.categoryId ? body.categoryId : null;
+  return { ok: true, value: { type, amount, date, note, categoryId } };
+}
+
+export interface CategoryInput {
+  name: string;
+  icon: string;
+  color: string;
+}
+
+export function checkCategory(body: Record<string, unknown>): Checked<CategoryInput> {
+  const name = text(body.name);
+  if (!name) return { ok: false, field: 'name', error: 'name_required' };
+  if (name.length > LIMITS.category) return { ok: false, field: 'name', error: 'too_long' };
+  const { icon, color } = body;
+  if (!(CATEGORY_ICONS as readonly unknown[]).includes(icon)) return { ok: false, field: 'icon', error: 'invalid_request' };
+  if (!(CATEGORY_COLORS as readonly unknown[]).includes(color)) return { ok: false, field: 'color', error: 'invalid_request' };
+  return { ok: true, value: { name, icon: icon as string, color: color as string } };
+}
