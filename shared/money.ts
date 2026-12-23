@@ -1,18 +1,33 @@
 /**
- * Currencies the app knows. `decimals` is how many decimal places people really use:
- * amounts are stored as whole numbers of that unit (1250000 UZS -> 1250000, 12.50 USD -> 1250).
- * To add a currency, add a line here; the currency picker in Settings appears by itself.
+ * Currencies the app knows. `decimals` is how many decimal places can be typed:
+ * amounts are stored as whole numbers of that unit (12.50 UZS -> 1250).
+ * `sign` stands before the balance; currencies without a sign of their own have none.
+ * Changing the decimals for a currency in use needs a migration, see migrations/0002_uzs_decimals.sql.
+ * To add a currency, add a line here; its name comes from the browser, its rate from worker/rates.ts.
  */
-export const CURRENCIES: Record<string, { decimals: number }> = {
-  UZS: { decimals: 0 },
+export const CURRENCIES: Record<string, { decimals: number; sign?: string }> = {
+  UZS: { decimals: 2 },
+  USD: { decimals: 2, sign: '$' },
+  EUR: { decimals: 2, sign: '€' },
+  RUB: { decimals: 2, sign: '₽' },
+  KZT: { decimals: 2, sign: '₸' },
+  KGS: { decimals: 2 },
+  TRY: { decimals: 2, sign: '₺' },
+  GBP: { decimals: 2, sign: '£' },
+  CNY: { decimals: 2, sign: '¥' },
+  AED: { decimals: 2 },
 };
 
 export const DEFAULT_CURRENCY = 'UZS';
 
-/** One trillion of the smallest unit: thousands of such records still add up exactly. */
-export const MAX_AMOUNT = 1_000_000_000_000;
+/** One trillion UZS, in the smallest unit: dozens of such records still add up exactly. */
+export const MAX_AMOUNT = 100_000_000_000_000;
 
 export const currencyDecimals = (currency: string) => CURRENCIES[currency]?.decimals ?? 2;
+
+/** Multiply a stored amount in `from` by this to get the stored amount in `to`. */
+export const conversionFactor = (uzs: Record<string, number>, from: string, to: string) =>
+  (uzs[from]! / uzs[to]!) * 10 ** (currencyDecimals(to) - currencyDecimals(from));
 
 /** Turns what a person typed ("1 250 000", "1,250,000", "12.5") into a stored amount, or null. */
 export function parseAmount(text: string, decimals: number): number | null {
@@ -23,6 +38,16 @@ export function parseAmount(text: string, decimals: number): number | null {
   if (fraction.length > decimals) return null;
   const value = Number(match[1] + fraction.padEnd(decimals, '0'));
   return Number.isSafeInteger(value) ? value : null;
+}
+
+/**
+ * Many keyboards have a comma where the decimal point should be. A comma just typed, or one that ends
+ * a pasted "1 250,50", becomes a point; the commas that group thousands stay as they are.
+ */
+export function commaToPoint(text: string, caret: number, previous: string): string {
+  const added = text.length - previous.length;
+  if (added === 1 && text[caret - 1] === ',') return `${text.slice(0, caret - 1)}.${text.slice(caret)}`;
+  return added > 1 && !text.includes('.') ? text.replace(/,(\d{1,2})$/, '.$1') : text;
 }
 
 /** Groups digits while typing: "1250000" -> "1,250,000". Drops everything that is not a number. */

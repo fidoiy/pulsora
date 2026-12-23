@@ -18,7 +18,7 @@ export default defineConfig({
     { name: 'small-android', testMatch: 'app.spec.ts', use: { ...devices['Galaxy S9+'], viewport: { width: 320, height: 658 } } },
   ],
   webServer: {
-    command: `npx wrangler d1 migrations apply DB --local --env test && npx wrangler dev --env test --port ${PORT}`,
+    command: `npx wrangler d1 migrations apply DB --local --env test && npx wrangler d1 execute DB --local --env test --file e2e/rates.sql && npx wrangler dev --env test --port ${PORT}`,
     url: `http://localhost:${PORT}/api/session`,
     reuseExistingServer: true,
     timeout: 60_000,

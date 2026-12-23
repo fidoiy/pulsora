@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, comparisonEnd, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
-import { amountToInput, groupAmountInput, MAX_AMOUNT, parseAmount } from '../shared/money';
+import { addDays, comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
+import { parseAvatar, randomAvatar } from '../shared/avatars';
+import { amountToInput, commaToPoint, conversionFactor, groupAmountInput, MAX_AMOUNT, parseAmount } from '../shared/money';
 import { checkCategory, checkEmail, checkTransaction } from '../shared/validation';
 import { niceStep } from '../src/components/charts';
 import { createFormat } from '../src/lib/format';
@@ -23,11 +24,30 @@ describe('money', () => {
       expect(parseAmount(amountToInput(amount, decimals), decimals)).toBe(amount);
     }
   });
+  it('takes a comma as the decimal point only where one was meant', () => {
+    expect(commaToPoint('1,250,', 6, '1,250')).toBe('1,250.');
+    expect(commaToPoint('1,2505', 6, '1,250')).toBe('1,2505');
+    expect(commaToPoint('1,25', 4, '1,250')).toBe('1,25');
+    expect(commaToPoint('1 250,50', 8, '')).toBe('1 250.50');
+    expect(commaToPoint('1,250,000', 9, '')).toBe('1,250,000');
+  });
   it('formats with the currency and a real minus', () => {
     const format = createFormat('en', 'UZS', { today: 'Today', yesterday: 'Yesterday' });
-    expect(format.money(1_250_000, '−')).toBe('−1,250,000\u00a0UZS');
-    expect(format.number(-300)).toBe('−300');
+    expect(format.money(125_000_000, '−')).toBe('−1,250,000\u00a0UZS');
+    expect(format.number(-30_000)).toBe('−300');
+    expect(format.number(1250)).toBe('12.50');
     expect(format.percent(0.002)).toBe('<1%');
+  });
+  it('does not round small sums away', () => {
+    const format = createFormat('en', 'USD', { today: 'Today', yesterday: 'Yesterday' });
+    expect([4567, 25, 140_567, 100_000_000].map(format.compact)).toEqual(['45.67', '0.25', '1.4K', '1M']);
+    expect([40.4, 340, 1_240_000.7].map(format.rounded)).toEqual(['0.40', '3.40', '12,400']);
+  });
+  it('converts through the rate in UZS', () => {
+    const uzs = { UZS: 1, USD: 12_000, EUR: 13_200 };
+    expect(conversionFactor(uzs, 'USD', 'UZS')).toBe(12_000);
+    expect(conversionFactor(uzs, 'EUR', 'USD')).toBeCloseTo(1.1, 12);
+    expect(conversionFactor(uzs, 'USD', 'USD')).toBe(1);
   });
 });
 
@@ -51,6 +71,21 @@ describe('dates', () => {
     expect(comparisonEnd('month', '2026-11', '2026-12-23')).toEqual({ to: '2026-10-31', partial: false });
     expect(comparisonEnd('month', '2026-11', '2026-11-30')).toEqual({ to: '2026-10-31', partial: false });
     expect(comparisonEnd('year', '2026', '2026-12-23')).toEqual({ to: '2025-12-23', partial: true });
+  });
+});
+
+describe('picked dates', () => {
+  it('are checked, and compared with as many days before', () => {
+    expect(isPeriod('range', '2026-11-05_2026-12-10')).toBe(true);
+    for (const bad of ['2026-12-10_2026-11-05', '2026-11-05', '2026-11-05_', '2026-11-05_2026-11-31', '2026-11-05_2026-11-06_2026-11-07']) expect(isPeriod('range', bad)).toBe(false);
+    expect(periodRange('range', '2026-12-01_2026-12-10')).toEqual({ from: '2026-12-01', to: '2026-12-10', slots: 10 });
+    expect(shiftPeriod('range', '2026-12-01_2026-12-10', -1)).toBe('2026-11-21_2026-11-30');
+    expect(comparisonEnd('range', '2026-12-01_2026-12-10', '2026-12-23')).toEqual({ to: '2026-11-30', partial: false });
+  });
+  it('fill 13 weeks of squares, or up to a year', () => {
+    expect(dayGridRange('range', '2026-12-01_2026-12-10', '2026-12-23')).toEqual({ from: '2026-09-14', to: '2026-12-13' });
+    expect(dayGridRange('range', '2026-03-01_2026-12-10', '2026-12-23')).toEqual({ from: '2026-03-01', to: '2026-12-13' });
+    expect(dayGridRange('range', '1990-01-01_2026-12-10', '2026-12-23').from).toBe('2025-12-08');
   });
 });
 
@@ -92,4 +127,14 @@ it('chart axis steps are round and cover the maximum', () => {
     expect(step * 4).toBeGreaterThanOrEqual(max);
     expect([1, 2, 2.5, 5]).toContain(Number((step / 10 ** Math.floor(Math.log10(step))).toPrecision(3)));
   }
+});
+
+it('a random picture is valid and differs from the one before', () => {
+  for (let i = 0, last = ''; i < 200; i++) {
+    const next = randomAvatar(last);
+    expect(parseAvatar(next)).not.toBeNull();
+    expect(next).not.toBe(last);
+    last = next;
+  }
+  for (const bad of ['', 'wallet', 'wallet:teal:x', 'x:teal', 'wallet:x', null, 5]) expect(parseAvatar(bad)).toBeNull();
 });

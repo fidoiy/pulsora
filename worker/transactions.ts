@@ -35,8 +35,8 @@ transactions.get('/', async (c) => {
   if (search) {
     // Category names are translated in the browser, so it sends the ids of those that match the search.
     add(
-      '(instr(lower(note), lower(?)) > 0 OR category_id IN (SELECT value FROM json_each(?)))',
-      search,
+      '(instr(note_search, ?) > 0 OR category_id IN (SELECT value FROM json_each(?)))',
+      search.toLowerCase(),
       JSON.stringify((query.matching ?? '').split(',').filter(Boolean).slice(0, 200)),
     );
   }
@@ -81,35 +81,48 @@ transactions.get('/', async (c) => {
 const CATEGORY_IS_VALID = '(?1 IS NULL OR EXISTS (SELECT 1 FROM categories WHERE id = ?1 AND user_id = ?2 AND type = ?3))';
 
 transactions.post('/', async (c) => {
-  const checked = checkTransaction(await readBody(c), latestToday(Date.now()));
+  const body = await readBody(c);
+  // The amount was typed in a currency that has since been changed on another device.
+  if (body.currency !== undefined && body.currency !== c.var.user.currency) return fail(c, 409, 'currency_changed');
+  const checked = checkTransaction(body, latestToday(Date.now()));
   if (!checked.ok) return fail(c, 400, checked.error, checked.field);
   const { type, amount, categoryId, note, date } = checked.value;
   const now = Date.now();
   const transaction = await c.env.DB.prepare(
-    `INSERT INTO transactions (id, user_id, type, amount, currency, category_id, note, date, created_at, updated_at)
-     SELECT ?4, ?2, ?3, ?5, ?6, ?1, ?7, ?8, ?9, ?9 WHERE ${CATEGORY_IS_VALID}
+    `INSERT INTO transactions (id, user_id, type, amount, currency, category_id, note, date, created_at, updated_at, origin_amount, origin_currency, note_search)
+     SELECT ?4, ?2, ?3, ?5, ?6, ?1, ?7, ?8, ?9, ?9, ?5, ?6, ?10
+     WHERE ${CATEGORY_IS_VALID} AND EXISTS (SELECT 1 FROM users WHERE id = ?2 AND currency = ?6)
      RETURNING ${COLUMNS}`,
   )
-    .bind(categoryId, c.var.user.id, type, crypto.randomUUID(), amount, c.var.user.currency, note, date, now)
+    .bind(categoryId, c.var.user.id, type, crypto.randomUUID(), amount, c.var.user.currency, note, date, now, note.toLowerCase())
     .first<Transaction>();
-  return transaction ? c.json({ transaction }, 201) : fail(c, 400, 'invalid_category', 'category');
+  if (transaction) return c.json({ transaction }, 201);
+  // The currency may have changed between reading the session and saving.
+  const user = await c.env.DB.prepare('SELECT currency FROM users WHERE id = ?').bind(c.var.user.id).first<{ currency: string }>();
+  return user?.currency === c.var.user.currency ? fail(c, 400, 'invalid_category', 'category') : fail(c, 409, 'currency_changed');
 });
 
 transactions.put('/:id', async (c) => {
-  const checked = checkTransaction(await readBody(c), latestToday(Date.now()));
+  const body = await readBody(c);
+  // The amount was typed in a currency that has since been changed on another device.
+  if (body.currency !== undefined && body.currency !== c.var.user.currency) return fail(c, 409, 'currency_changed');
+  const checked = checkTransaction(body, latestToday(Date.now()));
   if (!checked.ok) return fail(c, 400, checked.error, checked.field);
   const { type, amount, categoryId, note, date } = checked.value;
   const id = c.req.param('id');
   const transaction = await c.env.DB.prepare(
-    `UPDATE transactions SET type = ?3, amount = ?5, category_id = ?1, note = ?6, date = ?7, updated_at = ?8
-     WHERE id = ?4 AND user_id = ?2 AND ${CATEGORY_IS_VALID}
+    `UPDATE transactions SET type = ?3, amount = ?5, category_id = ?1, note = ?6, date = ?7, updated_at = ?8, note_search = ?9,
+       origin_amount = CASE WHEN amount = ?5 THEN origin_amount ELSE ?5 END,
+       origin_currency = CASE WHEN amount = ?5 THEN origin_currency ELSE currency END
+     WHERE id = ?4 AND user_id = ?2 AND currency = ?10 AND ${CATEGORY_IS_VALID}
      RETURNING ${COLUMNS}`,
   )
-    .bind(categoryId, c.var.user.id, type, id, amount, note, date, Date.now())
+    .bind(categoryId, c.var.user.id, type, id, amount, note, date, Date.now(), note.toLowerCase(), c.var.user.currency)
     .first<Transaction>();
   if (transaction) return c.json({ transaction });
-  const exists = await c.env.DB.prepare('SELECT 1 FROM transactions WHERE id = ? AND user_id = ?').bind(id, c.var.user.id).first();
-  return exists ? fail(c, 400, 'invalid_category', 'category') : fail(c, 404, 'not_found');
+  const existing = await c.env.DB.prepare('SELECT currency FROM transactions WHERE id = ? AND user_id = ?').bind(id, c.var.user.id).first<{ currency: string }>();
+  if (!existing) return fail(c, 404, 'not_found');
+  return existing.currency === c.var.user.currency ? fail(c, 400, 'invalid_category', 'category') : fail(c, 409, 'currency_changed');
 });
 
 transactions.delete('/:id', async (c) => {

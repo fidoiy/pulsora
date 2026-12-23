@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { comparisonEnd, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
+import { comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
 import type { SeriesPoint, Summary, Totals } from '../shared/types';
 import type { AppEnv } from './env';
 import { fail } from './http';
@@ -11,24 +11,28 @@ const SUMS = `COALESCE(SUM(CASE WHEN type = 'income' THEN amount END), 0) AS inc
 
 summary.get('/', async (c) => {
   const { view, period = '', today } = c.req.query();
-  if ((view !== 'month' && view !== 'year') || !isPeriod(view, period) || !isDate(today)) return fail(c, 400, 'invalid_request');
+  if ((view !== 'month' && view !== 'year' && view !== 'range') || !isPeriod(view, period) || !isDate(today)) return fail(c, 400, 'invalid_request');
 
   const { user } = c.var;
   const db = c.env.DB;
   const current = periodRange(view, period);
   const previous = periodRange(view, shiftPeriod(view, period, -1));
   const comparison = comparisonEnd(view, period, today);
-  const slot = view === 'month' ? 'CAST(substr(date, 9, 2) AS INTEGER)' : 'CAST(substr(date, 6, 2) AS INTEGER)';
+  const grid = dayGridRange(view, period, today);
+  // `from` is a checked date, so it is safe inside the query.
+  const slot = (from: string) => view === 'month' ? 'CAST(substr(date, 9, 2) AS INTEGER)'
+    : view === 'year' ? 'CAST(substr(date, 6, 2) AS INTEGER)'
+    : `CAST(julianday(date) - julianday('${from}') AS INTEGER) + 1`;
   const mine = 'FROM transactions WHERE user_id = ? AND currency = ?';
 
   const totals = (from: string, to: string) =>
     db.prepare(`SELECT ${SUMS} ${mine} AND date BETWEEN ? AND ?`).bind(user.id, user.currency, from, to);
   const series = (from: string, to: string) =>
-    db.prepare(`SELECT ${slot} AS slot, ${SUMS} ${mine} AND date BETWEEN ? AND ? GROUP BY slot ORDER BY slot`)
+    db.prepare(`SELECT ${slot(from)} AS slot, ${SUMS} ${mine} AND date BETWEEN ? AND ? GROUP BY slot ORDER BY slot`)
       .bind(user.id, user.currency, from, to);
 
-  const [allTime, now, before, points, previousPoints, byCategory] = await db.batch([
-    db.prepare(`SELECT ${SUMS} ${mine}`).bind(user.id, user.currency),
+  const [allTime, now, before, points, previousPoints, byCategory, byDay] = await db.batch([
+    db.prepare(`SELECT ${SUMS}, MIN(date) AS since ${mine}`).bind(user.id, user.currency),
     totals(current.from, current.to),
     totals(previous.from, comparison.to),
     series(current.from, current.to),
@@ -37,18 +41,23 @@ summary.get('/', async (c) => {
       `SELECT category_id AS categoryId, type, SUM(amount) AS amount ${mine} AND date BETWEEN ? AND ?
        GROUP BY type, category_id ORDER BY amount DESC`,
     ).bind(user.id, user.currency, current.from, current.to),
+    db.prepare(`SELECT date, SUM(amount) AS amount ${mine} AND type = 'expense' AND date BETWEEN ? AND ? GROUP BY date ORDER BY date`)
+      .bind(user.id, user.currency, grid.from, grid.to),
   ]);
 
+  const { since, ...sums } = allTime!.results[0] as Totals & { since: string | null };
   const response: Summary = {
     view,
     period,
-    allTime: allTime!.results[0] as Totals,
+    allTime: sums,
+    since,
     current: now!.results[0] as Totals,
     previous: before!.results[0] as Totals,
     previousIsPartial: comparison.partial,
     series: points!.results as SeriesPoint[],
     previousSeries: previousPoints!.results as SeriesPoint[],
     categories: byCategory!.results as Summary['categories'],
+    days: byDay!.results as Summary['days'],
   };
   return c.json(response);
 });

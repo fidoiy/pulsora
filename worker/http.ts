@@ -2,7 +2,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv } from './env';
 import { clearCookie, readSession } from './security';
 
-type FailStatus = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 500;
+type FailStatus = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 500 | 503;
 
 /** Every error has the same shape: a code the interface translates, and the form field it belongs to. */
 export const fail = (c: Context, status: FailStatus, error: string, field?: string) => c.json({ error, field }, status);
@@ -27,13 +27,18 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
   await next();
 };
 
+/** The currency of the sums in an answer: a page left open learns here that another device has changed it. */
+export const tellCurrency: MiddlewareHandler<AppEnv> = async (c, next) => {
+  await next();
+  c.header('X-Currency', c.var.user.currency);
+};
+
 /** Changes are accepted only from our own pages, and only as JSON, which other sites cannot send. */
 export const protectWrites: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!['GET', 'HEAD'].includes(c.req.method)) {
     const origin = c.req.header('origin');
     if (!origin || origin !== new URL(c.req.url).origin) return fail(c, 403, 'invalid_request');
     if (!c.req.header('content-type')?.startsWith('application/json')) return fail(c, 415, 'invalid_request');
-    if (Number(c.req.header('content-length') ?? 0) > 10_000) return fail(c, 413, 'invalid_request');
   }
   await next();
 };

@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { User } from '../../shared/types';
-import { api, errorCode, setSignedOutHandler } from './api';
+import { api, errorCode, setCurrencyHandler, setSignedOutHandler } from './api';
 
 interface Session {
   /** undefined while we do not know yet */
@@ -38,6 +38,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setExpired(true);
       setUserState(null);
     });
+    // Changed on another device: the sums already come in the new currency, so its name must change with them.
+    setCurrencyHandler((currency) => setUserState((user) => (user && user.currency !== currency ? { ...user, currency } : user)));
     retry();
   }, [retry]);
 

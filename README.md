@@ -8,9 +8,11 @@
 A free personal finance manager. Write down what you earn and spend, and see your month and your year clearly.
 It works on phones, tablets and computers, in light and dark themes.
 
-- **Overview**: current balance, income against expenses, comparison with the previous period, charts, categories, latest records. Monthly and yearly views.
+- **Overview**: only the essentials: current balance (can be hidden), this month in one line, latest records.
+- **Stats**: income against expenses, comparison with the previous period, spending pace, a grid of days, categories. By month, by year or for any dates.
 - **Income and expenses**: add, edit, delete, search, filter by period and category.
 - **Categories**: 16 ready-made ones, plus your own with an icon and a colour.
+- **Currencies**: UZS and nine others. A change of currency converts every record at the official rate, and the way back is exact.
 - **Accounts**: every person sees only their own data. Password change and full account deletion are built in.
 - **No paid plans, ads, trackers or paid APIs.**
 
@@ -39,7 +41,7 @@ Open http://localhost:8787. The local database is created automatically in `.wra
 | `npm run dev` | Runs the site and the server, rebuilding on changes |
 | `npm run check` | Checks the types |
 | `npm test` | Unit tests: money, dates, validation |
-| `npm run test:e2e` | Tests the server and the interface on four screen sizes, in a separate local database |
+| `npm run test:e2e` | Tests the server and the interface on four screen sizes, in a separate local database with fixed exchange rates |
 | `npm run deploy` | Publishes to Cloudflare |
 
 Before the first `npm run test:e2e`, install the test browsers: `npx playwright install chromium webkit`.
@@ -83,16 +85,20 @@ The language picker appears in Settings by itself. Dates and numbers follow the 
 
 ## Add a currency
 
-Add a line to `CURRENCIES` in `shared/money.ts` with the number of decimal places in everyday use. The currency picker
-then appears in Settings. Every record keeps its own currency, and different currencies are never added together:
-the app shows the records of the selected one.
+Add a line to `CURRENCIES` in `shared/money.ts` with the number of decimal places in everyday use. It then appears in
+Settings → Currency, with its name taken from the browser. The Central Bank of Uzbekistan
+must publish a rate for it.
+
+When a person changes the currency, all their records are converted at the bank's current rate (`worker/rates.ts`; free,
+no key; the last ones received are kept for the times when the bank does not answer). Each record also keeps the amount and currency it was typed in, and every conversion starts from those, so
+switching back restores the exact amounts. If no rates can be loaded, nothing changes.
 
 ## Security
 
 - The password never leaves the device. The browser derives a key from it (PBKDF2-SHA-256, 600,000 rounds), and the server stores only a salted hash of that key.
 - The session token lives in an `HttpOnly` cookie that scripts cannot read. The database holds only its hash.
 - Every query is limited to the signed-in person. Changes are accepted only from the site itself.
-- Sign-in attempts are limited, and a strict Content Security Policy blocks foreign scripts.
+- Sign-in attempts and the size of requests are limited, and a strict Content Security Policy blocks foreign scripts.
 
 **There is no password recovery yet**, because it needs an email service. A forgotten password cannot be reset.
 

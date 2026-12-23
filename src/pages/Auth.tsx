@@ -1,8 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { Credits } from '../components/Credits';
+import { LockKeyhole, Mail, UserRound } from 'lucide-react';
+import { useLayoutEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import type { User } from '../../shared/types';
 import { checkEmail, checkName, checkPassword, LIMITS, normalizeEmail } from '../../shared/validation';
-import { Logo } from '../components/icons';
+import { Dunes } from '../components/Dunes';
+import { Logo, Mark } from '../components/icons';
 import { ThemeButton } from '../components/Layout';
 import { Button, Field, FormError, PasswordField } from '../components/ui';
 import { useI18n } from '../i18n';
@@ -10,7 +13,11 @@ import { api, ApiError, errorCode } from '../lib/api';
 import { passwordKey } from '../lib/password';
 import { useSession } from '../lib/session';
 
+const ICON = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const;
+
 export function Auth({ mode }: { mode: 'login' | 'register' }) {
+  // The keyboard of a phone scrolls this form; the page after it starts from its top.
+  useLayoutEffect(() => () => window.scrollTo(0, 0), []);
   const { t, error: errorText } = useI18n();
   const { setUser, expired } = useSession();
   const [, navigate] = useLocation();
@@ -56,33 +63,38 @@ export function Auth({ mode }: { mode: 'login' | 'register' }) {
     <div className="auth">
       <header className="auth__top"><Logo /><ThemeButton /></header>
       <main className="auth__main">
-        <section className="auth__pitch">
-          <h1><span className="accent">{t('auth.heading')}</span> {t('auth.headingRest')}</h1>
-          <p>{t('auth.lead')}</p>
-        </section>
-        <section className="card auth__card">
-          <nav className="switch" aria-label={t('settings.account')}>
-            <Link href="/login" replace aria-current={registering ? undefined : 'page'}>{t('auth.signIn')}</Link>
-            <Link href="/register" replace aria-current={registering ? 'page' : undefined}>{t('auth.register')}</Link>
-          </nav>
-          <form onSubmit={submit} noValidate className="stack">
-            {expired && !errors.form && <p className="note">{errorText('signed_out')}</p>}
-            {registering && (
-              <Field label={t('auth.name')} name="name" autoComplete="name" maxLength={LIMITS.name} value={name} error={text('name')}
-                onChange={(event) => setName(event.target.value)} />
-            )}
-            <Field label={t('auth.email')} name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none"
-              maxLength={LIMITS.email} value={email} error={text('email')} onChange={(event) => setEmail(event.target.value)} />
-            <PasswordField label={t('auth.password')} name="password" autoComplete={registering ? 'new-password' : 'current-password'}
-              maxLength={LIMITS.passwordMax} value={password} error={text('password')}
-              hint={registering ? t('auth.passwordHint') : undefined} onChange={(event) => setPassword(event.target.value)} />
-            <FormError>{text('form')}</FormError>
-            <Button type="submit" busy={busy} busyLabel={t(registering ? 'auth.registering' : 'auth.signingIn')}>
-              {t(registering ? 'auth.register' : 'auth.signIn')}
-            </Button>
-          </form>
-        </section>
+        <div className="auth__window">
+          <div className="auth__view">
+            {/* Both wait here, so going from one form to the other only fades between them. */}
+            <Dunes view="day" on={!registering} />
+            <Dunes view="dawn" on={registering} />
+            <p key={mode}>{registering ? t('auth.start') : `${t('auth.heading')} ${t('auth.headingRest')}`}</p>
+          </div>
+          <section key={mode} className="auth__form">
+            <span className="auth__sign" aria-hidden="true"><Mark /></span>
+            <h1>{t(registering ? 'auth.register' : 'auth.welcome')}</h1>
+            <p className="auth__lead">{t('auth.lead')}</p>
+            <form onSubmit={submit} noValidate className="stack">
+              {expired && !errors.form && <p className="note">{errorText('signed_out')}</p>}
+              {registering && (
+                <Field icon={<UserRound {...ICON} />} label={t('auth.name')} name="name" autoComplete="name" maxLength={LIMITS.name} value={name} error={text('name')}
+                  onChange={(event) => setName(event.target.value)} />
+              )}
+              <Field icon={<Mail {...ICON} />} label={t('auth.email')} name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none"
+                maxLength={LIMITS.email} value={email} error={text('email')} onChange={(event) => setEmail(event.target.value)} />
+              <PasswordField icon={<LockKeyhole {...ICON} />} label={t('auth.password')} name="password" autoComplete={registering ? 'new-password' : 'current-password'}
+                maxLength={LIMITS.passwordMax} value={password} error={text('password')}
+                hint={registering ? t('auth.passwordHint') : undefined} onChange={(event) => setPassword(event.target.value)} />
+              <FormError>{text('form')}</FormError>
+              <Button type="submit" busy={busy} busyLabel={t(registering ? 'auth.registering' : 'auth.signingIn')}>
+                {t(registering ? 'auth.register' : 'auth.signIn')}
+              </Button>
+            </form>
+            <p className="auth__other">{t(registering ? 'auth.haveAccount' : 'auth.newHere')} <Link href={registering ? '/login' : '/register'} replace onClick={() => setErrors({})}>{t(registering ? 'auth.signIn' : 'auth.register')}</Link></p>
+          </section>
+        </div>
       </main>
+      <Credits privacy />
     </div>
   );
 }

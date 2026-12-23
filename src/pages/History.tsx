@@ -1,30 +1,29 @@
-import { Search } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { periodOf, periodRange, shiftPeriod } from '../../shared/dates';
-import type { TransactionPage, TransactionType } from '../../shared/types';
+import type { Summary, TransactionPage, TransactionType } from '../../shared/types';
 import { useEditor } from '../components/Layout';
-import { TransactionList } from '../components/TransactionList';
+import { TotalCard } from '../components/tiles';
+import { TransactionTiles } from '../components/TransactionTiles';
 import { Button, LoadError, Select, Skeleton } from '../components/ui';
 import { useI18n } from '../i18n';
 import { api, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
-import { today, useFormat } from '../lib/format';
+import { today } from '../lib/format';
 
 type Period = 'all' | 'thisMonth' | 'lastMonth' | 'thisYear';
 
-function rangeOf(period: Period) {
-  if (period === 'all') return null;
-  const view = period === 'thisYear' ? 'year' : 'month';
+function keyOf(period: Period) {
+  const view = period === 'thisYear' || period === 'all' ? 'year' : 'month';
   const key = periodOf(view, today());
-  return periodRange(view, period === 'lastMonth' ? shiftPeriod(view, key, -1) : key);
+  return { view, key: period === 'lastMonth' ? shiftPeriod(view, key, -1) : key } as const;
 }
 
 export function History({ type }: { type: TransactionType }) {
   const { t, plural, categoryName, error: errorText } = useI18n();
-  const format = useFormat();
   const { version, categories, categoryById } = useData();
   const openEditor = useEditor();
-  const [period, setPeriod] = useState<Period>('all');
+  const [period, setPeriod] = useState<Period>('thisMonth');
   const [category, setCategory] = useState('');
   const [text, setText] = useState('');
   const [search, setSearch] = useState('');
@@ -38,7 +37,8 @@ export function History({ type }: { type: TransactionType }) {
 
   const own = categories.data?.categories.filter((c) => c.type === type) ?? [];
   const params = new URLSearchParams({ type });
-  const range = rangeOf(period);
+  const { view, key } = keyOf(period);
+  const range = period === 'all' ? null : periodRange(view, key);
   if (range) {
     params.set('from', range.from);
     params.set('to', range.to);
@@ -51,12 +51,18 @@ export function History({ type }: { type: TransactionType }) {
   const path = `/transactions?${params}`;
   const first = useResource<TransactionPage>(path, version);
   const page = first.data;
+  const now = today();
+  const summary = useResource<Summary>(`/summary?view=${view}&period=${key}&today=${now}`, version);
 
   // Extra pages belong to one particular first page and are dropped when it is reloaded.
   const extra = page && more?.key === page ? more : null;
   const items = page ? [...page.items, ...(extra?.items ?? [])] : [];
   const cursor = extra ? extra.cursor : page?.nextCursor;
-  const filtered = period !== 'all' || category !== '' || search !== '';
+  const narrowed = category !== '' || search !== '';
+  const filtered = period !== 'thisMonth' || narrowed;
+  // An empty month is not an empty history.
+  const hasAny = Boolean(summary.data?.allTime[type]);
+  const unsure = page && !page.items.length && !filtered && !summary.data && !summary.error;
 
   async function loadMore() {
     if (!page || !cursor) return;
@@ -71,27 +77,27 @@ export function History({ type }: { type: TransactionType }) {
   }
 
   const clear = () => {
-    setPeriod('all');
+    setPeriod('thisMonth');
     setCategory('');
     setText('');
     setSearch('');
   };
   const add = () => openEditor({ type });
   const isIncome = type === 'income';
+  const Icon = isIncome ? ArrowDownLeft : ArrowUpRight;
 
   return (
     <>
-      <header className="page-head" data-type={type}>
+      <header className="page-head page-head--icon">
+        <Icon className="stat__icon" data-tone={type} size={40} strokeWidth={2} aria-hidden="true" />
         <h1>{t(isIncome ? 'history.incomeTitle' : 'history.expenseTitle')}</h1>
-        {page?.total && page.total.count > 0 && (
-          <p className="page-head__total">
-            <strong>{format.money(page.total.amount)}</strong>
-            <span>{plural('history.records', page.total.count)}</span>
-          </p>
-        )}
       </header>
+      {page?.total && page.total.count > 0 && (
+        <TotalCard type={type} total={page.total.amount} records={plural('history.records', page.total.count)}
+          summary={narrowed || period === 'all' || summary.data?.period !== key ? undefined : summary.data} />
+      )}
 
-      {(filtered || (page && page.items.length > 0)) && (
+      {(filtered || hasAny || (page && page.items.length > 0)) && (
         <div className="filters">
           <label className="search">
             <span className="sr-only">{t('history.search')}</span>
@@ -99,10 +105,10 @@ export function History({ type }: { type: TransactionType }) {
             <input type="search" value={text} maxLength={100} placeholder={t('history.search')} onChange={(event) => setText(event.target.value)} />
           </label>
           <Select label={t('history.period')} value={period} onChange={(value) => setPeriod(value as Period)}>
-            <option value="all">{t('history.allTime')}</option>
             <option value="thisMonth">{t('history.thisMonth')}</option>
             <option value="lastMonth">{t('history.lastMonth')}</option>
             <option value="thisYear">{t('history.thisYear')}</option>
+            <option value="all">{t('history.allTime')}</option>
           </Select>
           <Select label={t('history.category')} value={category} onChange={setCategory}>
             <option value="">{t('history.allCategories')}</option>
@@ -113,17 +119,28 @@ export function History({ type }: { type: TransactionType }) {
       )}
 
       {first.error && <LoadError code={first.error} onRetry={first.reload} />}
-      {!page ? !first.error && <Skeleton rows={6} />
+      {!page || unsure ? !first.error && <Skeleton rows={6} />
         : items.length > 0 ? (
           <div data-stale={first.loading || undefined} className="history">
-            <TransactionList items={items} dayTotals heading="h2" />
+            <TransactionTiles items={items} />
             {moreState.error && <p className="form-error" role="alert">{errorText(moreState.error)}</p>}
             {cursor && <Button variant="line" busy={moreState.busy} busyLabel={`${t('common.loading')}…`} onClick={loadMore}>{t('history.more')}</Button>}
           </div>
         ) : filtered ? (
           <div className="empty">
             <h2>{t('history.nothingFound')}</h2>
-            <Button variant="line" onClick={clear}>{t('history.clearFilters')}</Button>
+            <div className="btns">
+              {period !== 'all' && hasAny && <Button onClick={() => setPeriod('all')}>{t('history.showAll')}</Button>}
+              <Button variant="line" onClick={clear}>{t('history.clearFilters')}</Button>
+            </div>
+          </div>
+        ) : hasAny ? (
+          <div className="empty">
+            <h2>{t(isIncome ? 'history.monthIncome' : 'history.monthExpense')}</h2>
+            <div className="btns">
+              <Button onClick={add}>{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
+              <Button variant="line" onClick={() => setPeriod('all')}>{t('history.showAll')}</Button>
+            </div>
           </div>
         ) : (
           <div className="empty">

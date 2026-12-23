@@ -1,12 +1,15 @@
-import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, Moon, Plus, Settings, Sun } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, House, Moon, Plus, Sun, UserRound } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
 import { Link, useLocation } from 'wouter';
 import { useI18n } from '../i18n';
-import { setTheme, useTheme } from '../lib/theme';
+import { toggleTheme, useTheme } from '../lib/theme';
 import { Logo } from './icons';
+import { Avatar } from './Avatar';
+import { BackBar } from './Back';
+import { Credits } from './Credits';
+import { useSession } from '../lib/session';
+import { Sidebar, useSidebar } from './Sidebar';
 import { TransactionEditor, type EditorTarget } from './TransactionEditor';
-import { Button } from './ui';
 
 const EditorContext = createContext<(target: EditorTarget) => void>(() => {});
 export const useEditor = () => useContext(EditorContext);
@@ -14,14 +17,9 @@ export const useEditor = () => useContext(EditorContext);
 export function ThemeButton() {
   const { t } = useI18n();
   const { isDark } = useTheme();
-  const toggle = () => {
-    const change = () => setTheme(isDark ? 'light' : 'dark');
-    if (!document.startViewTransition) return change();
-    document.startViewTransition(() => flushSync(change));
-  };
   return (
     <button type="button" className="round-btn" aria-label={`${t('settings.theme')}: ${t(isDark ? 'settings.dark' : 'settings.light')}`}
-      onClick={toggle}>
+      onClick={() => toggleTheme(isDark)}>
       {isDark ? <Sun size={18} strokeWidth={1.75} /> : <Moon size={18} strokeWidth={1.75} />}
     </button>
   );
@@ -30,10 +28,12 @@ export function ThemeButton() {
 export function Layout({ children }: { children: ReactNode }) {
   const { t } = useI18n();
   const [path] = useLocation();
+  const { user } = useSession();
   const [editor, setEditor] = useState<(EditorTarget & { id: number }) | null>(null);
   const opener = useRef<Element | null>(null);
   const main = useRef<HTMLElement>(null);
   const firstPath = useRef(path);
+  const sidebar = useSidebar();
 
   const open = useCallback((target: EditorTarget) => {
     opener.current = document.activeElement;
@@ -54,45 +54,56 @@ export function Layout({ children }: { children: ReactNode }) {
 
   const add = () => open({ type: path === '/income' ? 'income' : 'expense' });
   const links = [
-    { href: '/', label: t('nav.overview'), icon: ChartNoAxesColumn, mobile: true },
-    { href: '/income', label: t('nav.income'), icon: ArrowDownLeft, mobile: true },
-    { href: '/expenses', label: t('nav.expenses'), icon: ArrowUpRight, mobile: true },
-    { href: '/categories', label: t('nav.categories'), icon: null, mobile: false },
-    { href: '/settings', label: t('nav.settings'), icon: Settings, mobile: true },
+    { href: '/', label: t('nav.overview'), icon: House, color: 'sky' },
+    { href: '/income', label: t('nav.income'), icon: ArrowDownLeft, color: 'income' },
+    { href: '/expenses', label: t('nav.expenses'), icon: ArrowUpRight, color: 'expense' },
+    { href: '/stats', label: t('nav.stats'), icon: ChartNoAxesColumn, color: 'violet' },
   ];
-  const mobile = links.filter((link) => link.mobile);
   const isCurrent = (href: string) => path === href;
+  // The mark in the menus waits at the last page while another one, like the settings, is open.
+  const current = links.findIndex((link) => link.href === path);
+  const [at, setAt] = useState(Math.max(current, 0));
+  if (current >= 0 && current !== at) setAt(current);
+  const others = [{ href: '/settings', label: t('nav.settings') }, { href: '/categories', label: t('nav.categories') }, { href: '/privacy', label: t('privacy.title') }];
+  const title = path === '/' ? undefined : [...links, ...others].find((link) => link.href === path)?.label;
+  // Every page has a soft light at the top in the colour of its icon.
+  const glow = links.find((link) => link.href === path)?.color ?? (title ? 'teal' : 'sky');
+  const TitleIcon = path === '/income' ? ArrowDownLeft : path === '/expenses' ? ArrowUpRight : path === '/stats' ? ChartNoAxesColumn : null;
 
-  const tab = ({ href, label, icon: Icon }: (typeof links)[number]) => (
-    <Link key={href} href={href} className="tab" aria-current={isCurrent(href) ? 'page' : undefined}>
-      {Icon && <Icon size={21} strokeWidth={1.75} aria-hidden="true" />}
+  const icons = (items: typeof links) => items.map(({ href, label, icon: Icon, color }) => (
+    <Link key={href} href={href} className="dock__link" data-color={color} aria-current={isCurrent(href) ? 'page' : undefined}>
+      <Icon size={22} strokeWidth={2} aria-hidden="true" />
       <span>{label}</span>
     </Link>
-  );
+  ));
 
   return (
     <EditorContext value={open}>
       <a className="skip" href="#main">{t('nav.skip')}</a>
+      <Sidebar links={links} at={at} path={path} open={sidebar.open} onToggle={() => sidebar.toggle(main.current)} />
+      {/* Phones: the logo (on other pages their title) and the account here, the pages in the bar at the bottom */}
       <header className="header">
-        <Link href="/" className="header__logo" aria-label={t('app.name')}><Logo /></Link>
-        <nav className="nav" aria-label={t('nav.main')}>
-          {links.map(({ href, label }) => (
-            <Link key={href} href={href} className="nav__link" aria-current={isCurrent(href) ? 'page' : undefined}>{label}</Link>
-          ))}
-        </nav>
-        <ThemeButton />
-        <Button className="header__add" onClick={add}><Plus size={18} strokeWidth={2} aria-hidden="true" />{t('nav.add')}</Button>
+        {title ? <span key={path} className="header__title" aria-hidden="true">
+          {TitleIcon && <TitleIcon className="stat__icon" data-tone={path === '/income' ? 'income' : path === '/stats' ? 'stats' : 'expense'} size={24} strokeWidth={2} />}
+          {title}
+        </span>
+          : <Link href="/" className="header__logo" aria-label={t('app.name')}><Logo /></Link>}
+        <Link href="/settings" className="round-btn header__account" aria-label={t('nav.settings')} aria-current={isCurrent('/settings') ? 'page' : undefined}>
+          {user?.avatar ? <Avatar user={user} /> : <UserRound size={20} strokeWidth={1.75} aria-hidden="true" />}
+        </Link>
       </header>
 
-      <main id="main" ref={main} tabIndex={-1} className="main">{children}</main>
+      <main id="main" ref={main} tabIndex={-1} className="main" data-glow={glow}>{children}</main>
+      <Credits />
 
-      <nav className="tabbar" aria-label={t('nav.main')}>
-        {mobile.slice(0, 2).map(tab)}
-        <button type="button" className="tabbar__add" aria-label={t('nav.addRecord')} onClick={add}>
-          <Plus size={24} strokeWidth={2} aria-hidden="true" />
+      {path === '/privacy' ? <BackBar /> : <nav className="dock" aria-label={t('nav.main')}>
+        {icons(links.slice(0, 2))}
+        <button type="button" className="dock__add" data-morph aria-label={t('nav.addRecord')} onClick={add}>
+          <Plus size={22} strokeWidth={2} aria-hidden="true" />
         </button>
-        {mobile.slice(2).map(tab)}
-      </nav>
+        {icons(links.slice(2))}
+        <span className="dock__mark" data-color={links[at]!.color} style={{ '--at': at < 2 ? at : at + 1, opacity: current < 0 ? 0 : 1 } as object} />
+      </nav>}
       {editor && <TransactionEditor key={editor.id} target={editor} onClose={close} />}
     </EditorContext>
   );

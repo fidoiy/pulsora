@@ -14,8 +14,21 @@ test.beforeEach(({ page }) => {
 test.afterEach(({ page }) => expect(problems.get(page)).toEqual([]));
 
 const sheet = (page: Page) => page.getByRole('dialog');
-const go = (page: Page, name: string) => page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click();
-const openAdd = (page: Page) => page.getByRole('button', { name: /^(Add|Add a record)$/ }).click();
+/** The settings open from the header on phones and from the profile menu on computers, everything else from the menu. */
+async function go(page: Page, name: 'Overview' | 'Income' | 'Expenses' | 'Stats' | 'Settings') {
+  const bar = page.getByRole('navigation', { name: 'Main' });
+  const link = bar.getByRole('link', { name, exact: true });
+  const profile = page.getByRole('button', { name: /^Account: / });
+  if (name === 'Settings' && (await profile.isVisible())) await profile.click();
+  if (name === 'Settings') return page.getByRole('banner').getByRole('link', { name }).click();
+  await link.click();
+}
+/** The button is in the bar on phones and on the overview on computers. A new account has its own buttons there. */
+async function openAdd(page: Page) {
+  const phone = await page.locator('.dock').isVisible();
+  if (!phone && new URL(page.url()).pathname !== '/') await go(page, 'Overview');
+  await page.getByRole('button', { name: /^(Add|Add a record|Add expense)$/ }).filter({ visible: true }).first().click();
+}
 const noSideScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 
@@ -31,7 +44,15 @@ async function add(page: Page, type: 'Income' | 'Expense', amount: string, categ
   await expect(form).toBeHidden();
 }
 
+/** A record opens to be read; the pencil turns the same window into the form. */
+async function edit(page: Page, name: RegExp) {
+  await page.getByRole('button', { name }).click();
+  await sheet(page).getByRole('button', { name: 'Edit', exact: true }).click();
+}
+
 test('a full life of an account', async ({ page, browser }) => {
+  // The longest path by far: over 20 seconds in WebKit even with nothing else running.
+  test.setTimeout(90_000);
   const email = await register(page);
   await noSideScroll(page);
 
@@ -39,15 +60,22 @@ test('a full life of an account', async ({ page, browser }) => {
   await expect(page.getByText('8,500,000 UZS').first()).toBeVisible();
   await add(page, 'Expense', '1250000', 'Groceries', 'Bazaar');
   await add(page, 'Expense', '45000', 'Cafes');
-  await expect(page.locator('.balance__value')).toHaveText('7,205,000 UZS');
-  await expect(page.locator('.compare .figure')).toHaveText(['8,500,000 UZS', '1,295,000 UZS', '7,205,000 UZS']);
-  await expect(page.getByText('You spent 15% of your income')).toBeVisible();
+  await expect(page.locator('.balance__value')).toHaveText('7,205,000');
+  await expect(page.locator('.balance__month strong')).toHaveText(['+8,500,000', '−1,295,000']);
+  await go(page, 'Stats');
+  await expect(page.locator('.stat .figure')).toHaveText(['8,500,000 UZS', '1,295,000 UZS', '7,205,000 UZS']);
+  await expect(page.getByText('85% of your income')).toBeVisible();
+  await expect(page.locator('.split__names')).toHaveText('Groceries 15%Cafes <1%');
   await noSideScroll(page);
 
   // Edit from the history
   await go(page, 'Expenses');
   await expect(page.getByText('2 records')).toBeVisible();
-  await page.getByRole('button', { name: /Edit: Bazaar/ }).click();
+  await page.getByRole('button', { name: /Details: .*Bazaar/ }).click();
+  await expect(sheet(page).getByText('−1,250,000 UZS')).toBeVisible();
+  await expect(sheet(page).getByRole('definition').filter({ hasText: 'Groceries' })).toBeVisible();
+  await expect(sheet(page).getByLabel('Amount')).toHaveCount(0);
+  await sheet(page).getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(sheet(page).getByLabel('Amount')).toHaveValue('1,250,000');
   await sheet(page).getByLabel('Amount').fill('1000000');
   await sheet(page).getByRole('button', { name: 'Save' }).click();
@@ -55,7 +83,7 @@ test('a full life of an account', async ({ page, browser }) => {
   await noSideScroll(page);
 
   // Delete, after thinking twice
-  await page.getByRole('button', { name: /Edit: Cafes/ }).click();
+  await edit(page, /Details: Cafes/);
   await sheet(page).getByRole('button', { name: 'Delete' }).click();
   await sheet(page).getByRole('button', { name: 'Cancel' }).click();
   await sheet(page).getByRole('button', { name: 'Delete' }).click();
@@ -63,19 +91,19 @@ test('a full life of an account', async ({ page, browser }) => {
   await expect(page.locator('.page-head__total')).toContainText('1 record');
 
   await go(page, 'Income');
-  await page.getByRole('button', { name: /Edit: December salary/ }).click();
+  await edit(page, /Details: .*December salary/);
   await sheet(page).getByLabel('Amount').fill('9000000');
   await sheet(page).getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.page-head__total')).toContainText('9,000,000 UZS');
   await go(page, 'Overview');
-  await expect(page.locator('.balance__value')).toHaveText('8,000,000 UZS');
+  await expect(page.locator('.balance__value')).toHaveText('8,000,000');
 
   // Survives a reload, and is there on another device
   await page.reload();
-  await expect(page.locator('.balance__value')).toHaveText('8,000,000 UZS');
+  await expect(page.locator('.balance__value')).toHaveText('8,000,000');
   const other = await newPage(browser);
   await signIn(other, email);
-  await expect(other.locator('.balance__value')).toHaveText('8,000,000 UZS');
+  await expect(other.locator('.balance__value')).toHaveText('8,000,000');
   await other.context().close();
 
   // Sign out: the data is gone from the screen, also after going back
@@ -88,43 +116,47 @@ test('a full life of an account', async ({ page, browser }) => {
 
   // Somebody else on the same device starts from zero
   await register(page);
-  await expect(page.locator('.balance__value')).toHaveText('0 UZS');
+  await expect(page.locator('.balance__value')).toHaveText('0');
 });
 
-test('month and year switch, charts and their tables', async ({ page }) => {
+test('month and year switch, the chart and the grid of days', async ({ page }) => {
   const now = toDateString(new Date());
   const lastMonth = shiftPeriod('month', periodOf('month', now), -1);
   await register(page);
   await add(page, 'Income', '5000000', 'Salary', '', `${lastMonth}-01`);
   await add(page, 'Expense', '700000', 'Home', '', `${lastMonth}-01`);
   await add(page, 'Expense', '300000', 'Transport');
-  const figures = page.locator('.compare .figure');
+  await go(page, 'Stats');
+  const figures = page.locator('.stat .figure');
   await expect(figures).toHaveText(['0 UZS', '300,000 UZS', '300,000 UZS']);
   await expect(page.getByText('Overspent')).toBeVisible();
 
-  await page.getByRole('button', { name: 'Previous period' }).click();
+  await page.getByRole('button', { name: /^Pick a month/ }).click();
+  if (lastMonth.slice(0, 4) !== now.slice(0, 4)) await page.getByRole('button', { name: 'Previous year' }).click();
+  const name = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(`${lastMonth}-01T12:00:00`));
+  await page.getByRole('dialog').getByRole('button', { name }).click();
   await expect(figures).toHaveText(['5,000,000 UZS', '700,000 UZS', '4,300,000 UZS']);
-  await expect(page.locator('path.fill-income')).toHaveCount(1);
-  await expect(page.locator('path.fill-expense')).toHaveCount(1);
   await page.getByRole('button', { name: 'Back to now' }).click();
-  await expect(page.getByRole('button', { name: 'Next period' })).toBeDisabled();
+  await expect(figures.nth(1)).toHaveText('300,000 UZS');
 
   await page.getByRole('radio', { name: 'Year' }).check();
   const sameYear = lastMonth.slice(0, 4) === now.slice(0, 4);
   await expect(figures.nth(1)).toHaveText(sameYear ? '1,000,000 UZS' : '300,000 UZS');
 
-  // Keyboard reads the chart, and the table holds the same numbers
-  const chart = page.getByRole('group', { name: 'Pulse' });
+  // The keyboard reads the chart and the grid of days
+  const chart = page.getByRole('group', { name: 'Spending pace' });
   await chart.focus();
   await page.keyboard.press('ArrowRight');
   await expect(chart.getByText('January')).toBeVisible();
-  await page.getByRole('button', { name: 'Pulse: Show as table' }).click();
-  await expect(page.getByRole('region', { name: 'Pulse' }).getByRole('row').last()).toContainText('300,000');
+  await page.getByRole('group', { name: /Spending day by day/ }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.daygrid__foot')).toContainText('Today: 300,000 UZS');
 });
 
 test('own categories, filters and search', async ({ page }) => {
   await register(page);
   await page.goto('/categories');
+  await page.getByRole('radio', { name: 'Expenses' }).check();
   await page.getByRole('button', { name: 'New category' }).click();
   await sheet(page).getByRole('button', { name: 'Save' }).click();
   await expect(sheet(page).getByText('Enter a name.')).toBeVisible();
@@ -137,19 +169,46 @@ test('own categories, filters and search', async ({ page }) => {
 
   await add(page, 'Expense', '90000', 'Pets', 'Cat food');
   await add(page, 'Expense', '20000', 'Transport', 'Metro');
+
+  // A category can also be made without leaving the record
+  await openAdd(page);
+  await page.getByLabel('Amount').fill('5000');
+  await sheet(page).getByRole('button', { name: 'New category' }).click();
+  const inner = page.getByRole('dialog', { name: 'New category' });
+  await inner.getByLabel('Name').fill('Books');
+  await inner.getByRole('button', { name: 'Save' }).click();
+  await expect(inner).toBeHidden();
+  await expect(page.getByRole('radio', { name: 'Books' })).toBeChecked();
+  await expect(page.getByLabel('Amount')).toHaveValue('5,000');
+
+  // Rename it and delete it in the same place; the record falls back to "Other"
+  await page.getByRole('button', { name: 'Edit categories' }).click();
+  await page.getByRole('button', { name: 'Edit: Books' }).click();
+  const edit = page.getByRole('dialog', { name: 'Edit category' });
+  await edit.getByLabel('Name').fill('Comics');
+  await edit.getByRole('button', { name: 'Save' }).click();
+  await expect(edit).toBeHidden();
+  await page.getByRole('button', { name: 'Edit: Comics' }).click();
+  await edit.getByRole('button', { name: 'Delete' }).click();
+  await edit.getByRole('button', { name: 'Delete' }).click();
+  await expect(page.getByRole('button', { name: 'Edit: Comics' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('.choice input:checked')).toHaveCount(0);
+  await sheet(page).getByRole('button', { name: 'Close' }).click();
   await go(page, 'Expenses');
   await page.getByLabel('Search notes and categories').fill('pet');
-  await expect(page.locator('.row')).toHaveCount(1);
+  await expect(page.locator('.record')).toHaveCount(1);
   await expect(page.locator('.page-head__total')).toContainText('90,000 UZS');
   await page.getByLabel('Search notes and categories').fill('nothing like this');
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  await expect(page.locator('.row')).toHaveCount(2);
-  await page.getByLabel('Category').selectOption({ label: 'Transport' });
-  await expect(page.locator('.row')).toHaveCount(1);
+  await expect(page.locator('.record')).toHaveCount(2);
+  await page.getByRole('combobox', { name: 'Category' }).selectOption({ label: 'Transport' });
+  await expect(page.locator('.record')).toHaveCount(1);
   await page.getByLabel('Period').selectOption({ label: 'Last month' });
   await expect(page.getByText('Nothing matches these filters')).toBeVisible();
 
   await page.goto('/categories');
+  await page.getByRole('radio', { name: 'Expenses' }).check();
   await page.getByRole('button', { name: /Pets/ }).click();
   await sheet(page).getByRole('button', { name: 'Delete' }).click();
   await expect(sheet(page).getByText('1 record will become uncategorized')).toBeVisible();
@@ -182,8 +241,8 @@ test('forms explain mistakes', async ({ page }) => {
   await sheet(page).getByRole('button', { name: 'Add expense' }).click();
   await expect(sheet(page)).toBeHidden();
 
-  await expect(page.locator('.balance__value')).toHaveText('−1,250,000 UZS');
-  await expect(page.locator('.row')).toHaveCount(1);
+  await expect(page.locator('.balance__value')).toHaveText('−1,250,000');
+  await expect(page.locator('.record')).toHaveCount(1);
   await page.waitForLoadState('networkidle');
   await page.context().clearCookies();
   await openAdd(page);
@@ -197,20 +256,22 @@ test('forms explain mistakes', async ({ page }) => {
 test('settings: name, theme, password, deleting the account', async ({ page }) => {
   const email = await register(page);
   await go(page, 'Settings');
-  await page.getByLabel('Name').fill('Aziza Karimova');
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: /^Full name/ }).click();
+  await sheet(page).getByLabel('Full name').fill('Aziza Karimova');
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-  await page.getByRole('radio', { name: 'Dark' }).check();
+  await page.getByRole('combobox', { name: 'Theme' }).selectOption({ label: 'Dark' });
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await expect(page.getByLabel('Name')).toHaveValue('Aziza Karimova');
+  await expect(page.getByRole('button', { name: /^Full name/ })).toContainText('Aziza Karimova');
 
-  await page.getByLabel('Current password').fill('not this one');
-  await page.getByLabel('New password').fill('another password 7');
-  await page.getByRole('button', { name: 'Change password' }).click();
+  await page.getByRole('button', { name: 'Password' }).click();
+  await sheet(page).getByLabel('Current password').fill('not this one');
+  await sheet(page).getByLabel('New password').fill('another password 7');
+  await sheet(page).getByRole('button', { name: 'Change password' }).click();
   await expect(page.getByText('Wrong password.')).toBeVisible();
-  await page.getByLabel('Current password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Change password' }).click();
+  await sheet(page).getByLabel('Current password').fill(PASSWORD);
+  await sheet(page).getByRole('button', { name: 'Change password' }).click();
   await expect(page.getByText('Password changed.')).toBeVisible();
 
   await page.getByRole('button', { name: 'Delete account' }).click();
@@ -263,13 +324,124 @@ test('the calendar picks a day, by hand and by keyboard', async ({ page }) => {
   await calendar.getByRole('button', { name: 'Today' }).click();
   await expect(date).toHaveValue(now);
   await form.getByRole('button', { name: 'Add expense' }).click();
-  await expect(page.locator('.row[data-fresh]')).toHaveCount(1);
+  await expect(page.locator('.record[data-fresh]')).toHaveCount(1);
   await expect(page.locator('.sheet-ghost')).toHaveCount(0);
+});
+
+test('the balance can be covered', async ({ page }) => {
+  await register(page);
+  await add(page, 'Income', '750000', 'Salary');
+  const value = page.locator('.balance__value');
+  await expect(value).toHaveText('750,000');
+  await page.getByRole('button', { name: 'Hide balance' }).click();
+  await expect(value).toHaveText('••••••');
+  await expect(page.locator('.balance')).not.toContainText('750,000');
+  await page.reload();
+  await expect(value).toHaveText('••••••');
+  await page.getByRole('button', { name: 'Show balance' }).click();
+  await expect(value).toHaveText('750,000');
 });
 
 test('an unknown address leads back', async ({ page }) => {
   await register(page);
   await page.goto('/nothing-here');
-  await page.getByRole('link', { name: 'Go to overview' }).click();
+  await expect(page.getByText('Page not found')).toBeVisible();
+  await noSideScroll(page);
+  await page.getByRole('main').getByRole('link', { name: 'Pulsora' }).click();
   await expect(page.getByRole('heading', { name: 'Start with one record' })).toBeVisible();
+  await page.goto('/nothing-here');
+  await page.getByRole('link', { name: 'Go back' }).click();
+  await expect(page).toHaveURL(/\/$/);
+});
+
+test('another currency: the rate, every sum, the way back, and a second device', async ({ page, browser }) => {
+  const email = await register(page);
+  await add(page, 'Income', '12000000', 'Salary');
+  await add(page, 'Expense', '50000.33', 'Groceries', 'Bazaar');
+  const value = page.locator('.balance__value');
+  await expect(value).toHaveText('11,949,999.67');
+  const other = await newPage(browser);
+  await signIn(other, email);
+  await expect(other.locator('.balance__value')).toHaveText('11,949,999.67');
+
+  const choose = async (code: string) => {
+    await go(page, 'Settings');
+    await page.getByRole('button', { name: /^Currency/ }).click();
+    await sheet(page).getByRole('radio', { name: code }).check();
+  };
+  await choose('USD');
+  await expect(sheet(page).getByText('1 USD = 12,000 UZS')).toBeVisible();
+  await noSideScroll(page);
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Now in USD')).toBeVisible();
+  await go(page, 'Overview');
+  await expect(value).toHaveText('$995.83');
+  await expect(page.locator('.balance__currency')).toHaveText('USD');
+  await expect(page.locator('.record__amount')).toHaveText(['−4.17 USD', '+1,000 USD']);
+
+  // The other device is still open in UZS: the name of the currency changes together with the sums
+  await go(other, 'Expenses');
+  await expect(other.locator('.page-head__total')).toContainText('4.17 USD');
+  await go(other, 'Overview');
+  await expect(other.locator('.balance__currency')).toHaveText('USD');
+  await other.context().close();
+
+  await choose('UZS');
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Now in UZS')).toBeVisible();
+  await go(page, 'Overview');
+  await expect(value).toHaveText('11,949,999.67');
+});
+
+test('without exchange rates nothing changes', async ({ page }) => {
+  await register(page);
+  await page.route('**/api/me/rates', (route) => route.fulfill({ status: 503, json: { error: 'rates_unavailable' } }));
+  await page.route('**/api/me', (route) => route.fulfill({ status: 503, json: { error: 'rates_unavailable' } }));
+  await go(page, 'Settings');
+  await page.getByRole('button', { name: /^Currency/ }).click();
+  await sheet(page).getByRole('radio', { name: 'EUR' }).check();
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await expect(sheet(page).getByText('Exchange rates are not available right now.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('button', { name: /^Currency/ })).toContainText('UZS');
+});
+
+test('the picture of the account can be changed', async ({ page }) => {
+  await register(page);
+  await go(page, 'Settings');
+  await page.getByRole('button', { name: 'Choose your icon' }).click();
+  await sheet(page).getByRole('button', { name: 'Random' }).click();
+  await sheet(page).getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Saved', { exact: true })).toBeVisible();
+  await noSideScroll(page);
+});
+
+test('the privacy policy opens with and without an account', async ({ page }) => {
+  await page.goto('/privacy');
+  await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
+  const part = page.locator('details').filter({ hasText: 'What we keep' });
+  await part.locator('summary').click();
+  await expect(part.getByText('never asks for card numbers')).toBeVisible();
+  await expect(page.getByRole('link', { name: /Write on Telegram/ })).toHaveAttribute('href', 'https://t.me/asrorshef');
+  await noSideScroll(page);
+  await register(page);
+  await go(page, 'Settings');
+  await page.getByRole('link', { name: 'Privacy policy' }).click();
+  await expect(page).toHaveURL(/privacy$/);
+  const back = page.getByRole('link', { name: 'Back', exact: true });
+  if (await back.isVisible()) await back.click();
+  else await page.goBack();
+  await expect(page).toHaveURL(/settings$/);
+});
+
+test('a page that breaks says so instead of going blank', async ({ page }) => {
+  await register(page);
+  await page.route('**/api/transactions?*', (route) => route.fulfill({ json: { items: [{ id: 'x', type: 'expense', amount: 1, date: null }], nextCursor: null, total: { count: 1, amount: 1 } } }));
+  await page.goto('/expenses');
+  await expect(page.getByText('This page stopped working. Your records are safe.')).toBeVisible();
+  await page.unroute('**/api/transactions?*');
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(page.getByText('No expenses yet')).toBeVisible();
+  // The crash above was on purpose.
+  problems.get(page)!.length = 0;
 });

@@ -1,8 +1,9 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import { account } from './account';
 import { categories } from './categories';
 import type { AppEnv } from './env';
-import { fail, protectWrites, requireUser } from './http';
+import { fail, protectWrites, requireUser, tellCurrency } from './http';
 import { summary } from './summary';
 import { transactions } from './transactions';
 
@@ -14,11 +15,13 @@ app.use('*', async (c, next) => {
   c.header('X-Content-Type-Options', 'nosniff');
 });
 app.use('*', protectWrites);
+// Counts what really arrives: a request does not have to state its length.
+app.use('*', bodyLimit({ maxSize: 10_000, onError: (c) => fail(c, 413, 'invalid_request') }));
 
 app.route('/', account);
 for (const path of ['/transactions', '/categories', '/summary']) {
-  app.use(path, requireUser);
-  app.use(`${path}/*`, requireUser);
+  app.use(path, requireUser, tellCurrency);
+  app.use(`${path}/*`, requireUser, tellCurrency);
 }
 app.route('/transactions', transactions);
 app.route('/categories', categories);

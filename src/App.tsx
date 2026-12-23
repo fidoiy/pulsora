@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
+import { Component, useEffect, type ReactNode } from 'react';
+import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { Layout } from './components/Layout';
 import { LoadError } from './components/ui';
 import { I18nProvider, useI18n } from './i18n';
@@ -8,18 +8,13 @@ import { SessionProvider, useSession } from './lib/session';
 import { Auth } from './pages/Auth';
 import { Categories } from './pages/Categories';
 import { History } from './pages/History';
+import { NotFound, Privacy, PublicFrame } from './pages/Info';
 import { Overview } from './pages/Overview';
 import { Settings } from './pages/Settings';
+import { Stats } from './pages/Stats';
 
-function NotFound() {
-  const { t } = useI18n();
-  return (
-    <div className="empty">
-      <h1>{t('notFound.title')}</h1>
-      <Link href="/" className="btn btn--line">{t('notFound.back')}</Link>
-    </div>
-  );
-}
+/** Pages of the app; without an account they lead to the sign-in, any other address does not exist. */
+const PRIVATE = ['/', '/income', '/expenses', '/stats', '/categories', '/settings'];
 
 function PageTitle() {
   const { t } = useI18n();
@@ -27,22 +22,35 @@ function PageTitle() {
   const [path] = useLocation();
   useEffect(() => {
     const titles: Record<string, string> = user
-      ? { '/': t('nav.overview'), '/income': t('nav.income'), '/expenses': t('nav.expenses'), '/categories': t('nav.categories'), '/settings': t('nav.settings') }
-      : { '/login': t('auth.signIn'), '/register': t('auth.register') };
-    document.title = `${titles[path] ?? t('app.tagline')} · ${t('app.name')}`;
+      ? { '/privacy': t('privacy.title'), '/': t('nav.overview'), '/income': t('nav.income'), '/expenses': t('nav.expenses'), '/categories': t('nav.categories'), '/stats': t('nav.stats'), '/settings': t('nav.settings') }
+      : { '/privacy': t('privacy.title'), '/login': t('auth.signIn'), '/register': t('auth.register') };
+    document.title = `${titles[path] ?? t(PRIVATE.includes(path) ? 'app.tagline' : 'notFound.title')} · ${t('app.name')}`;
   }, [path, t, user]);
   return null;
 }
 
+/** A mistake in one page must not leave an empty screen. */
+class Crash extends Component<{ children: ReactNode }, { crashed: boolean }> {
+  override state = { crashed: false };
+  static getDerivedStateFromError() {
+    return { crashed: true };
+  }
+  override render() {
+    return this.state.crashed ? <LoadError code="crashed" onRetry={() => window.location.reload()} /> : this.props.children;
+  }
+}
+
 function Pages() {
   const { user, error, retry } = useSession();
+  const [path] = useLocation();
   if (user === undefined) return error ? <LoadError code={error} onRetry={retry} /> : null;
   if (user === null) {
+    // One window for both, so only its form changes.
+    if (path === '/login' || path === '/register') return <Auth mode={path === '/login' ? 'login' : 'register'} />;
     return (
       <Switch>
-        <Route path="/login"><Auth key="login" mode="login" /></Route>
-        <Route path="/register"><Auth key="register" mode="register" /></Route>
-        <Route><Redirect to="/login" replace /></Route>
+        <Route path="/privacy"><PublicFrame><Privacy /></PublicFrame></Route>
+        <Route>{PRIVATE.includes(path) ? <Redirect to="/login" replace /> : <PublicFrame><NotFound /></PublicFrame>}</Route>
       </Switch>
     );
   }
@@ -54,8 +62,10 @@ function Pages() {
           <Route path="/"><Overview /></Route>
           <Route path="/income"><History key="income" type="income" /></Route>
           <Route path="/expenses"><History key="expense" type="expense" /></Route>
+          <Route path="/stats"><Stats /></Route>
           <Route path="/categories"><Categories /></Route>
           <Route path="/settings"><Settings /></Route>
+          <Route path="/privacy"><Privacy /></Route>
           <Route path="/login"><Redirect to="/" replace /></Route>
           <Route path="/register"><Redirect to="/" replace /></Route>
           <Route><NotFound /></Route>
@@ -70,7 +80,7 @@ function Localized() {
   return (
     <I18nProvider locale={user?.locale ?? 'en'}>
       <PageTitle />
-      <Pages />
+      <Crash><Pages /></Crash>
     </I18nProvider>
   );
 }

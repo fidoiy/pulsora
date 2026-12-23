@@ -1,10 +1,12 @@
 import { Hono, type Context } from 'hono';
+import { parseAvatar, randomAvatar } from '../shared/avatars';
 import { DEFAULT_CATEGORIES } from '../shared/categories';
-import { CURRENCIES, DEFAULT_CURRENCY } from '../shared/money';
+import { conversionFactor, CURRENCIES, DEFAULT_CURRENCY, MAX_AMOUNT } from '../shared/money';
 import type { User } from '../shared/types';
 import { checkEmail, checkName, normalizeEmail } from '../shared/validation';
 import type { AppEnv } from './env';
 import { fail, readBody, requireUser } from './http';
+import { readRates } from './rates';
 import {
   allowAttempt, clearAttempts, clearCookie, clientIp, hashKey, isKey, randomHex, readSession, removeExpired, sameHash, sha256,
   startSession,
@@ -29,7 +31,7 @@ account.post('/auth/register', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
 
-  const user: User = { id: crypto.randomUUID(), email, name, currency: DEFAULT_CURRENCY, locale: 'en' };
+  const user: User = { id: crypto.randomUUID(), email, name, avatar: randomAvatar(), currency: DEFAULT_CURRENCY, locale: 'en' };
   const salt = randomHex(16);
   const now = Date.now();
   const defaults = DEFAULT_CATEGORIES.map((category, position) => ({ ...category, position, id: crypto.randomUUID() }));
@@ -37,8 +39,8 @@ account.post('/auth/register', async (c) => {
     // One batch is one transaction: an account never exists without its categories.
     await c.env.DB.batch([
       c.env.DB.prepare(
-        'INSERT INTO users (id, email, name, salt, password_hash, currency, locale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      ).bind(user.id, email, name, salt, await hashKey(salt, body.key), user.currency, user.locale, now),
+        'INSERT INTO users (id, email, name, avatar, salt, password_hash, currency, locale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(user.id, email, name, user.avatar, salt, await hashKey(salt, body.key), user.currency, user.locale, now),
       c.env.DB.prepare(
         `INSERT INTO categories (id, user_id, type, slug, icon, color, position, created_at)
          SELECT value ->> 'id', ?1, value ->> 'type', value ->> 'slug', value ->> 'icon', value ->> 'color', value ->> 'position', ?2
@@ -64,7 +66,7 @@ account.post('/auth/login', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
   const row = await db
-    .prepare('SELECT id, email, name, currency, locale, salt, password_hash FROM users WHERE email = ?')
+    .prepare('SELECT id, email, name, avatar, currency, locale, salt, password_hash FROM users WHERE email = ?')
     .bind(email)
     .first<User & { salt: string; password_hash: string }>();
   // Hash even for an unknown address, so the answer takes the same time.
@@ -90,26 +92,60 @@ account.get('/session', async (c) => c.json({ user: (await readSession(c))?.user
 account.use('/me/*', requireUser);
 account.use('/me', requireUser);
 
+account.get('/me/rates', async (c) => {
+  const rates = await readRates(c.env.DB);
+  return rates ? c.json(rates) : fail(c, 503, 'rates_unavailable');
+});
+
 account.patch('/me', async (c) => {
   const body = await readBody(c);
-  const user = { ...c.var.user };
+  const { user } = c.var;
+  // Only what was sent is written: another device may be changing something else at the same moment.
+  const change: Partial<Record<'name' | 'avatar' | 'currency' | 'locale', string>> = {};
   if (body.name !== undefined) {
-    user.name = typeof body.name === 'string' ? body.name.trim() : '';
-    const error = checkName(user.name);
+    change.name = typeof body.name === 'string' ? body.name.trim() : '';
+    const error = checkName(change.name);
     if (error) return fail(c, 400, error, 'name');
+  }
+  if (body.avatar !== undefined) {
+    if (body.avatar !== '' && !parseAvatar(body.avatar)) return fail(c, 400, 'invalid_request', 'avatar');
+    change.avatar = body.avatar as string;
   }
   if (body.currency !== undefined) {
     if (typeof body.currency !== 'string' || !Object.hasOwn(CURRENCIES, body.currency)) return fail(c, 400, 'invalid_request', 'currency');
-    user.currency = body.currency;
+    if (body.currency !== user.currency) change.currency = body.currency;
   }
   if (body.locale !== undefined) {
     if (typeof body.locale !== 'string' || !/^[a-z]{2}$/.test(body.locale)) return fail(c, 400, 'invalid_request', 'locale');
-    user.locale = body.locale;
+    change.locale = body.locale;
   }
-  await c.env.DB.prepare('UPDATE users SET name = ?, currency = ?, locale = ? WHERE id = ?')
-    .bind(user.name, user.currency, user.locale, user.id)
-    .run();
-  return c.json({ user });
+  const changes = [
+    c.env.DB.prepare(
+      `UPDATE users SET name = COALESCE(?1, name), avatar = COALESCE(?2, avatar), currency = COALESCE(?3, currency), locale = COALESCE(?4, locale)
+       WHERE id = ?5 RETURNING id, email, name, avatar, currency, locale`,
+    ).bind(change.name ?? null, change.avatar ?? null, change.currency ?? null, change.locale ?? null, user.id),
+  ];
+  if (change.currency) {
+    const currency = change.currency;
+    const rates = await readRates(c.env.DB);
+    if (!rates) return fail(c, 503, 'rates_unavailable', 'currency');
+    const factors = JSON.stringify(Object.fromEntries(Object.keys(CURRENCIES).map((from) => [from, conversionFactor(rates.uzs, from, currency)])));
+    const tooBig = await c.env.DB.prepare(
+      `SELECT 1 FROM transactions, json_each(?1) AS factor
+       WHERE user_id = ?2 AND origin_currency = factor.key AND origin_amount * factor.value > ?3 LIMIT 1`,
+    ).bind(factors, user.id, MAX_AMOUNT).first();
+    if (tooBig) return fail(c, 400, 'conversion_too_big', 'currency');
+    // Always from what was typed, so rounding never adds up and the way back is exact.
+    changes.push(
+      c.env.DB.prepare(
+        `UPDATE transactions SET currency = ?3, amount = CASE WHEN origin_currency = ?3 THEN origin_amount
+           ELSE MAX(1, CAST(ROUND(origin_amount * factor.value) AS INTEGER)) END
+         FROM json_each(?1) AS factor WHERE user_id = ?2 AND origin_currency = factor.key`,
+      ).bind(factors, user.id, currency),
+    );
+  }
+  const [saved] = await c.env.DB.batch<User>(changes);
+  return c.json({ user: saved!.results[0] });
 });
 
 /** Asks for the password again before anything irreversible. */

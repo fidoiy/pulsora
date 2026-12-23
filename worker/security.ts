@@ -53,7 +53,7 @@ export async function readSession(c: Context<AppEnv>): Promise<{ user: User; tok
   const tokenHash = await sha256(token);
   const now = Date.now();
   const row = await c.env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.currency, u.locale, s.expires_at
+    `SELECT u.id, u.email, u.name, u.avatar, u.currency, u.locale, s.expires_at
      FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ?`,
   )

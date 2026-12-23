@@ -13,6 +13,11 @@ export const setSignedOutHandler = (handler: () => void) => {
   onSignedOut = handler;
 };
 
+let onCurrency = (_currency: string) => {};
+export const setCurrencyHandler = (handler: (currency: string) => void) => {
+  onCurrency = handler;
+};
+
 export async function api<T = void>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
   const { method = 'GET', body, signal } = options;
   const init: RequestInit = { method, credentials: 'same-origin', signal };
@@ -27,6 +32,8 @@ export async function api<T = void>(path: string, options: { method?: string; bo
     if (signal?.aborted) throw error;
     throw new ApiError('network', 0);
   }
+  const currency = response.headers.get('x-currency');
+  if (currency) onCurrency(currency);
   if (response.status === 204) return undefined as T;
   const data = (await response.json().catch(() => null)) as { error?: string; field?: string } | null;
   if (!response.ok || !data) {

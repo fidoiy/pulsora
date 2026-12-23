@@ -1,6 +1,7 @@
-import { Check, Eye, EyeOff } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { ArrowDownRight, ArrowUpRight, Check, Eye, EyeOff } from 'lucide-react';
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
+import { useData } from '../lib/data';
 
 export function Button({
   variant = 'solid', busy, busyLabel, children, className = '', ...props
@@ -12,16 +13,18 @@ export function Button({
   );
 }
 
-type FieldProps = ComponentProps<'input'> & { label: string; error?: string | null; hint?: string; trailing?: ReactNode };
+/** With an icon inside the field, the label is the text of the empty field and is only read aloud. */
+type FieldProps = ComponentProps<'input'> & { label: string; error?: string | null; hint?: string; icon?: ReactNode; trailing?: ReactNode };
 
-export function Field({ label, error, hint, trailing, ...props }: FieldProps) {
+export function Field({ label, error, hint, icon, trailing, ...props }: FieldProps) {
   const id = useId();
   const note = error ?? hint;
   return (
-    <div className="field">
-      <label htmlFor={id}>{label}</label>
+    <div className="field" data-filled={icon ? '' : undefined}>
+      <label htmlFor={id} className={icon ? 'sr-only' : undefined}>{label}</label>
       <div className="field__box">
-        <input id={id} aria-invalid={error ? true : undefined} aria-describedby={note ? `${id}-note` : undefined} {...props} />
+        {icon}
+        <input id={id} placeholder={icon ? label : undefined} aria-invalid={error ? true : undefined} aria-describedby={note ? `${id}-note` : undefined} {...props} />
         {trailing}
       </div>
       {note && <p id={`${id}-note`} className={error ? 'field__error' : 'field__hint'}>{note}</p>}
@@ -50,7 +53,7 @@ export function PasswordField(props: Omit<FieldProps, 'type' | 'trailing'>) {
 /** One choice out of a few, always visible. Real radio buttons, so arrow keys work. */
 export function Segmented<T extends string>({
   label, value, options, onChange,
-}: { label: string; value: T; options: { value: T; label: string }[]; onChange: (value: T) => void }) {
+}: { label: string; value: T; options: { value: T; label: string; icon?: ReactNode }[]; onChange: (value: T) => void }) {
   const name = useId();
   return (
     <fieldset className="segmented" style={{ '--count': options.length, '--index': options.findIndex((o) => o.value === value) } as object}>
@@ -59,11 +62,76 @@ export function Segmented<T extends string>({
       {options.map((option) => (
         <label key={option.value}>
           <input type="radio" name={name} checked={option.value === value} onChange={() => onChange(option.value)} />
-          <span>{option.label}</span>
+          <span>{option.icon}{option.label}</span>
         </label>
       ))}
     </fieldset>
   );
+}
+
+/** An arrow in a small circle, for a change against the period before. Green is good news, red is not. */
+export function Trend({ up, good, children }: { up: boolean; good: boolean; children?: ReactNode }) {
+  const Icon = up ? ArrowUpRight : ArrowDownRight;
+  return <span className="trend" data-good={good}><i aria-hidden="true"><Icon size={11} strokeWidth={3} /></i>{children}</span>;
+}
+
+/** The digits a wheel passes on its way, one per line, and where it starts and stops. */
+function wheel(old: number, next: number, down: boolean, turn: boolean) {
+  const steps = ((down ? old - next : next - old) + 10) % 10 + (turn ? 10 : 0);
+  const digits = Array.from({ length: steps + 1 }, (_, i) => (down ? next + i : old + i) % 10);
+  return { strip: digits.join('\n'), from: down ? 0 - steps : 0, to: down ? 0 : 0 - steps };
+}
+
+/**
+ * A number like the counter of a meter: every digit is a wheel that turns to its place, the last one stops last.
+ * The first time it comes up from zero; after that only the digits that changed turn, up or down with the sum.
+ * The page always holds the final number as text, the wheels are only drawn over it.
+ */
+export function Count({ text, id }: { text: string; id: string }) {
+  const { counted } = useData();
+  const [state, setState] = useState(() => ({ text, from: counted.get(id) ?? '', moving: counted.get(id) !== text }));
+  if (state.text !== text) setState({ text, from: state.text, moving: true });
+  useEffect(() => {
+    counted.set(id, text);
+    if (!state.moving) return;
+    const timer = window.setTimeout(() => setState((now) => ({ ...now, moving: false })), 1300);
+    return () => window.clearTimeout(timer);
+  }, [counted, id, text, state]);
+  if (!state.moving) return <bdi className="count">{text}</bdi>;
+
+  const old = state.from.replace(/\D/g, '');
+  const next = text.replace(/\D/g, '');
+  const down = Number(old) > Number(next);
+  const before = old.slice(-next.length).padStart(next.length, '0');
+  let place = -1;
+  // Only the balance winds up all the way; other sums appear while someone is about to read them.
+  const slow = !old && id === 'balance';
+  return (
+    <bdi className="count" data-slow={slow || undefined}>
+      {[...text].map((char, i) => {
+        if (!/\d/.test(char)) return <bdi key={i}>{char}</bdi>;
+        place++;
+        const first = slow && place >= next.length - 3;
+        if (!first && before[place] === char) return <bdi key={i}>{char}</bdi>;
+        const { strip, from, to } = wheel(Number(before[place]), Number(char), down, first);
+        return <bdi key={`${i}${text}`} className="wheel" data-strip={strip} style={{ '--from': from, '--to': to, '--place': place } as object}>{char}</bdi>;
+      })}
+    </bdi>
+  );
+}
+
+/** A heading whose words come up one after another. */
+export function Words({ text, from = 0 }: { text: string; from?: number }) {
+  return text.split(' ').map((word, i) => <Fragment key={`${i}${word}`}>{i > 0 && ' '}<span className="word" style={{ animationDelay: `calc(${(from + i) * 45}ms * var(--pace))` }}>{word}</span></Fragment>);
+}
+
+/** A formatted amount with the part after the point a little quieter. */
+export function Amount({ text, count }: { text: string; /** Names the number, so it counts only when it changes */ count?: string }) {
+  const at = text.search(/[.,]\d\d(?!\d)/);
+  const whole = at < 0 ? text : text.slice(0, at);
+  const cents = at < 0 ? '' : text.slice(at, at + 3);
+  if (count) return <><Count id={count} text={whole} />{cents && <small className="cents"><Count id={`${count}-cents`} text={cents} /></small>}</>;
+  return at < 0 ? text : <>{whole}<small className="cents">{cents}</small>{text.slice(at + 3)}</>;
 }
 
 export function Select({
@@ -87,6 +155,7 @@ function leave(dialog: HTMLDialogElement) {
   ghost.setAttribute('aria-hidden', 'true');
   const panel = document.createElement('div');
   panel.className = 'sheet-ghost__panel';
+  if ('dock' in dialog.dataset) panel.dataset.dock = '';
   Object.assign(panel.style, { left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` });
   panel.append(...[...dialog.children].map((child) => child.cloneNode(true)));
   panel.querySelectorAll('[id]').forEach((element) => element.removeAttribute('id'));
@@ -99,15 +168,36 @@ function leave(dialog: HTMLDialogElement) {
 }
 
 /** A modal: rises from the bottom on phones, sits in the middle on larger screens. */
-export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Sheet({ title, action, dock, onClose, children }: {
+  title: string;
+  /** A button beside the one that closes the window */
+  action?: ReactNode;
+  /** On a phone the bar at the bottom turns into the button of this window */
+  dock?: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
   const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
   const pressedOutside = useRef(false);
   const titleId = useId();
+  // With its button in the bar the window fills the screen, and the empty room around the card counts as outside.
+  const outside = (target: EventTarget) => target === ref.current || (Boolean(dock) && (target as Element).className === 'sheet__panel');
   // A layout effect, because the way out needs the dialog while it is still on the page.
   useLayoutEffect(() => {
     const dialog = ref.current!;
+    const opener = document.activeElement?.closest('[data-morph]')?.getBoundingClientRect();
     if (!dialog.open) dialog.showModal();
+    if (opener) {
+      // Offsets, not the rectangle, because the way in may already be moving the dialog.
+      const x = opener.left + opener.width / 2 - dialog.offsetLeft;
+      const y = opener.top + opener.height / 2 - dialog.offsetTop;
+      const reach = Math.hypot(Math.max(x, dialog.offsetWidth - x), Math.max(y, dialog.offsetHeight - y));
+      dialog.style.setProperty('--from-x', `${x}px`);
+      dialog.style.setProperty('--from-y', `${y}px`);
+      dialog.style.setProperty('--reach', `${Math.ceil(reach)}px`);
+      dialog.dataset.from = '';
+    }
     return () => {
       leave(dialog);
       dialog.close();
@@ -117,6 +207,7 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
     <dialog
       ref={ref}
       className="sheet"
+      data-dock={dock ? '' : undefined}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
@@ -124,12 +215,13 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
       }}
       // Close only when the press both starts and ends outside, so selecting text never closes the form.
       // An open calendar takes the first press outside for itself.
-      onPointerDown={(event) => (pressedOutside.current = event.target === ref.current && !ref.current!.querySelector('[popover]:popover-open'))}
-      onClick={(event) => pressedOutside.current && event.target === ref.current && onClose()}
+      onPointerDown={(event) => (pressedOutside.current = outside(event.target) && !ref.current!.querySelector('[popover]:popover-open'))}
+      onClick={(event) => pressedOutside.current && outside(event.target) && onClose()}
     >
       <div className="sheet__panel">
         <header className="sheet__head">
           <h2 id={titleId}>{title}</h2>
+          {action}
           <button type="button" className="round-btn" aria-label={t('common.close')} onClick={onClose}>
             <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
           </button>

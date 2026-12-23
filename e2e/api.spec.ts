@@ -36,7 +36,7 @@ test('every private address refuses strangers', async ({ playwright }) => {
   for (const [method, path] of [
     ['GET', '/transactions'], ['POST', '/transactions'], ['PUT', '/transactions/x'], ['DELETE', '/transactions/x'],
     ['GET', '/categories'], ['POST', '/categories'], ['PUT', '/categories/x'], ['DELETE', '/categories/x'],
-    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['POST', '/me/password'],
+    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['POST', '/me/password'], ['GET', '/me/rates'],
   ] as const) {
     expect((await stranger.call(method, path)).status, `${method} ${path}`).toBe(401);
   }
@@ -58,6 +58,7 @@ test('one person can never see or touch the data of another', async ({ playwrigh
   expect(await b.call('POST', '/transactions', record({ categoryId: food.id }))).toMatchObject({ status: 400, body: { error: 'invalid_category' } });
   const summary = (await b.call('GET', `/summary?view=year&period=${today.slice(0, 4)}&today=${today}`)).body;
   expect(summary.allTime).toEqual({ income: 0, expense: 0 });
+  expect(summary.since).toBeNull();
 
   expect((await a.call('GET', '/transactions')).body.items).toMatchObject([{ id: mine.id, amount: 5000, note: 'secret', categoryId: food.id }]);
 });
@@ -107,6 +108,15 @@ test('monthly and yearly sums are exact', async ({ playwright }) => {
   const running = (await a.call('GET', '/summary?view=month&period=2025-03&today=2025-03-12')).body;
   expect(running.previous).toEqual({ income: 0, expense: 100_000 });
   expect(running.previousIsPartial).toBe(true);
+
+  const range = (await a.call('GET', `/summary?view=range&period=2025-02-25_2025-03-10&today=${today}`)).body;
+  expect(range.current).toEqual({ income: 15_000_000, expense: 1_100_001 });
+  expect(range.previous).toEqual({ income: 0, expense: 0 });
+  expect(range.series).toEqual([
+    { slot: 1, income: 0, expense: 900_000 }, { slot: 4, income: 7_000_000, expense: 0 },
+    { slot: 5, income: 8_000_000, expense: 0 }, { slot: 14, income: 0, expense: 200_001 },
+  ]);
+  expect((await a.call('GET', `/summary?view=range&period=2025-03-10_2025-02-25&today=${today}`)).status).toBe(400);
 
   const year = (await a.call('GET', `/summary?view=year&period=2025&today=${today}`)).body;
   expect(year.current).toEqual({ income: 15_500_000, expense: 3_200_001 });
@@ -182,4 +192,140 @@ test('pages are served with protective headers', async ({ request }) => {
   const headers = (await request.get(`${ORIGIN}/`)).headers();
   expect(headers['content-security-policy']).toContain("script-src 'self'");
   expect(headers['x-frame-options']).toBe('DENY');
+});
+
+test('a new currency converts every record, and the way back is exact', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  const amounts = async () => Object.fromEntries((await a.call('GET', '/transactions')).body.items.map((t: { note: string; amount: number; currency: string }) => [t.note, `${t.amount} ${t.currency}`]));
+  const all = async () => (await a.call('GET', `/summary?view=month&period=${today.slice(0, 7)}&today=${today}`)).body.allTime;
+  await a.call('POST', '/transactions', record({ type: 'income', amount: 1_200_000_000, note: 'salary' }));
+  await a.call('POST', '/transactions', record({ amount: 5_000_033, note: 'rent' }));
+  await a.call('POST', '/transactions', record({ amount: 1, note: 'tiny' }));
+
+  expect(await a.call('PATCH', '/me', { currency: 'USD' })).toMatchObject({ status: 200, body: { user: { currency: 'USD' } } });
+  // 12,000,000.00 / 12,000; 50,000.33 / 12,000 = 4.1667; nothing ever becomes zero
+  expect(await amounts()).toEqual({ salary: '100000 USD', rent: '417 USD', tiny: '1 USD' });
+  expect(await all()).toEqual({ income: 100_000, expense: 418 });
+
+  await a.call('POST', '/transactions', record({ amount: 2500, note: 'book', currency: 'USD' }));
+  const rent = (await a.call('GET', '/transactions?q=rent')).body.items[0];
+  await a.call('PUT', `/transactions/${rent.id}`, { ...rent, note: 'rent, December' });
+  const tiny = (await a.call('GET', '/transactions?q=tiny')).body.items[0];
+  await a.call('PUT', `/transactions/${tiny.id}`, { ...tiny, amount: 300 });
+
+  // Through other currencies and back: rounding does not add up, a new amount counts from the currency it was typed in
+  for (const currency of ['EUR', 'KZT', 'RUB', 'UZS']) expect((await a.call('PATCH', '/me', { currency })).status).toBe(200);
+  expect(await amounts()).toEqual({ salary: '1200000000 UZS', 'rent, December': '5000033 UZS', tiny: '3600000 UZS', book: '30000000 UZS' });
+  expect(await all()).toEqual({ income: 1_200_000_000, expense: 38_600_033 });
+});
+
+test('a currency is refused when it is unknown or the sums would not fit', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  for (const currency of ['XXX', '', 5, null, 'toString', '__proto__']) expect((await a.call('PATCH', '/me', { currency })).status, String(currency)).toBe(400);
+  await a.call('PATCH', '/me', { currency: 'USD' });
+  await a.call('POST', '/transactions', record({ amount: 100_000_000_000_000 }));
+  expect(await a.call('PATCH', '/me', { currency: 'UZS' })).toMatchObject({ status: 400, body: { error: 'conversion_too_big' } });
+  expect((await a.call('GET', '/session')).body.user.currency).toBe('USD');
+  expect((await a.call('GET', '/transactions')).body.items).toMatchObject([{ amount: 100_000_000_000_000, currency: 'USD' }]);
+});
+
+test('an amount typed in the old currency is never saved in the new one', async ({ playwright }) => {
+  const [phone, laptop] = await Promise.all([client(playwright), client(playwright)]);
+  const email = await phone.register();
+  await laptop.call('POST', '/auth/login', { email, key: key() });
+  const old = (await phone.call('POST', '/transactions', record({ amount: 6_000_000, currency: 'UZS' }))).body.transaction;
+  await laptop.call('PATCH', '/me', { currency: 'USD' });
+  expect(await phone.call('POST', '/transactions', record({ currency: 'UZS' }))).toMatchObject({ status: 409, body: { error: 'currency_changed' } });
+  expect(await phone.call('PUT', `/transactions/${old.id}`, old)).toMatchObject({ status: 409, body: { error: 'currency_changed' } });
+  const list = await phone.call('GET', '/transactions');
+  expect(list.body.items).toMatchObject([{ amount: 500, currency: 'USD' }]);
+  // How a page that is still open learns about the change
+  expect(list.headers['x-currency']).toBe('USD');
+});
+
+test('changes made at the same moment on two devices do not hide or lose records', async ({ playwright }) => {
+  const [phone, laptop] = await Promise.all([client(playwright), client(playwright)]);
+  const email = await phone.register();
+  await laptop.call('POST', '/auth/login', { email, key: key() });
+  let count = 0;
+  for (let i = 0; i < 12; i++) {
+    const currency = i % 2 ? 'UZS' : 'USD';
+    const [, , added] = await Promise.all([
+      laptop.call('PATCH', '/me', { currency }),
+      phone.call('PATCH', '/me', { name: `Name ${i}` }),
+      phone.call('POST', '/transactions', record({ amount: 1_200_000 })),
+    ]);
+    if (added.status === 201) count++;
+    const { user } = (await phone.call('GET', '/session')).body;
+    expect(user).toMatchObject({ currency, name: `Name ${i}` });
+    expect((await phone.call('GET', '/transactions')).body.total.count).toBe(count);
+  }
+});
+
+test('the search does not care about capitals, in any alphabet', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  const first = (await a.call('POST', '/transactions', record({ note: 'Базар Чорсу' }))).body.transaction;
+  await a.call('POST', '/transactions', record({ note: 'OʻZBEKISTON Taxi' }));
+  const found = async (q: string) => (await a.call('GET', `/transactions?q=${encodeURIComponent(q)}`)).body.items.length;
+  for (const q of ['базар', 'БАЗАР', 'чорсу', 'taxi', 'TAXI', 'oʻzbek']) expect(await found(q), q).toBe(1);
+  await a.call('PUT', `/transactions/${first.id}`, { ...first, note: 'ЁЛКА' });
+  expect(await found('базар')).toBe(0);
+  expect(await found('ёлка')).toBe(1);
+});
+
+test('a body that is too large is refused, also without a stated length', async () => {
+  const body = () => new ReadableStream({
+    start(controller) {
+      for (let i = 0; i < 40; i++) controller.enqueue(new TextEncoder().encode(' '.repeat(1000)));
+      controller.enqueue(new TextEncoder().encode('{}'));
+      controller.close();
+    },
+  });
+  const send = (init: object) => fetch(`${ORIGIN}/api/auth/login`, { method: 'POST', headers: { Origin: ORIGIN, 'Content-Type': 'application/json' }, ...init });
+  expect((await send({ body: 'x'.repeat(40_000) })).status).toBe(413);
+  expect((await send({ body: body(), duplex: 'half' })).status).toBe(413);
+});
+
+test('strange requests get an answer, never a crash', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  for (const path of [
+    '/summary', '/summary?view=month&period=2026-13&today=2026-12-23', '/summary?view=week&period=2026&today=2026-12-23', '/summary?view=year&period=2026&today=x',
+    "/summary?view=range&period=2026-01-01'_2026-01-02&today=2026-12-23", '/transactions?type=x', '/transactions?from=2026-02-30',
+    '/transactions?cursor=2026-01-01|x|y',
+  ]) expect((await a.call('GET', path)).status, path).toBe(400);
+  for (const path of [
+    '/summary?view=range&period=1970-01-01_9999-12-31&today=2026-12-23', '/summary?view=year&period=9999&today=9999-12-31', '/summary?view=month&period=1970-01&today=1970-01-01',
+    '/transactions?limit=-5', '/transactions?limit=abc', '/transactions?limit=1e9', '/transactions?from=2026-12-02&to=2026-12-01', '/transactions?category=nobody',
+  ]) expect((await a.call('GET', path)).status, path).toBe(200);
+  expect((await a.call('GET', '/nothing')).status).toBe(404);
+  for (const body of [null, [], 'text', { name: '' }, { name: 5 }, { name: 'x'.repeat(61) }, { avatar: 'x:y' }, { locale: 'english' }]) {
+    const { status } = await a.call('PATCH', '/me', body);
+    expect([200, 400], JSON.stringify(body)).toContain(status);
+  }
+  expect((await a.call('GET', '/session')).body.user).toMatchObject({ name: 'Test', locale: 'en', currency: 'UZS' });
+});
+
+test('a leap day, the edges of a month and the last cent are counted right', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  for (const [date, amount] of [['2024-01-31', 1], ['2024-02-01', 10], ['2024-02-29', 101], ['2024-03-01', 1000]] as const) await a.call('POST', '/transactions', record({ date, amount }));
+  const month = async (period: string) => (await a.call('GET', `/summary?view=month&period=${period}&today=${today}`)).body.current.expense;
+  expect([await month('2024-01'), await month('2024-02'), await month('2024-03')]).toEqual([1, 111, 1000]);
+  expect((await a.call('GET', '/transactions?from=2024-02-01&to=2024-02-29')).body.total).toEqual({ count: 2, amount: 111 });
+  // Sums stay whole numbers: 0.1 + 0.2 is exactly 0.3
+  for (const amount of [10, 20]) await a.call('POST', '/transactions', record({ date: '2025-05-05', amount }));
+  expect((await a.call('GET', `/summary?view=month&period=2025-05&today=${today}`)).body.current.expense).toBe(30);
+});
+
+test('an account gets a picture and may change it', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  expect((await a.call('GET', '/session')).body.user.avatar).toMatch(/^[a-z]+:[a-z]+$/);
+  expect((await a.call('PATCH', '/me', { avatar: 'wallet:teal' })).body.user.avatar).toBe('wallet:teal');
+  expect((await a.call('PATCH', '/me', { avatar: 'wallet:<svg>' })).status).toBe(400);
+  expect((await a.call('PATCH', '/me', { avatar: '' })).body.user.avatar).toBe('');
 });

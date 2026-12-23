@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 
 export type Theme = 'system' | 'light' | 'dark';
 
@@ -34,6 +35,13 @@ export function setTheme(next: Theme) {
     // Private mode: the choice lasts until the page is closed.
   }
   apply();
+}
+
+/** Switches between light and dark with a short fade of the whole page. */
+export function toggleTheme(isDark: boolean) {
+  const change = () => setTheme(isDark ? 'light' : 'dark');
+  if (!document.startViewTransition) return change();
+  document.startViewTransition(() => flushSync(change));
 }
 
 const subscribe = (listener: () => void) => {
