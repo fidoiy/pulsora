@@ -36,7 +36,7 @@ test('every private address refuses strangers', async ({ playwright }) => {
   for (const [method, path] of [
     ['GET', '/transactions'], ['POST', '/transactions'], ['PUT', '/transactions/x'], ['DELETE', '/transactions/x'],
     ['GET', '/categories'], ['POST', '/categories'], ['PUT', '/categories/x'], ['DELETE', '/categories/x'],
-    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['POST', '/me/password'], ['GET', '/me/rates'], ['POST', '/me/recovery'], ['GET', '/wallets'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['GET', '/admin'], ['DELETE', '/admin/people/x'],
+    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['GET', '/me/rates'], ['POST', '/me/recovery'], ['GET', '/wallets'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['GET', '/admin'], ['DELETE', '/admin/people/x'],
   ] as const) {
     expect((await stranger.call(method, path)).status, `${method} ${path}`).toBe(401);
   }
@@ -150,6 +150,11 @@ test('categories: custom, renamed, duplicate, deleted', async ({ playwright }) =
   const created = await a.call('POST', '/categories', { type: 'expense', name: 'Pets', ...look });
   expect(created.status).toBe(201);
   expect((await a.call('POST', '/categories', { type: 'expense', name: 'pets', ...look })).body.error).toBe('category_exists');
+  // The database knows capitals only of Latin letters, the server of all
+  const own = await a.call('POST', '/categories', { type: 'expense', name: 'Еда', ...look });
+  expect((await a.call('POST', '/categories', { type: 'expense', name: 'еда', ...look })).body).toEqual({ error: 'category_exists', field: 'name' });
+  expect((await a.call('PUT', `/categories/${created.body.category.id}`, { name: 'ЕДА', ...look })).status).toBe(409);
+  expect((await a.call('PUT', `/categories/${own.body.category.id}`, { name: 'ЕДА', ...look })).status).toBe(204);
   expect((await a.call('POST', '/categories', { type: 'income', name: 'Pets', ...look })).status).toBe(201);
   const food = await a.category('expense', 'food');
   await a.call('PUT', `/categories/${food.id}`, { name: 'Groceries', keepName: true, ...look });
@@ -486,6 +491,24 @@ test('search engines get a map of the site and pages that explain themselves', a
   expect(titles.size).toBe(3);
   const data = JSON.parse(/ld\+json">(.*?)<\/script>/.exec(await (await request.get('/')).text())![1]!);
   expect(data).toMatchObject({ '@type': 'WebApplication', url: 'https://pulsora.uz/', offers: { price: '0' } });
+});
+
+test('clearing the data takes records and cards, and leaves the account and other people alone', async ({ playwright }) => {
+  const [a, b] = await Promise.all([client(playwright), client(playwright)]);
+  await Promise.all([a.register(), b.register()]);
+  for (const who of [a, b]) {
+    expect((await who.call('PUT', '/wallets/humo', { balance: 100_000, from: 0, currency: 'UZS' })).status).toBe(204);
+    expect((await who.call('POST', '/transactions', record({ wallet: 'humo' }))).status).toBe(201);
+  }
+  const categories = (await a.call('GET', '/categories')).body.categories.length;
+  expect(await a.call('DELETE', '/me/data', { key: key('c') })).toMatchObject({ status: 400, body: { error: 'wrong_password' } });
+  expect((await a.call('GET', '/transactions')).body.items).toHaveLength(1);
+  expect((await a.call('DELETE', '/me/data', { key: key() })).status).toBe(204);
+  expect((await a.call('GET', '/transactions')).body.items).toHaveLength(0);
+  expect((await a.call('GET', '/wallets')).body.wallets).toMatchObject([{ id: 'cash', balance: 0 }]);
+  expect((await a.call('GET', '/categories')).body.categories).toHaveLength(categories);
+  expect((await b.call('GET', '/transactions')).body.items).toHaveLength(1);
+  expect((await b.call('GET', '/wallets')).body.wallets).toHaveLength(2);
 });
 
 test('cash and cards are counted apart, and a sum set by hand changes no records', async ({ playwright }) => {

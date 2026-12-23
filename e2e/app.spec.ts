@@ -15,15 +15,26 @@ test.beforeEach(({ page }) => {
 test.afterEach(({ page }) => expect(problems.get(page)).toEqual([]));
 
 const sheet = (page: Page) => page.getByRole('dialog');
+/** On phones the settings and what opens from them have no bar, only the button back in the header. */
+async function leaveSettings(page: Page) {
+  const back = page.getByRole('banner').getByRole('link', { name: 'Back', exact: true });
+  while (await back.isVisible()) {
+    const url = page.url();
+    await back.click();
+    await expect(page).not.toHaveURL(url);
+  }
+}
 /** The settings open from the header on phones and from the picture in the side menu on computers, everything else from the menu. */
 async function go(page: Page, name: 'Overview' | 'Income' | 'Expenses' | 'Stats' | 'Settings') {
   const bar = page.getByRole('navigation', { name: 'Main' });
   const link = bar.getByRole('link', { name, exact: true });
   if (name === 'Settings') return page.getByRole('banner').getByRole('link', { name }).click();
+  await leaveSettings(page);
   await link.click();
 }
 /** The button is in the bar on phones and on the overview on computers. A new account has its own buttons there. */
 async function openAdd(page: Page) {
+  await leaveSettings(page);
   const phone = await page.locator('.dock').isVisible();
   if (!phone && new URL(page.url()).pathname !== '/') await go(page, 'Overview');
   await page.getByRole('button', { name: /^(Add|Add a record|Add expense)$/ }).filter({ visible: true }).first().click();
@@ -39,8 +50,13 @@ async function add(page: Page, type: 'Income' | 'Expense', amount: string, categ
   await form.getByRole('radio', { name: category }).check();
   if (note) await form.getByLabel('Description').fill(note);
   if (date) await form.getByLabel('Date').fill(date);
+  // The window closes before the new sums arrive, and they move the buttons beside them: the next press waits for both
+  const refreshed = page.waitForResponse((response) => response.request().method() === 'GET' && response.url().includes(new URL(page.url()).pathname === '/' ? '/api/summary' : '/api/'));
   await form.getByRole('button', { name: `Add ${type.toLowerCase()}` }).click();
   await expect(form).toBeHidden();
+  await refreshed;
+  // The buttons of an account without records leave as soon as the first one arrives
+  await expect(page.getByRole('heading', { name: 'Start with one record' })).toBeHidden();
 }
 
 /** A record opens to be read; the pencil turns the same window into the form. */
@@ -425,13 +441,13 @@ test('the picture of the account can be changed', async ({ page }) => {
 
 test('the privacy policy opens with and without an account', async ({ page }) => {
   await page.goto('/privacy');
-  await expect(page.getByRole('heading', { name: 'Privacy policy' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Privacy Policy' })).toBeVisible();
   await expect(page.getByText('We never ask for card numbers or bank details')).toBeVisible();
   await expect(page.getByRole('link', { name: '@asrorshef' })).toHaveAttribute('href', 'https://t.me/asrorshef');
   await noSideScroll(page);
   await register(page);
   await go(page, 'Settings');
-  await page.getByRole('link', { name: 'Privacy policy' }).click();
+  await page.getByRole('link', { name: 'Privacy Policy' }).click();
   await expect(page).toHaveURL(/privacy$/);
   const back = page.getByRole('link', { name: 'Back', exact: true });
   if (await back.isVisible()) await back.click();
@@ -658,4 +674,128 @@ test('the next person on the same device sees nothing of the one before', async 
   await expect(page.getByText('Only mine')).toHaveCount(0);
   const kept = await page.evaluate(async () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, 'caches' in window ? await caches.keys() : []]));
   expect(kept).not.toMatch(/Only mine|777|@example/);
+});
+
+test('the language: picked before signing in, kept after a reload and in the account', async ({ page }) => {
+  await page.goto('/register');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  const pick = async (name: string) => {
+    await page.locator('.languages__open').click();
+    await page.getByRole('button', { name, exact: true }).click();
+  };
+  await pick('Русский');
+  await expect(page.getByRole('heading', { name: 'Создать аккаунт' })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ru');
+  // What was typed and the mistakes shown change nothing but their language
+  await page.getByLabel('Имя').fill('Aziza');
+  await page.getByRole('button', { name: 'Создать аккаунт' }).click();
+  await expect(page.getByText('Введите почту, например name@example.com.')).toBeVisible();
+  await pick('Özbekça');
+  await expect(page.getByText('Emailni kiriting, masalan name@example.com.')).toBeVisible();
+  await expect(page.getByLabel('Ism')).toHaveValue('Aziza');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Hisob oçiş' })).toBeVisible();
+
+  const email = freshEmail();
+  await page.getByLabel('Ism').fill('Aziza');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Parol', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Hisob oçiş' }).click();
+  await page.getByRole('button', { name: 'Saqlab qöydim' }).click();
+  await expect(page.getByRole('heading', { name: 'Bitta yozuvdan boşlang' })).toBeVisible();
+
+  // Every page speaks it, without words of the other languages
+  for (const [path, title] of [['/income', 'Daromad'], ['/expenses', 'Xarajatlar'], ['/stats', 'Statistika'], ['/categories', 'Toifalar'], ['/settings', 'Sozlamalar'], ['/account', 'Hisob'], ['/privacy', 'Maxfiylik siyosati']] as const) {
+    await page.goto(path);
+    await expect(page.locator('main h1').first()).toHaveText(title);
+    await expect(page).toHaveTitle(`${title} · Pulsora`);
+    // Only the names of the languages are written in their own
+    expect((await page.locator('main').innerText()).replace('Русский', '')).not.toMatch(/[Ѐ-ӿ]|\b(Save|Settings|Income|Expenses|Category|Total)\b/);
+    await noSideScroll(page);
+  }
+  // Changed in the settings, it belongs to the account: this device forgets its own and learns it again at the sign-in
+  await page.goto('/settings');
+  await page.getByLabel('Til').selectOption('ru');
+  await expect(page.locator('main h1').first()).toHaveText('Настройки');
+  await page.getByRole('button', { name: 'Выйти' }).click();
+  await expect(page.getByRole('heading', { name: 'С возвращением' })).toBeVisible();
+  await page.evaluate(() => localStorage.clear());
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Начните с одной записи' })).toBeVisible();
+});
+
+test('a press on a column of the spending pace opens its month', async ({ page }) => {
+  await register(page);
+  const now = toDateString(new Date());
+  const lastMonth = shiftPeriod('month', periodOf('month', now), -1);
+  await add(page, 'Expense', '300000', 'Groceries');
+  await add(page, 'Expense', '700000', 'Groceries', '', `${lastMonth}-01`);
+  await go(page, 'Stats');
+  const sum = page.locator('.pace__sum');
+  await expect(sum).toHaveText('300,000 söm');
+  const columns = page.locator('.chart__columns > span');
+  await expect(columns).toHaveCount(7);
+  await columns.nth(5).click();
+  await expect(sum).toHaveText('700,000 söm');
+  await expect(columns.nth(5)).toHaveAttribute('data-on');
+  // An empty month has nothing to open
+  await columns.nth(2).click();
+  await expect(sum).toHaveText('700,000 söm');
+  // The same with the keyboard, back to this month
+  const chart = page.getByRole('group', { name: 'Spending pace' });
+  await page.mouse.move(0, 0);
+  await chart.blur();
+  await chart.focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Enter');
+  await expect(sum).toHaveText('300,000 söm');
+});
+
+test('two quick presses save one record, and a lost connection keeps what was typed', async ({ page, context }) => {
+  await register(page);
+  await openAdd(page);
+  const form = sheet(page);
+  await form.getByRole('radio', { name: 'Expense' }).check();
+  await form.getByLabel('Amount').fill('5000');
+  await context.setOffline(true);
+  await form.getByRole('button', { name: 'Add expense' }).click();
+  await expect(form.getByText('No connection. Check the internet and try again.')).toBeVisible();
+  await expect(form.getByLabel('Amount')).toHaveValue('5,000');
+  await context.setOffline(false);
+  await form.getByRole('button', { name: 'Add expense' }).dblclick();
+  await expect(form).toBeHidden();
+  await page.reload();
+  await expect(page.locator('.records > li')).toHaveCount(1);
+});
+
+test('the settings come in without making the page longer', async ({ page }) => {
+  await register(page);
+  // A page that can be scrolled only while it moves jumps back under the finger when it stops
+  const longer = await page.evaluate(async () => {
+    const extra = () => document.documentElement.scrollHeight - document.documentElement.clientHeight;
+    [...document.querySelectorAll<HTMLElement>('a[href="/settings"]')].find((link) => link.offsetParent)!.click();
+    await new Promise(requestAnimationFrame);
+    const moving = extra();
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    return moving - extra();
+  });
+  await expect(page).toHaveURL('/settings');
+  expect(longer).toBeLessThanOrEqual(0);
+});
+
+test('the kinds of debt stand behind one tile', async ({ page }) => {
+  await register(page);
+  await openAdd(page);
+  const form = sheet(page);
+  await form.getByRole('radio', { name: 'Expense' }).check();
+  await form.getByLabel('Amount').fill('9000');
+  await form.getByRole('radio', { name: 'Debt' }).check();
+  await form.getByRole('radio', { name: 'I lent' }).check();
+  await form.getByRole('button', { name: 'Add expense' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.locator('.record__name')).toHaveText('I lent');
 });

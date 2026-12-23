@@ -6,7 +6,6 @@ import { amountToInput, commaToPoint, conversionFactor, groupAmountInput, MAX_AM
 import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
 import { byKind, isWallet, nextId, spreadDifference, type WalletId } from '../shared/wallets';
 import { checkCategory, checkEmail, checkTransaction } from '../shared/validation';
-import { niceStep } from '../src/components/charts';
 import { createFormat } from '../src/lib/format';
 import { passwordKey } from '../src/lib/password';
 
@@ -129,14 +128,6 @@ describe('validation', () => {
 it('the password key never changes, or nobody could sign in again', async () => {
   // Calculated independently with Python's hashlib.pbkdf2_hmac.
   expect(await passwordKey(' Aziza@Example.com ', 'correct horse 42')).toBe('25f5858222a7c952a686899e282862f16836a93d0dac352c9e84bde74a743c23');
-});
-
-it('chart axis steps are round and cover the maximum', () => {
-  for (const max of [1, 7, 99, 1234, 8_500_000, 1e12]) {
-    const step = niceStep(max, 4);
-    expect(step * 4).toBeGreaterThanOrEqual(max);
-    expect([1, 2, 2.5, 5]).toContain(Number((step / 10 ** Math.floor(Math.log10(step))).toPrecision(3)));
-  }
 });
 
 it('a random picture is valid and differs from the one before', () => {
