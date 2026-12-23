@@ -1,0 +1,48 @@
+# Pulsora
+
+Free personal finance web app. Live at https://pulsora.uz; the first address, https://pulsora.asrorshef.workers.dev, and `www` lead there (`public/theme.js`). Setup, publishing and structure: README.md.
+
+## Working with the owner
+
+- Reply in Russian, short and simple.
+- Run test suites (`npm test`, `npm run test:e2e`) only when the owner asks. For other changes run `npm run check`, look at the page in a browser, and say that the tests were not run.
+- Commit, push or publish only when asked. Never run `npm run deploy` in the same command as the tests: read their result first.
+
+## Commands
+
+- `npm run dev`: http://localhost:8787, with a local database. It rebuilds on changes; do not start a second copy.
+- `npm run check`: types of the app and of the worker. There is no linter.
+- One test: `npx vitest run -t "name"`, `npx playwright test e2e/api.spec.ts -g "name"`.
+- The end-to-end tests use their own port (8799), database and fixed exchange rates (`e2e/setup.sql`).
+- `npm run deploy` also applies migrations to the live database.
+
+## Rules of the product
+
+- Everything stays free: no paid services, no paid plans, no trackers. There is no email service, so a forgotten password is replaced with a recovery code.
+- Nobody sees the data of another person: every query filters by `user_id`. The admin panel shows totals and, of each person, only the name, icon, balance, day of joining and last activity: never emails or single records. There is one admin, the owner: `users.admin`, set only by hand in the database. Emails are not verified, so never grant it by email in code; keep the owner's email out of the repository.
+- A change in what is stored about people also changes the privacy policy (`privacy` in `src/i18n/en.ts`).
+- No demo data in the published version.
+
+## Code
+
+- Money is a whole number of the smallest unit from `shared/money.ts`. Never use fractions.
+- A record keeps what was typed in `origin_amount` and `origin_currency`; `amount` and `currency` are what is shown. Always convert from the origin.
+- `date` is the day the person chose, as `YYYY-MM-DD`, without a time zone. Use `shared/dates.ts`.
+- Names go through `modernUzbek` (`shared/uzbek.ts`): old Uzbek letters become the new ones, foreign names stay.
+- SQLite lowers only Latin letters, so search uses `note_search`, lowered in JavaScript.
+- Return people only through `USER_COLUMNS` (`worker/security.ts`), so hashes never leave the server.
+- Errors are `fail(c, status, code, field?)`; every code has a text in `errors` in `src/i18n/en.ts`.
+- Migrations are numbered and never edited after they were applied. Back up a database before changing its data.
+- Every visible word lives in `src/i18n/en.ts`. English comes first; Uzbek is planned.
+- Pages open without an account (`/`, `/register`, `/privacy`) get their title, description, canonical address and plain text from `vite.config.ts`; a new one also goes into `public/sitemap.xml`. Never add ratings or reviews that nobody wrote.
+- Run `npm test` from PowerShell: in Git Bash the small letter of the drive breaks Vitest.
+- The Content Security Policy (`public/_headers`) forbids inline scripts.
+
+## Design
+
+- Minimalism: colour only for details such as icons, chart marks and changes. No gradients, except the soft light in the Total card of Income and Expenses. Money in text stays plain.
+- Plain CSS in `src/styles/app.css`; use its tokens and `data-color`, add no new colours or UI libraries.
+- Check both themes, at 320, 390 and 1280 px. Phones have a floating bar at the bottom, which the owner calls "hover".
+- Income comes before expenses. UZS, KGS and AED have no currency sign: their word follows the sums, also outside the balance (söm in the new Uzbek alphabet, som, AED).
+- Motion is short, and respects `prefers-reduced-motion`.
+- Neue Montreal is a commercial font: its files and the reference images in the root stay out of git.

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { describeError } from '../shared/errors';
 import { addDays, comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
 import { parseAvatar, randomAvatar } from '../shared/avatars';
 import { amountToInput, commaToPoint, conversionFactor, groupAmountInput, MAX_AMOUNT, parseAmount } from '../shared/money';
@@ -34,7 +35,7 @@ describe('money', () => {
   });
   it('formats with the currency and a real minus', () => {
     const format = createFormat('en', 'UZS', { today: 'Today', yesterday: 'Yesterday' });
-    expect(format.money(125_000_000, '−')).toBe('−1,250,000\u00a0UZS');
+    expect(format.money(125_000_000, '−')).toBe('−1,250,000\u00a0söm');
     expect(format.number(-30_000)).toBe('−300');
     expect(format.number(1250)).toBe('12.50');
     expect(format.percent(0.002)).toBe('<1%');
@@ -137,7 +138,7 @@ it('a random picture is valid and differs from the one before', () => {
     expect(next).not.toBe(last);
     last = next;
   }
-  for (const bad of ['', 'wallet', 'wallet:teal:x', 'x:teal', 'wallet:x', null, 5]) expect(parseAvatar(bad)).toBeNull();
+  for (const bad of ['', 'flower', 'flower:teal:x', 'x:teal', 'flower:x', null, 5]) expect(parseAvatar(bad)).toBeNull();
 });
 
 it('a recovery code is read the way people type it', () => {
@@ -146,4 +147,10 @@ it('a recovery code is read the way people type it', () => {
   for (const code of codes) expect(readRecoveryCode(` ${code.toLowerCase().replaceAll('-', ' ')} `)).toBe(code.replaceAll('-', ''));
   expect(readRecoveryCode('OIL0-OIL0-OIL0-OIL0-OIL0')).toBe('0110'.repeat(5));
   for (const bad of ['', 'AAAA', 'U'.repeat(20), 'A'.repeat(21), '-'.repeat(20), null, 5]) expect(readRecoveryCode(bad)).toBeNull();
+});
+
+it('a recorded error keeps no ids, addresses or values', () => {
+  const { place, message } = describeError('PUT', '/api/transactions/3f2b9c1e-aa', new Error('Bad "my salary" of aziza@example.com, 7654321'));
+  expect(place).toBe('PUT /api/transactions/…');
+  expect(message).toBe('Error: Bad … of … …');
 });

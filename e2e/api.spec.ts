@@ -36,7 +36,7 @@ test('every private address refuses strangers', async ({ playwright }) => {
   for (const [method, path] of [
     ['GET', '/transactions'], ['POST', '/transactions'], ['PUT', '/transactions/x'], ['DELETE', '/transactions/x'],
     ['GET', '/categories'], ['POST', '/categories'], ['PUT', '/categories/x'], ['DELETE', '/categories/x'],
-    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['POST', '/me/password'], ['GET', '/me/rates'], ['POST', '/me/recovery'],
+    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['POST', '/me/password'], ['GET', '/me/rates'], ['POST', '/me/recovery'], ['GET', '/admin'], ['DELETE', '/admin/people/x'],
   ] as const) {
     expect((await stranger.call(method, path)).status, `${method} ${path}`).toBe(401);
   }
@@ -325,8 +325,8 @@ test('an account gets a picture and may change it', async ({ playwright }) => {
   const a = await client(playwright);
   await a.register();
   expect((await a.call('GET', '/session')).body.user.avatar).toMatch(/^[a-z]+:[a-z]+$/);
-  expect((await a.call('PATCH', '/me', { avatar: 'wallet:teal' })).body.user.avatar).toBe('wallet:teal');
-  expect((await a.call('PATCH', '/me', { avatar: 'wallet:<svg>' })).status).toBe(400);
+  expect((await a.call('PATCH', '/me', { avatar: 'flower:teal' })).body.user.avatar).toBe('flower:teal');
+  expect((await a.call('PATCH', '/me', { avatar: 'flower:<svg>' })).status).toBe(400);
   expect((await a.call('PATCH', '/me', { avatar: '' })).body.user.avatar).toBe('');
 });
 
@@ -374,4 +374,112 @@ test('guessing a recovery code is cut off after ten tries', async ({ playwright 
   const guess = () => b.call('POST', '/auth/recover', { email, code: 'AAAA-AAAA-AAAA-AAAA-AAAA', newKey: key('b') });
   for (let i = 0; i < 10; i++) expect((await guess()).status).toBe(400);
   expect((await guess()).status).toBe(429);
+});
+
+// There is only one admin, so these run one after another.
+test.describe('admin', () => {
+test.describe.configure({ mode: 'default' });
+
+test('the admin panel opens only for an admin and hides emails and single records', async ({ playwright }) => {
+  const [a, owner] = await Promise.all([client(playwright), client(playwright)]);
+  await a.register();
+  const person = (await a.call('GET', '/session')).body.user;
+  await a.call('POST', '/transactions', record({ amount: 7654321, note: 'secret note' }));
+  expect(await a.call('GET', '/admin')).toMatchObject({ status: 404, body: { error: 'not_found' } });
+  expect((await a.call('PATCH', '/me', { admin: 1 })).body.user.admin).toBe(0);
+  expect((await a.call('GET', '/admin')).status).toBe(404);
+
+  await owner.register(`admin-${freshEmail()}`);
+  expect((await owner.call('GET', '/session')).body.user.admin).toBe(1);
+  const { status, body } = await owner.call('GET', '/admin?offset=300');
+  expect(status).toBe(200);
+  expect(body.people.total).toBeGreaterThanOrEqual(2);
+  expect(body.records.total).toBeGreaterThanOrEqual(1);
+  expect(Object.keys(body.list[0]).sort()).toEqual(['avatar', 'balance', 'currency', 'id', 'joinedAt', 'lastName', 'name', 'seenAt']);
+  expect(body.people.newWeek).toBeGreaterThanOrEqual(2);
+  expect(body.records.today).toBeGreaterThanOrEqual(1);
+  expect(body.list).toContainEqual(expect.objectContaining({ id: person.id, currency: 'USD', balance: -638 }));
+  expect(JSON.stringify(body)).not.toMatch(/@|secret|salt|hash/);
+  expect((await owner.call('GET', '/admin?offset=9999')).status).toBe(400);
+  expect((await owner.call('GET', '/admin?page=0')).status).toBe(400);
+  expect(body.list.length).toBeLessThanOrEqual(15);
+  expect((await owner.call('GET', '/admin?page=9999')).body).toMatchObject({ first: 149970, list: [] });
+});
+
+test('only the admin deletes another account, with a password, and never the own one', async ({ playwright }) => {
+  const [a, b, owner] = await Promise.all([client(playwright), client(playwright), client(playwright)]);
+  await a.register();
+  await b.register();
+  await b.call('POST', '/transactions', record({ amount: 500 }));
+  const id = async (who: typeof a) => (await who.call('GET', '/session')).body.user.id;
+  const [aId, bId] = [await id(a), await id(b)];
+  expect(await a.call('DELETE', `/admin/people/${bId}`, { key: key() })).toMatchObject({ status: 404, body: { error: 'not_found' } });
+
+  await owner.register(`admin-${freshEmail()}`);
+  for (const body of [{}, { key: key('f') }]) {
+    expect(await owner.call('DELETE', `/admin/people/${bId}`, body)).toMatchObject({ status: 400, body: { error: 'wrong_password' } });
+  }
+  expect(await id(b)).toBe(bId);
+  expect((await owner.call('DELETE', `/admin/people/${bId}`, { key: key() })).status).toBe(204);
+  expect((await b.call('GET', '/session')).body.user).toBeNull();
+  expect(await id(a)).toBe(aId);
+  expect(await owner.call('DELETE', `/admin/people/${bId}`, { key: key() })).toMatchObject({ status: 404, body: { error: 'person_not_found' } });
+  expect((await owner.call('DELETE', `/admin/people/${await id(owner)}`, { key: key() })).status).toBe(404);
+});
+});
+
+test('an Uzbek name typed in the old letters is kept in the new ones', async ({ playwright }) => {
+  const a = await client(playwright);
+  const { user } = (await a.call('POST', '/auth/register', { name: 'Sherzod', lastName: "G'aniyev", email: freshEmail(), key: key() })).body;
+  expect(user).toMatchObject({ name: 'Şerzod', lastName: 'Ğaniyev' });
+  const save = async (body: object) => (await a.call('PATCH', '/me', body)).body.user;
+  expect(await save({ lastName: "O'ktamov" })).toMatchObject({ name: 'Şerzod', lastName: 'Öktamov' });
+  expect(await save({ name: 'Sherzod' })).toMatchObject({ name: 'Şerzod', lastName: 'Öktamov' });
+  expect(await save({ name: 'Charles', lastName: "O'Brien" })).toMatchObject({ name: 'Charles', lastName: "O'Brien" });
+});
+
+test('a record sent twice is kept once, and nobody can take the id of another', async ({ playwright }) => {
+  const [a, b] = await Promise.all([client(playwright), client(playwright)]);
+  await Promise.all([a.register(), b.register()]);
+  const id = crypto.randomUUID();
+  expect(await a.call('POST', '/transactions', record({ id }))).toMatchObject({ status: 201, body: { transaction: { id } } });
+  // The answer was lost, and the person changed the sum before trying again.
+  expect((await a.call('POST', '/transactions', record({ id, amount: 700, note: 'Lunch' }))).status).toBe(201);
+  expect((await a.call('GET', '/transactions?q=lunch')).body).toMatchObject({ items: [{ id, amount: 700 }], total: { count: 1, amount: 700 } });
+  expect((await a.call('GET', '/transactions')).body.total.count).toBe(1);
+
+  expect((await b.call('POST', '/transactions', record({ id, amount: 1 }))).status).toBe(400);
+  expect((await b.call('GET', '/transactions')).body.items).toEqual([]);
+  expect((await a.call('GET', '/transactions')).body.items).toMatchObject([{ amount: 700 }]);
+  // An id of another shape is not used.
+  expect((await a.call('POST', '/transactions', record({ id: 'x' }))).body.transaction.id).not.toBe('x');
+});
+
+test('names that are too long are refused, also when new letters make them longer', async ({ playwright }) => {
+  const a = await client(playwright);
+  const register = (body: object) => a.call('POST', '/auth/register', { name: 'Test', email: freshEmail(), key: key(), ...body });
+  expect(await register({ name: 'q'.repeat(9000) })).toMatchObject({ status: 400, body: { error: 'too_long', field: 'name' } });
+  expect(await register({ lastName: 'q'.repeat(61) })).toMatchObject({ status: 400, body: { error: 'too_long', field: 'lastName' } });
+  await a.register();
+  expect(await a.call('PATCH', '/me', { lastName: `Ў${'ё'.repeat(59)}` })).toMatchObject({ status: 400, body: { error: 'too_long' } });
+});
+
+test('search engines get a map of the site and pages that explain themselves', async ({ request }) => {
+  const map = await request.get('/sitemap.xml');
+  expect(map.headers()['content-type']).toMatch(/xml/);
+  const addresses = [...(await map.text()).matchAll(/<loc>https:\/\/pulsora\.uz(.*?)<\/loc>/g)].map((match) => match[1]!);
+  expect(addresses).toEqual(['/', '/register', '/privacy']);
+  expect(await (await request.get('/robots.txt')).text()).toContain('Sitemap: https://pulsora.uz/sitemap.xml');
+  const titles = new Set<string>();
+  for (const path of addresses) {
+    const page = await (await request.get(path)).text();
+    expect(page).toContain(`<link rel="canonical" href="https://pulsora.uz${path}" />`);
+    expect(page.match(/<h1>/g)).toHaveLength(1);
+    expect(page.match(/<meta name="description"/g)).toHaveLength(1);
+    expect(page).not.toMatch(/<!--(head|text)-->/);
+    titles.add(/<title>(.*?)<\/title>/.exec(page)![1]!);
+  }
+  expect(titles.size).toBe(3);
+  const data = JSON.parse(/ld\+json">(.*?)<\/script>/.exec(await (await request.get('/')).text())![1]!);
+  expect(data).toMatchObject({ '@type': 'WebApplication', url: 'https://pulsora.uz/', offers: { price: '0' } });
 });

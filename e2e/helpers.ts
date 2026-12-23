@@ -32,7 +32,7 @@ export async function client(playwright: { request: { newContext: (options: obje
 
 export async function register(page: Page, email = freshEmail()) {
   await page.goto('/register');
-  await page.getByLabel('Name').fill('Aziza');
+  await page.getByLabel('First name').fill('Aziza');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();

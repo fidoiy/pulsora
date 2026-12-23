@@ -7,13 +7,36 @@ export type PeriodView = CalendarView | 'range';
 export interface User {
   id: string;
   email: string;
+  /** The first name */
   name: string;
+  /** May be empty */
+  lastName: string;
   /** "icon:color", or empty for the first letter of the name */
   avatar: string;
   currency: string;
   locale: string;
   /** 1 once there is a code for a forgotten password */
   recovery: 0 | 1;
+  /** 1 for the owner of the service, who may open the monitoring page */
+  admin: 0 | 1;
+}
+
+/** The monitoring page: totals, the state of the service and who uses it. Never emails or single records. */
+export interface AdminReport {
+  /** Active: how many used the app in the last 24 hours, 7 days and 30 days */
+  people: { total: number; newWeek: number; active: { day: number; week: number; month: number } };
+  /** One page of people, the most recently active first. `first` is how many come before it. Balances are in dollars, or in the person's own currency when there are no rates. */
+  first: number;
+  list: (Pick<User, 'id' | 'name' | 'lastName' | 'avatar' | 'currency'> & { balance: number; joinedAt: number; seenAt: number })[];
+  records: { total: number; today: number };
+  currencies: { currency: string; people: number }[];
+  sessions: number;
+  /** Sign-ins and sign-ups held back right now after too many attempts */
+  blocked: number;
+  database: { bytes: number; ms: number };
+  /** The day of the exchange rates in use, or null if there are none */
+  ratesDate: string | null;
+  errors: { day: number; week: number; latest: { id: number; at: number; place: string; message: string }[] };
 }
 
 export interface Rates {

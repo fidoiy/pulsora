@@ -1,6 +1,8 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import { describeError } from '../shared/errors';
 import { account } from './account';
+import { admin } from './admin';
 import { categories } from './categories';
 import type { AppEnv } from './env';
 import { fail, protectWrites, requireUser, tellCurrency } from './http';
@@ -29,6 +31,9 @@ for (const path of ['/transactions', '/categories', '/summary']) {
   app.use(path, requireUser, tellCurrency);
   app.use(`${path}/*`, requireUser, tellCurrency);
 }
+app.use('/admin', requireUser);
+app.use('/admin/*', requireUser);
+app.route('/admin', admin);
 app.route('/transactions', transactions);
 app.route('/categories', categories);
 app.route('/summary', summary);
@@ -36,6 +41,12 @@ app.route('/summary', summary);
 app.notFound((c) => fail(c, 404, 'not_found'));
 app.onError((error, c) => {
   console.error(error);
+  const { place, message } = describeError(c.req.method, c.req.path, error);
+  // For the monitoring page. A hundred an hour tell enough: a flood must not fill the database.
+  c.executionCtx.waitUntil(
+    c.env.DB.prepare('INSERT INTO errors (at, place, message) SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM errors WHERE at > ?1 - 3600000) < 100')
+      .bind(Date.now(), place, message).run().catch(console.error),
+  );
   return fail(c, 500, 'server_error');
 });
 

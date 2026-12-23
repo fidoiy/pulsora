@@ -1,13 +1,11 @@
-import { LogOut, Moon, Settings } from 'lucide-react';
-import { useId, useRef, useState, useSyncExternalStore, type ComponentType } from 'react';
+import { fullName } from '../../shared/validation';
+import { useState, useSyncExternalStore, type ComponentType } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'wouter';
 import { useI18n } from '../i18n';
 import { useSession } from '../lib/session';
-import { toggleTheme, useTheme } from '../lib/theme';
-import { useSignOut } from '../lib/useSignOut';
 import { Avatar } from './Avatar';
-import { Mark } from './icons';
+import { GrowingLogo } from './icons';
 
 export interface MenuItem {
   href: string;
@@ -50,17 +48,13 @@ export function useSidebar() {
 }
 
 export function Sidebar({ links, at, path, open, onToggle }: { links: MenuItem[]; at: number; path: string; open: boolean; onToggle: () => void }) {
-  const { t, error: errorText } = useI18n();
+  const { t } = useI18n();
   const { user } = useSession();
-  const { isDark } = useTheme();
-  const { busy, error, signOut } = useSignOut();
-  const id = useId();
-  const menu = useRef<HTMLDivElement>(null);
-  const name = user?.name ?? '';
+  const name = user ? fullName(user) : '';
   return (
     <header className="side" data-open={open || undefined}>
-      {/* The logo opens and closes the menu; the way home is the first link */}
-      <button type="button" className="side__logo" aria-expanded={open} aria-label={t('nav.menu')} onClick={onToggle}><Mark /></button>
+      {/* The logo opens and closes the menu, and is whole while the menu is open; the way home is the first link */}
+      <button type="button" className="side__logo" aria-expanded={open} aria-label={t('nav.menu')} onClick={onToggle}><GrowingLogo /></button>
 
       <nav className="side__nav" aria-label={t('nav.main')}>
         {links.map(({ href, label, icon: Icon, color }) => (
@@ -72,23 +66,10 @@ export function Sidebar({ links, at, path, open, onToggle }: { links: MenuItem[]
         <span className="side__mark" data-color={links[at]!.color} style={{ '--at': at, opacity: path === links[at]!.href ? 1 : 0 } as object} />
       </nav>
 
-      <button type="button" className="side__user" popoverTarget={id} aria-label={`${t('settings.account')}: ${name}`}>
+      <Link href="/settings" className="side__user" aria-label={`${t('nav.settings')}: ${name}`} aria-current={path === '/settings' ? 'page' : undefined}>
         {user && <Avatar user={user} />}
-        <span className="side__name">{name}</span>
-      </button>
-      <div ref={menu} id={id} popover="auto" className="side__menu">
-        <Link href="/settings" aria-current={path === '/settings' ? 'page' : undefined} onClick={() => menu.current?.hidePopover()}>
-          <Settings size={18} strokeWidth={1.75} aria-hidden="true" />{t('nav.settings')}
-        </Link>
-        <button type="button" role="switch" aria-checked={isDark} onClick={() => toggleTheme(isDark)}>
-          <Moon size={18} strokeWidth={1.75} aria-hidden="true" />{t('settings.darkMode')}
-          <i className="toggle" aria-hidden="true" />
-        </button>
-        <button type="button" disabled={busy} onClick={signOut}>
-          <LogOut size={18} strokeWidth={1.75} aria-hidden="true" />{t('settings.signOut')}
-        </button>
-        {error && <p className="form-error" role="alert">{errorText(error)}</p>}
-      </div>
+        <span className="side__name">{user?.name}</span>
+      </Link>
     </header>
   );
 }

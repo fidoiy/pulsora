@@ -1,6 +1,3 @@
-import {
-  ArrowUpRight, ChartPie, ChevronDown, Cloud, Cookie, Database, EyeOff, HandCoins, LockKeyhole, MegaphoneOff, Send, ShieldCheck, Trash2,
-} from 'lucide-react';
 import type { MouseEvent, ReactNode } from 'react';
 import { Link, useLocation } from 'wouter';
 import { BackBar } from '../components/Back';
@@ -36,6 +33,7 @@ export function NotFound() {
   };
   return (
     <section className="nf">
+      <meta name="robots" content="noindex" />
       <h1 className="nf__num" aria-label="404"><span>4</span><span>0</span><span>4</span></h1>
       <p className="nf__title">{t('notFound.title')}</p>
       <p className="nf__text">
@@ -45,39 +43,25 @@ export function NotFound() {
   );
 }
 
-/** The promises that matter most, then every part as one line that opens for the details. */
-const PROMISES = [['ads', MegaphoneOff], ['trackers', EyeOff], ['sold', HandCoins]] as const;
-const PARTS = [
-  ['store', Database, 'sky'], ['use', ChartPie, 'coral'], ['password', LockKeyhole, 'violet'], ['browser', Cookie, 'amber'],
-  ['place', Cloud, 'blue'], ['limits', ShieldCheck, 'green'], ['remove', Trash2, 'pink'],
-] as const;
+const PARTS = ['store', 'use', 'password', 'browser', 'place', 'remove'] as const;
 
+/** Plain text: a heading and a few sentences for every part. */
 export function Privacy() {
   const { t } = useI18n();
   return (
     <article className="privacy">
       <header className="page-head"><h1>{t('privacy.title')}</h1></header>
       <p className="privacy__lead">{t('privacy.lead')}</p>
-      <ul className="privacy__promises">
-        {PROMISES.map(([name, Icon]) => <li key={name}><Icon size={20} strokeWidth={1.75} aria-hidden="true" />{t(`privacy.${name}`)}</li>)}
-      </ul>
-      <div className="privacy__parts">
-        {PARTS.map(([part, Icon, color]) => (
-          <details key={part}>
-            <summary data-color={color}>
-              <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
-              <span><h2>{t(`privacy.${part}`)}</h2><small>{t(`privacy.${part}Short`)}</small></span>
-              <ChevronDown className="privacy__arrow" size={18} strokeWidth={1.75} aria-hidden="true" />
-            </summary>
-            <p>{t(`privacy.${part}Text`)}</p>
-          </details>
-        ))}
-      </div>
-      <a className="privacy__contact" href="https://t.me/asrorshef" target="_blank" rel="noopener" data-color="teal">
-        <Send size={20} strokeWidth={1.75} aria-hidden="true" />
-        <span><h2>{t('privacy.contact')}</h2><small>{t('privacy.contactText')}</small></span>
-        <ArrowUpRight className="privacy__arrow" size={18} strokeWidth={1.75} aria-hidden="true" />
-      </a>
+      {PARTS.map((part) => (
+        <section key={part}>
+          <h2>{t(`privacy.${part}`)}</h2>
+          <p>{t(`privacy.${part}Text`)}</p>
+        </section>
+      ))}
+      <section>
+        <h2>{t('privacy.contact')}</h2>
+        <p>{t('privacy.contactText')} <a href="https://t.me/asrorshef" target="_blank" rel="noopener">@asrorshef</a></p>
+      </section>
       <p className="privacy__date">{t('privacy.updated')}</p>
     </article>
   );

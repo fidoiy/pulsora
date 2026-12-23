@@ -4,14 +4,13 @@ import { Link } from 'wouter';
 import { periodOf } from '../../shared/dates';
 import { CURRENCIES } from '../../shared/money';
 import type { Summary, TransactionPage } from '../../shared/types';
+import { Cover } from '../components/Cover';
 import { useEditor } from '../components/Layout';
 import { TransactionTiles } from '../components/TransactionTiles';
 import { Amount, Button, Count, LoadError, Skeleton, Words } from '../components/ui';
 import { useI18n } from '../i18n';
 import { useData, useResource } from '../lib/data';
 import { today, useFormat } from '../lib/format';
-
-const DOTS = '••••••';
 
 /** Covers the balance when somebody looks over the shoulder. Remembered on this device. */
 function useHidden() {
@@ -50,27 +49,33 @@ export function Overview() {
 
   const balance = data.allTime.income - data.allTime.expense;
   const isNew = !data.allTime.income && !data.allTime.expense;
-  // The whole part is the focus: the sign of the currency looks the same, the fraction follows small and quiet.
+  // The sign of the currency, the fraction and the word look the same.
   const [whole = '', fraction] = format.number(Math.abs(balance)).split('.');
   const minus = balance < 0 ? '−' : '';
-  const sign = CURRENCIES[format.currency]?.sign;
+  const { sign, word } = CURRENCIES[format.currency] ?? { word: format.currency };
   const digits = whole.replace(/\D/g, '').length;
   // A comma takes about half the room of a digit. Covered and shown sums share one size, so nothing jumps.
-  const length = Math.max(digits + (whole.length - digits) * 0.5 + (fraction ? 1 : 0) + (minus ? 1 : 0) + (sign ? 1.2 : 0), 7);
+  const length = Math.max(digits + (whole.length - digits) * 0.5 + (fraction ? 2.5 : 0) + (minus ? 1 : 0) + (sign ? 1.2 : 0) + (word ? word.length * 1.15 + 0.5 : 0), 7);
   // Exact sums while both fit on one line of a phone, short ones ("+1.2B") after that.
   const sums = [data.current.income, data.current.expense].map((sum) => format.number(sum));
   const sum = (amount: number) => (sums.join('').length > 26 ? format.compact(amount) : format.number(amount));
   const month = { income: `+${sum(data.current.income)}`, expense: `−${sum(data.current.expense)}` };
+  const value = (
+    <>
+      {minus && minus}
+      {sign && <span className="balance__sign">{sign}</span>}
+      <Count id="balance" text={whole} />
+      {fraction && <small className="cents"><Count id="balance-cents" text={`.${fraction}`} /></small>}
+      {word && <small className="balance__word"><Count id="balance-word" text={word} /></small>}
+    </>
+  );
   return (
     <div className="home">
       <h1 className="sr-only">{t('overview.title')}</h1>
       <section className="balance">
-        <h2 className="balance__name">{t('overview.balance')} <span className="balance__currency">{format.currency}</span></h2>
+        <h2 className="balance__name">{t('overview.balance')}</h2>
         <p className="balance__value" data-hidden={hidden || undefined} style={{ '--length': length } as object}>
-          {!hidden && minus}
-          {!hidden && sign && <span className="balance__sign" aria-hidden="true">{sign}</span>}
-          {hidden ? <span className="balance__dots">{DOTS}</span> : <Count id="balance" text={whole} />}
-          {!hidden && fraction && <small className="cents"><Count id="balance-cents" text={`.${fraction}`} /></small>}
+          <Cover hidden={hidden}>{value}</Cover>
         </p>
         {!isNew && (
           <div className="balance__row">
@@ -80,7 +85,7 @@ export function Overview() {
                 <Link key={type} href={type === 'income' ? '/income' : '/expenses'}>
                   <span className="sr-only">{t(type === 'income' ? 'overview.incomeMonth' : 'overview.expenseMonth')}: </span>
                   {type === 'income' ? <ArrowDownLeft size={15} strokeWidth={2} data-type={type} aria-hidden="true" /> : <ArrowUpRight size={15} strokeWidth={2} data-type={type} aria-hidden="true" />}
-                  <strong>{hidden ? DOTS : <Amount count={`month-${type}`} text={month[type]} />}</strong>
+                  <strong><Cover hidden={hidden}><Amount count={`month-${type}`} text={month[type]} /></Cover></strong>
                 </Link>
               ))}
               <button type="button" className="balance__eye" aria-label={t(hidden ? 'overview.show' : 'overview.hide')} onClick={() => setHidden(!hidden)}>
@@ -107,7 +112,7 @@ export function Overview() {
       ) : (
         <section className="latest">
           <h2>{t('overview.recent')}</h2>
-          {recent.data ? <TransactionTiles items={recent.data.items} month={{ period: data.period, ...data.current }} />
+          {recent.data ? <TransactionTiles items={recent.data.items} month={{ period: data.period, income: data.current.income }} />
             : recent.error ? <LoadError code={recent.error} onRetry={recent.reload} />
             : <Skeleton />}
         </section>

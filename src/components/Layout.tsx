@@ -65,10 +65,9 @@ export function Layout({ children }: { children: ReactNode }) {
   const current = links.findIndex((link) => link.href === path);
   const [at, setAt] = useState(Math.max(current, 0));
   if (current >= 0 && current !== at) setAt(current);
-  const others = [{ href: '/settings', label: t('nav.settings') }, { href: '/categories', label: t('nav.categories') }, { href: '/privacy', label: t('privacy.title') }];
+  const others = [{ href: '/settings', label: t('nav.settings') }, { href: '/account', label: t('settings.manage') }, { href: '/categories', label: t('nav.categories') }, { href: '/privacy', label: t('privacy.title') },
+    ...(user?.admin ? [{ href: '/admin', label: t('admin.title') }] : [])];
   const title = path === '/' ? undefined : [...links, ...others].find((link) => link.href === path)?.label;
-  // Every page has a soft light at the top in the colour of its icon.
-  const glow = links.find((link) => link.href === path)?.color ?? (title ? 'teal' : 'sky');
   const TitleIcon = path === '/income' ? ArrowDownLeft : path === '/expenses' ? ArrowUpRight : path === '/stats' ? ChartNoAxesColumn : null;
 
   const icons = (items: typeof links) => items.map(({ href, label, icon: Icon, color }) => (
@@ -94,10 +93,10 @@ export function Layout({ children }: { children: ReactNode }) {
         </Link>
       </header>
 
-      <main id="main" ref={main} tabIndex={-1} className="main" data-glow={glow}>{children}</main>
+      <main id="main" ref={main} tabIndex={-1} className="main" data-page={links.find((link) => link.href === path)?.color}>{children}</main>
       <Credits />
 
-      {path === '/privacy' ? <BackBar /> : <nav className="dock" aria-label={t('nav.main')}>
+      {path === '/privacy' || path === '/account' ? <BackBar /> : <nav className="dock" aria-label={t('nav.main')}>
         {icons(links.slice(0, 2))}
         <button type="button" className="dock__add" data-morph aria-label={t('nav.addRecord')} onClick={add}>
           <Plus size={22} strokeWidth={2} aria-hidden="true" />

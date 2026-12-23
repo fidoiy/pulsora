@@ -50,20 +50,27 @@ export async function startSession(c: Context<AppEnv>, userId: string) {
 
 export const clearCookie = (c: Context) => writeCookie(c, '', 0);
 
+/** What the app knows about the signed-in person. Never the salt or a hash. */
+export const USER_COLUMNS = "id, email, name, last_name AS lastName, avatar, currency, locale, recovery_hash <> '' AS recovery, admin";
+const HOUR = 60 * 60_000;
+
 export async function readSession(c: Context<AppEnv>): Promise<{ user: User; tokenHash: string } | null> {
   const token = getCookie(c, cookieName(c));
   if (!token) return null;
   const tokenHash = await sha256(token);
   const now = Date.now();
   const row = await c.env.DB.prepare(
-    `SELECT u.id, u.email, u.name, u.avatar, u.currency, u.locale, u.recovery_hash <> '' AS recovery, s.expires_at
-     FROM sessions s JOIN users u ON u.id = s.user_id
-     WHERE s.token_hash = ? AND s.expires_at > ?`,
+    `SELECT ${USER_COLUMNS}, seen_at, expires_at
+     FROM (SELECT user_id, expires_at FROM sessions WHERE token_hash = ? AND expires_at > ?) JOIN users ON id = user_id`,
   )
     .bind(tokenHash, now)
-    .first<User & { expires_at: number }>();
+    .first<User & { expires_at: number; seen_at: number }>();
   if (!row) return null;
-  const { expires_at, ...user } = row;
+  const { expires_at, seen_at, ...user } = row;
+  // Once an hour is enough to count who is active.
+  if (now - seen_at > HOUR) {
+    c.executionCtx.waitUntil(c.env.DB.prepare('UPDATE users SET seen_at = ?1 WHERE id = ?2 AND seen_at < ?1 - ?3').bind(now, user.id, HOUR).run());
+  }
   // People who keep using the app stay signed in.
   if (expires_at - now < SESSION_LENGTH / 2) {
     await c.env.DB.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').bind(now + SESSION_LENGTH, tokenHash).run();
@@ -80,10 +87,11 @@ export async function allowAttempt(db: D1Database, key: string, limit: number, w
       `INSERT INTO attempts (key, count, reset_at) VALUES (?1, 1, ?2)
        ON CONFLICT(key) DO UPDATE SET
          count = CASE WHEN reset_at <= ?3 THEN 1 ELSE count + 1 END,
+         blocked = CASE WHEN reset_at <= ?3 THEN 0 ELSE count + 1 > ?4 END,
          reset_at = CASE WHEN reset_at <= ?3 THEN ?2 ELSE reset_at END
        RETURNING count`,
     )
-    .bind(key, now + windowMs, now)
+    .bind(key, now + windowMs, now, limit)
     .first<{ count: number }>();
   return (row?.count ?? 1) <= limit;
 }
@@ -95,6 +103,7 @@ export async function removeExpired(db: D1Database) {
   await db.batch([
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
     db.prepare('DELETE FROM attempts WHERE reset_at <= ?').bind(now),
+    db.prepare('DELETE FROM errors WHERE at <= ?').bind(now - 30 * 24 * HOUR),
   ]);
 }
 

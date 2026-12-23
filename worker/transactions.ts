@@ -80,6 +80,9 @@ transactions.get('/', async (c) => {
 /** A record may only use a category of the same person and of the same type. */
 const CATEGORY_IS_VALID = '(?1 IS NULL OR EXISTS (SELECT 1 FROM categories WHERE id = ?1 AND user_id = ?2 AND type = ?3))';
 
+const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+
+/** The form names its record, so sending it again after a lost answer changes that record instead of adding a second one. */
 transactions.post('/', async (c) => {
   const body = await readBody(c);
   // The amount was typed in a currency that has since been changed on another device.
@@ -92,9 +95,13 @@ transactions.post('/', async (c) => {
     `INSERT INTO transactions (id, user_id, type, amount, currency, category_id, note, date, created_at, updated_at, origin_amount, origin_currency, note_search)
      SELECT ?4, ?2, ?3, ?5, ?6, ?1, ?7, ?8, ?9, ?9, ?5, ?6, ?10
      WHERE ${CATEGORY_IS_VALID} AND EXISTS (SELECT 1 FROM users WHERE id = ?2 AND currency = ?6)
+     ON CONFLICT (id) DO UPDATE SET type = excluded.type, amount = excluded.amount, currency = excluded.currency, category_id = excluded.category_id,
+       note = excluded.note, date = excluded.date, updated_at = excluded.updated_at, origin_amount = excluded.origin_amount,
+       origin_currency = excluded.origin_currency, note_search = excluded.note_search
+     WHERE user_id = excluded.user_id
      RETURNING ${COLUMNS}`,
   )
-    .bind(categoryId, c.var.user.id, type, crypto.randomUUID(), amount, c.var.user.currency, note, date, now, note.toLowerCase())
+    .bind(categoryId, c.var.user.id, type, isId(body.id) ? body.id : crypto.randomUUID(), amount, c.var.user.currency, note, date, now, note.toLowerCase())
     .first<Transaction>();
   if (transaction) return c.json({ transaction }, 201);
   // The currency may have changed between reading the session and saving.

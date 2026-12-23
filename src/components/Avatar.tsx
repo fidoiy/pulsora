@@ -1,26 +1,17 @@
-import {
-  Wallet, Coins, PiggyBank, Banknote, CreditCard, HandCoins, CircleDollarSign, Landmark, Vault, Gem, ChartPie, TrendingUp, ChartColumn, ReceiptText,
-  Calculator, BadgePercent, Scale, Target, BriefcaseBusiness, ShieldCheck, KeyRound, Trophy, Sprout, Rocket, Store, ShoppingBag, type LucideIcon,
-} from 'lucide-react';
 import { useState, type FormEvent } from 'react';
-import { AVATAR_ICONS, parseAvatar, randomAvatar, type AvatarIcon } from '../../shared/avatars';
+import { AVATAR_SHAPES, parseAvatar, randomAvatar } from '../../shared/avatars';
 import { CATEGORY_COLORS } from '../../shared/categories';
 import type { User } from '../../shared/types';
 import { useI18n } from '../i18n';
 import { errorCode } from '../lib/api';
+import { Shape } from './shapes';
 import { Button, FormError, Sheet, Swatch } from './ui';
-
-export const PICTURES: Record<AvatarIcon, LucideIcon> = {
-  wallet: Wallet, coins: Coins, piggy: PiggyBank, banknote: Banknote, card: CreditCard, handcoins: HandCoins, coin: CircleDollarSign, bank: Landmark, vault: Vault, gem: Gem, chart: ChartPie, growth: TrendingUp, bars: ChartColumn, receipt: ReceiptText,
-  calculator: Calculator, percent: BadgePercent, scale: Scale, target: Target, briefcase: BriefcaseBusiness, safe: ShieldCheck, key: KeyRound, trophy: Trophy, sprout: Sprout, rocket: Rocket, store: Store, bag: ShoppingBag,
-};
 
 /** The account in a circle: its picture, or the first letter of the name. */
 export function Avatar({ user }: { user: Pick<User, 'name' | 'avatar'> }) {
   const picture = parseAvatar(user.avatar);
   if (!picture) return <span className="avatar" aria-hidden="true">{[...user.name][0]?.toUpperCase()}</span>;
-  const Icon = PICTURES[picture.icon];
-  return <span key={user.avatar} className="avatar" data-color={picture.color} aria-hidden="true"><Icon strokeWidth={1.75} /></span>;
+  return <span key={user.avatar} className="avatar" data-color={picture.color} aria-hidden="true"><Shape name={picture.shape} /></span>;
 }
 
 /** Picks the picture and its colour, by hand or at random. */
@@ -60,26 +51,23 @@ export function EditAvatar({ user, onSave, onClose }: { user: User; onSave: (ava
             <div className="swatches">
               {CATEGORY_COLORS.map((value) => (
                 <Swatch key={value} name="avatar-color" color={value} label={t(`colors.${value}`)} checked={picture?.color === value}
-                  onChange={() => setAvatar(`${picture?.icon ?? 'wallet'}:${value}`)} />
+                  onChange={() => setAvatar(`${picture?.shape ?? 'flower'}:${value}`)} />
               ))}
             </div>
           </fieldset>
           <fieldset className="choices">
-            <legend>{t('categoryPage.icon')}</legend>
+            <legend>{t('avatar.shape')}</legend>
             <div className="icon-grid">
               <label className="icon-choice">
                 <input type="radio" name="avatar-icon" aria-label={t('avatar.letter')} checked={!picture} onChange={() => setAvatar('')} />
                 <span aria-hidden="true">{[...user.name][0]?.toUpperCase()}</span>
               </label>
-              {AVATAR_ICONS.map((value) => {
-                const Icon = PICTURES[value];
-                return (
-                  <label key={value} className="icon-choice">
-                    <input type="radio" name="avatar-icon" aria-label={t('categoryPage.iconOption', { name: value })} checked={picture?.icon === value} onChange={() => setAvatar(`${value}:${color}`)} />
-                    <span><Icon size={20} strokeWidth={1.75} aria-hidden="true" /></span>
-                  </label>
-                );
-              })}
+              {AVATAR_SHAPES.map((value) => (
+                <label key={value} className="icon-choice">
+                  <input type="radio" name="avatar-icon" aria-label={t('avatar.option', { name: value })} checked={picture?.shape === value} onChange={() => setAvatar(`${value}:${color}`)} />
+                  <span><Shape name={value} /></span>
+                </label>
+              ))}
             </div>
           </fieldset>
           <FormError>{error ? errorText(error) : null}</FormError>

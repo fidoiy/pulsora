@@ -1,21 +1,21 @@
 /**
  * Currencies the app knows. `decimals` is how many decimal places can be typed:
  * amounts are stored as whole numbers of that unit (12.50 UZS -> 1250).
- * `sign` stands before the balance; currencies without a sign of their own have none.
+ * `sign` stands before the balance; a currency without a sign of its own has a `word`, which also follows every other sum.
  * Changing the decimals for a currency in use needs a migration, see migrations/0002_uzs_decimals.sql.
  * To add a currency, add a line here; its name comes from the browser, its rate from worker/rates.ts.
  */
-export const CURRENCIES: Record<string, { decimals: number; sign?: string }> = {
-  UZS: { decimals: 2 },
+export const CURRENCIES: Record<string, { decimals: number; sign?: string; word?: string }> = {
+  UZS: { decimals: 2, word: 'söm' },
   USD: { decimals: 2, sign: '$' },
   EUR: { decimals: 2, sign: '€' },
   RUB: { decimals: 2, sign: '₽' },
   KZT: { decimals: 2, sign: '₸' },
-  KGS: { decimals: 2 },
+  KGS: { decimals: 2, word: 'som' },
   TRY: { decimals: 2, sign: '₺' },
   GBP: { decimals: 2, sign: '£' },
   CNY: { decimals: 2, sign: '¥' },
-  AED: { decimals: 2 },
+  AED: { decimals: 2, word: 'AED' },
 };
 
 export const DEFAULT_CURRENCY = 'UZS';
@@ -23,6 +23,8 @@ export const DEFAULT_CURRENCY = 'UZS';
 /** One trillion UZS, in the smallest unit: dozens of such records still add up exactly. */
 export const MAX_AMOUNT = 100_000_000_000_000;
 
+/** What is written after a sum: "söm", or the code of the currency. */
+export const currencyWord = (currency: string) => CURRENCIES[currency]?.word ?? currency;
 export const currencyDecimals = (currency: string) => CURRENCIES[currency]?.decimals ?? 2;
 
 /** Multiply a stored amount in `from` by this to get the stored amount in `to`. */

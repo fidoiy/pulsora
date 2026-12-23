@@ -4,7 +4,7 @@ import { useLayoutEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import { readRecoveryCode } from '../../shared/recovery';
 import type { User } from '../../shared/types';
-import { checkEmail, checkName, checkPassword, LIMITS, normalizeEmail } from '../../shared/validation';
+import { checkEmail, checkLastName, checkName, checkPassword, LIMITS, normalizeEmail } from '../../shared/validation';
 import { Dunes } from '../components/Dunes';
 import { Logo, Mark } from '../components/icons';
 import { ThemeButton } from '../components/Layout';
@@ -23,6 +23,7 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   const { setUser, setCode, expired } = useSession();
   const [, navigate] = useLocation();
   const [name, setName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
@@ -39,6 +40,7 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
     const address = normalizeEmail(email);
     const found: Record<string, string | null> = {
       name: registering ? checkName(name.trim()) : null,
+      lastName: registering ? checkLastName(lastName.trim()) : null,
       email: checkEmail(address),
       code: recovering && !readRecoveryCode(recoveryCode) ? 'wrong_code_shape' : null,
       password: registering || recovering ? checkPassword(password) : password ? null : 'password_required',
@@ -53,7 +55,7 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
       const key = await passwordKey(address, password);
       const { user, code } = await api<{ user: User; code?: string }>(registering ? '/auth/register' : recovering ? '/auth/recover' : '/auth/login', {
         method: 'POST',
-        body: registering ? { name: name.trim(), email: address, key } : recovering ? { email: address, code: recoveryCode, newKey: key } : { email: address, key },
+        body: registering ? { name: name.trim(), lastName: lastName.trim(), email: address, key } : recovering ? { email: address, code: recoveryCode, newKey: key } : { email: address, key },
       });
       navigate('/', { replace: true });
       setUser(user);
@@ -82,8 +84,12 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
             <form onSubmit={submit} noValidate className="stack">
               {expired && !errors.form && <p className="note">{errorText('signed_out')}</p>}
               {registering && (
-                <Field icon={<UserRound {...ICON} />} label={t('auth.name')} name="name" autoComplete="name" maxLength={LIMITS.name} value={name} error={text('name')}
-                  onChange={(event) => setName(event.target.value)} />
+                <div className="auth__names">
+                  <Field icon={<UserRound {...ICON} />} label={t('settings.firstName')} name="name" autoComplete="given-name" maxLength={LIMITS.name} value={name} error={text('name')}
+                    onChange={(event) => setName(event.target.value)} />
+                  <Field icon={<UserRound {...ICON} />} label={t('settings.lastName')} name="lastName" autoComplete="family-name" maxLength={LIMITS.name} value={lastName} error={text('lastName')}
+                    onChange={(event) => setLastName(event.target.value)} />
+                </div>
               )}
               <Field icon={<Mail {...ICON} />} label={t('auth.email')} name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none"
                 maxLength={LIMITS.email} value={email} error={text('email')} onChange={(event) => setEmail(event.target.value)} />

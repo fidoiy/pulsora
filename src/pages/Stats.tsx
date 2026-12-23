@@ -11,7 +11,7 @@ import { useI18n } from '../i18n';
 import { useData, useResource } from '../lib/data';
 import { today, useFormat } from '../lib/format';
 
-/** What became of the income: a bar with the largest categories, the rest of the spending, and what is left. */
+/** What became of the income: a bar with the largest categories, the rest of the spending, then what is left. */
 function Split({ summary }: { summary: Summary }) {
   const { t, categoryName } = useI18n();
   const { categoryById } = useData();
@@ -31,7 +31,7 @@ function Split({ summary }: { summary: Summary }) {
   if (rest > 0) parts.push({ key: 'rest', color: 'slate', name: t('overview.rest'), amount: rest });
   return (
     <Stat wide label={t(net < 0 ? 'overview.netNegative' : 'overview.net')} value={Math.abs(net)}
-      aside={net > 0 && t('overview.leftShare', { percent: format.percent(net / income) })}
+      aside={net > 0 && <><i aria-hidden="true" />{t('overview.leftShare', { percent: format.percent(net / income) })}</>}
       icon={<Wallet className="stat__icon" data-tone="left" size={20} strokeWidth={1.75} aria-hidden="true" />}>
       {parts.length > 0 && (
         <>
@@ -41,7 +41,7 @@ function Split({ summary }: { summary: Summary }) {
           </span>
           <span className="split__names">
             {parts.map((part) => (
-              <span key={part.key}><i data-color={part.color} aria-hidden="true" />{part.name} {format.percent(part.amount / whole)}</span>
+              <span key={part.key}><i data-color={part.color} aria-hidden="true" /><span>{part.name}</span> <b>{format.percent(part.amount / whole)}</b></span>
             ))}
           </span>
         </>
@@ -128,7 +128,7 @@ function Report({ data, stale, now }: { data: Summary; stale: boolean; now: stri
       <section className="card pace">
         <div className="pace__text">
           <h2>{t('overview.pace')}</h2>
-          <p className="figure"><Count id="pace" text={format.rounded(lastSlot ? expense / lastSlot : 0)} /> <span>{format.currency} {t(view === 'year' ? 'overview.averageMonth' : 'overview.averageDay')}</span></p>
+          <p className="figure"><Count id="pace" text={format.rounded(lastSlot ? expense / lastSlot : 0)} /> <span>{format.unit}</span> <small>{t(view === 'year' ? 'overview.averageMonth' : 'overview.averageDay')}</small></p>
           {spent && (
             <p className="pace__change">
               <span className="sr-only">{spent.text}</span>

@@ -1,7 +1,7 @@
-import { Component, useEffect, type ReactNode } from 'react';
+import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { Layout } from './components/Layout';
-import { LoadError } from './components/ui';
+import { LoadError, Skeleton } from './components/ui';
 import { I18nProvider, useI18n } from './i18n';
 import { DataProvider } from './lib/data';
 import { SessionProvider, useSession } from './lib/session';
@@ -10,11 +10,14 @@ import { Categories } from './pages/Categories';
 import { History } from './pages/History';
 import { NotFound, Privacy, PublicFrame } from './pages/Info';
 import { Overview } from './pages/Overview';
-import { Settings } from './pages/Settings';
+import { Account, Settings } from './pages/Settings';
 import { Stats } from './pages/Stats';
 
+/** Only the owner ever downloads this page. */
+const Admin = lazy(() => import('./pages/Admin'));
+
 /** Pages of the app; without an account they lead to the sign-in, any other address does not exist. */
-const PRIVATE = ['/', '/income', '/expenses', '/stats', '/categories', '/settings'];
+const PRIVATE = ['/', '/income', '/expenses', '/stats', '/categories', '/settings', '/account'];
 
 function PageTitle() {
   const { t } = useI18n();
@@ -22,8 +25,8 @@ function PageTitle() {
   const [path] = useLocation();
   useEffect(() => {
     const titles: Record<string, string> = user
-      ? { '/privacy': t('privacy.title'), '/': t('nav.overview'), '/income': t('nav.income'), '/expenses': t('nav.expenses'), '/categories': t('nav.categories'), '/stats': t('nav.stats'), '/settings': t('nav.settings') }
-      : { '/privacy': t('privacy.title'), '/login': t('auth.signIn'), '/register': t('auth.register'), '/recover': t('recovery.title') };
+      ? { '/privacy': t('privacy.title'), '/': t('nav.overview'), '/income': t('nav.income'), '/expenses': t('nav.expenses'), '/categories': t('nav.categories'), '/stats': t('nav.stats'), '/settings': t('nav.settings'), '/account': t('settings.manage'), ...(user.admin ? { '/admin': t('admin.title') } : {}) }
+      : { '/privacy': t('privacy.title'), '/login': t('app.tagline'), '/register': t('auth.register'), '/recover': t('recovery.title') };
     document.title = `${titles[path] ?? t(PRIVATE.includes(path) ? 'app.tagline' : 'notFound.title')} · ${t('app.name')}`;
   }, [path, t, user]);
   return null;
@@ -65,7 +68,9 @@ function Pages() {
           <Route path="/stats"><Stats /></Route>
           <Route path="/categories"><Categories /></Route>
           <Route path="/settings"><Settings /></Route>
+          <Route path="/account"><Account /></Route>
           <Route path="/privacy"><Privacy /></Route>
+          {user.admin === 1 && <Route path="/admin"><Suspense fallback={<Skeleton rows={6} />}><Admin /></Suspense></Route>}
           <Route path="/login"><Redirect to="/" replace /></Route>
           <Route path="/register"><Redirect to="/" replace /></Route>
           <Route path="/recover"><Redirect to="/" replace /></Route>

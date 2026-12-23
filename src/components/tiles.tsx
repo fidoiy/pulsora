@@ -43,7 +43,7 @@ export function Stat({ icon, label, value, tone, wide, aside, children }: {
     <section className="stat" data-wide={wide} style={{ '--length': text.length } as object}>
       <h2>{icon}<span>{label}</span></h2>
       {aside && <p className="stat__aside">{aside}</p>}
-      <p className="figure" data-type={tone}><Amount count={`stat-${tone ?? 'left'}`} text={text} /> <span>{format.currency}</span></p>
+      <p className="figure" data-type={tone}><Amount count={`stat-${tone ?? 'left'}`} text={text} /> <span>{format.unit}</span></p>
       <div className="stat__note">{children}</div>
     </section>
   );
@@ -60,7 +60,7 @@ export function TotalCard({ type, total, records, summary }: { type: Transaction
     <section className="card total">
       <div className="total__text page-head__total" style={{ '--length': text.length } as object}>
         <p>{t('history.total')}</p>
-        <p className="figure"><Amount count={`total-${type}`} text={text} /> <span>{format.currency}</span></p>
+        <p className="figure"><Amount count={`total-${type}`} text={text} /> <span>{format.unit}</span></p>
         <p>{records}</p>
       </div>
       {rows.length > 0 && (

@@ -35,6 +35,18 @@ export function Field({ label, error, hint, icon, trailing, ...props }: FieldPro
 export function PasswordField(props: Omit<FieldProps, 'type' | 'trailing'>) {
   const { t } = useI18n();
   const [visible, setVisible] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const caret = useRef<[number, number] | null>(null);
+  const input = () => button.current!.parentElement!.querySelector('input')!;
+  const toggle = () => {
+    const field = input();
+    caret.current = document.activeElement === field ? [field.selectionStart ?? 0, field.selectionEnd ?? 0] : null;
+    setVisible(!visible);
+  };
+  // Browsers move the caret when a field changes its type: put it back.
+  useLayoutEffect(() => {
+    if (caret.current) input().setSelectionRange(...caret.current);
+  }, [visible]);
   return (
     <Field
       {...props}
@@ -42,7 +54,8 @@ export function PasswordField(props: Omit<FieldProps, 'type' | 'trailing'>) {
       autoCapitalize="none"
       spellCheck={false}
       trailing={
-        <button type="button" className="field__action" aria-label={t(visible ? 'auth.hide' : 'auth.show')} onClick={() => setVisible(!visible)}>
+        <button ref={button} type="button" className="field__action" aria-label={t(visible ? 'auth.hide' : 'auth.show')}
+          onMouseDown={(event) => event.preventDefault()} onClick={toggle}>
           {visible ? <EyeOff size={20} strokeWidth={1.75} /> : <Eye size={20} strokeWidth={1.75} />}
         </button>
       }
@@ -82,9 +95,13 @@ function wheel(old: number, next: number, down: boolean, turn: boolean) {
   return { strip: digits.join('\n'), from: down ? 0 - steps : 0, to: down ? 0 : 0 - steps };
 }
 
+/** The parts of the balance stop one after another: the number, its fraction, the word. How many places later each one starts. */
+const LAST: Record<string, number> = { balance: 0, 'balance-cents': 8, 'balance-word': 10 };
+
 /**
  * A number like the counter of a meter: every digit is a wheel that turns to its place, the last one stops last.
  * The first time it comes up from zero; after that only the digits that changed turn, up or down with the sum.
+ * A word, such as the currency, comes up letter by letter in the same way.
  * The page always holds the final number as text, the wheels are only drawn over it.
  */
 export function Count({ text, id }: { text: string; id: string }) {
@@ -103,18 +120,21 @@ export function Count({ text, id }: { text: string; id: string }) {
   const next = text.replace(/\D/g, '');
   const down = Number(old) > Number(next);
   const before = old.slice(-next.length).padStart(next.length, '0');
+  const isWord = !next;
   let place = -1;
   // Only the balance winds up all the way; other sums appear while someone is about to read them.
-  const slow = !old && id === 'balance';
+  const slow = !old && id in LAST;
+  const late = slow ? LAST[id]! : 0;
   return (
     <bdi className="count" data-slow={slow || undefined}>
       {[...text].map((char, i) => {
+        if (isWord) return <bdi key={`${i}${text}`} className="wheel" data-strip={`\u00a0\n${char}`} style={{ '--from': 0, '--to': -1, '--place': i + late } as object}>{char}</bdi>;
         if (!/\d/.test(char)) return <bdi key={i}>{char}</bdi>;
         place++;
         const first = slow && place >= next.length - 3;
         if (!first && before[place] === char) return <bdi key={i}>{char}</bdi>;
         const { strip, from, to } = wheel(Number(before[place]), Number(char), down, first);
-        return <bdi key={`${i}${text}`} className="wheel" data-strip={strip} style={{ '--from': from, '--to': to, '--place': place } as object}>{char}</bdi>;
+        return <bdi key={`${i}${text}`} className="wheel" data-strip={strip} style={{ '--from': from, '--to': to, '--place': place + late } as object}>{char}</bdi>;
       })}
     </bdi>
   );
@@ -125,7 +145,7 @@ export function Words({ text, from = 0 }: { text: string; from?: number }) {
   return text.split(' ').map((word, i) => <Fragment key={`${i}${word}`}>{i > 0 && ' '}<span className="word" style={{ animationDelay: `calc(${(from + i) * 45}ms * var(--pace))` }}>{word}</span></Fragment>);
 }
 
-/** A formatted amount with the part after the point a little quieter. */
+/** A formatted amount with the part after the point apart, so it counts on its own. */
 export function Amount({ text, count }: { text: string; /** Names the number, so it counts only when it changes */ count?: string }) {
   const at = text.search(/[.,]\d\d(?!\d)/);
   const whole = at < 0 ? text : text.slice(0, at);

@@ -1,19 +1,22 @@
-import { Check, ChevronRight, ChevronsUpDown, CircleDollarSign, Contrast, KeyRound, Languages, LockKeyhole, LogOut, Pencil, ShieldCheck, Trash2, UserRound } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ChevronsUpDown, Languages } from 'lucide-react';
 import { Link } from 'wouter';
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CURRENCIES } from '../../shared/money';
 import type { Rates, User } from '../../shared/types';
-import { checkName, checkPassword, LIMITS } from '../../shared/validation';
+import { checkLastName, checkName, checkPassword, fullName, LIMITS } from '../../shared/validation';
 import { Button, Field, FormError, PasswordField, Select, Sheet } from '../components/ui';
+import { Flag } from '../components/flags';
 import { LANGUAGES, useI18n } from '../i18n';
 import { api, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
 import { useFormat } from '../lib/format';
 import { passwordKey } from '../lib/password';
 import { useSession } from '../lib/session';
+import { modernUzbek } from '../../shared/uzbek';
 import { Avatar, EditAvatar } from '../components/Avatar';
 import { INSIDE } from '../components/Back';
 import { Credits } from '../components/Credits';
+import { Solid } from '../components/solid';
 import { setTheme, useTheme, type Theme } from '../lib/theme';
 import { useSignOut } from '../lib/useSignOut';
 
@@ -30,37 +33,48 @@ function useProfile() {
   };
 }
 
+/** Both parts of the name in one window. */
 function EditName({ onClose }: { onClose: () => void }) {
   const { t, error: errorText } = useI18n();
   const { user } = useSession();
   const update = useProfile();
   const [name, setName] = useState(user!.name);
-  const [error, setError] = useState<string | null>(null);
+  const [lastName, setLastName] = useState(user!.lastName);
+  const form = useRef<HTMLFormElement>(null);
+  // After the window has opened: it gives the focus to its close button first.
+  useEffect(() => form.current!.querySelector<HTMLInputElement>('[name=name]')!.focus(), []);
+  const [error, setError] = useState<{ code: string; field: 'name' | 'lastName' } | null>(null);
+  const text = (field: string) => (error?.field === field ? errorText(error.code) : null);
   const [busy, setBusy] = useState(false);
 
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const problem = checkName(name.trim());
-    if (problem) return setError(problem);
-    if (name.trim() === user!.name) return onClose();
+    const next = modernUzbek({ name: name.trim(), lastName: lastName.trim() });
+    const problem = checkName(next.name);
+    if (problem) return setError({ code: problem, field: 'name' });
+    const lastProblem = checkLastName(next.lastName);
+    if (lastProblem) return setError({ code: lastProblem, field: 'lastName' });
+    if (next.name === user!.name && next.lastName === user!.lastName) return onClose();
     setBusy(true);
     setError(null);
     try {
-      await update({ name: name.trim() });
+      await update(next);
       onClose();
     } catch (reason) {
-      setError(errorCode(reason));
+      setError({ code: errorCode(reason), field: 'lastName' });
       setBusy(false);
     }
   }
 
   return (
     <Sheet title={t('settings.fullName')} onClose={onClose} dock>
-      <form className="editor" onSubmit={save} noValidate>
+      <form ref={form} className="editor" onSubmit={save} noValidate>
         <div className="editor__body">
-          <Field label={t('settings.fullName')} name="name" autoComplete="name" autoFocus maxLength={LIMITS.name} value={name} error={error ? errorText(error) : null}
-            onChange={(event) => setName(event.target.value)} />
+          <Field label={t('settings.firstName')} name="name" autoComplete="given-name" maxLength={LIMITS.name} value={name} error={text('name')}
+            onChange={(event) => { setName(event.target.value); setError(null); }} />
+          <Field label={t('settings.lastName')} name="lastName" autoComplete="family-name" maxLength={LIMITS.name} value={lastName} error={text('lastName')}
+            onChange={(event) => { setLastName(event.target.value); setError(null); }} />
         </div>
         <footer className="editor__foot">
           <Button type="submit" className="grow" busy={busy} busyLabel={t('common.saving')}>{t('common.save')}</Button>
@@ -118,6 +132,7 @@ function EditCurrency({ onClose }: { onClose: () => void }) {
             {Object.keys(CURRENCIES).map((code) => (
               <label key={code}>
                 <input type="radio" name="currency" value={code} checked={code === currency} onChange={() => { setCurrency(code); setError(null); }} />
+                <Flag currency={code} />
                 <strong>{code}</strong>
                 <span>{names.of(code)}</span>
                 <Check size={18} strokeWidth={2.25} aria-hidden="true" />
@@ -272,19 +287,19 @@ function PickRow({ icon, label, value, onChange, children }: {
   );
 }
 
-/** Small groups of rows. Whatever needs typing opens in its own window. */
+const arrow = <ChevronRight className="settings__arrow" size={18} strokeWidth={1.75} aria-hidden="true" />;
+
+/** Cards of rows. Whatever needs typing opens in its own window. */
 export function Settings() {
   const { t, error: errorText, locale } = useI18n();
   const { user } = useSession();
   const { choice } = useTheme();
   const update = useProfile();
-  const [open, setOpen] = useState<'avatar' | 'currency' | 'name' | 'password' | 'recovery' | 'delete' | null>(null);
+  const [open, setOpen] = useState<'currency' | 'password' | 'recovery' | null>(null);
   const out = useSignOut();
   const [saveError, setError] = useState<string | null>(null);
   const error = saveError ?? out.error;
   const close = () => setOpen(null);
-  const arrow = <ChevronRight className="settings__arrow" size={18} strokeWidth={1.75} aria-hidden="true" />;
-  const icon = { size: 20, strokeWidth: 1.75, 'aria-hidden': true } as const;
 
   async function change(body: Partial<User>) {
     setError(null);
@@ -297,49 +312,79 @@ export function Settings() {
 
   return (
     <div className="settings">
-      <header className="page-head"><h1>{t('settings.title')}</h1></header>
+      <header className="page-head"><h1>{t('settings.title')}</h1><p>{t('settings.lead')}</p></header>
       <FormError>{error ? errorText(error) : null}</FormError>
-      <div className="settings__group settings__profile">
-        <button type="button" className="settings__avatar" aria-label={t('avatar.title')} onClick={() => setOpen('avatar')}>
-          <Avatar user={user!} />
-          <i aria-hidden="true"><Pencil size={11} strokeWidth={2.25} /></i>
-        </button>
-        <span className="settings__who">
-          <strong>{user!.name}</strong>
-          <span>{user!.email}</span>
-        </span>
-      </div>
       <ul className="settings__group">
-        <li data-color="teal"><button type="button" onClick={() => setOpen('name')}><UserRound {...icon} /><span>{t('settings.fullName')}</span><span className="settings__value">{user!.name}</span>{arrow}</button></li>
-        <li data-color="sky"><button type="button" onClick={() => setOpen('password')}><LockKeyhole {...icon} /><span>{t('settings.password')}</span>{arrow}</button></li>
-        <li data-color="coral"><button type="button" onClick={() => setOpen('recovery')}><KeyRound {...icon} /><span>{t('recovery.code')}</span><span className="settings__value">{t(user!.recovery ? 'recovery.on' : 'recovery.off')}</span>{arrow}</button></li>
-        <li data-color="violet">
-          <PickRow icon={<Contrast {...icon} />} label={t('settings.theme')} value={choice} onChange={(value) => setTheme(value as Theme)}>
+        <li>
+          <Link href="/account" state={INSIDE} className="settings__profile">
+            <Avatar user={user!} />
+            <span className="settings__who">
+              <strong>{fullName(user!)}</strong>
+              <span><Solid name="mail" size={14} /><span>{user!.email}</span></span>
+            </span>
+            {arrow}
+          </Link>
+        </li>
+        <li><button type="button" onClick={() => setOpen('currency')}><Solid name="coin" /><span>{t('settings.currency')}</span><span className="settings__value">{user!.currency}</span>{arrow}</button></li>
+      </ul>
+      <ul className="settings__group">
+        <li><button type="button" onClick={() => setOpen('password')}><Solid name="lock" /><span>{t('settings.password')}</span>{arrow}</button></li>
+        <li><button type="button" onClick={() => setOpen('recovery')}><Solid name="key" /><span>{t('recovery.code')}</span><span className="settings__value">{t(user!.recovery ? 'recovery.on' : 'recovery.off')}</span>{arrow}</button></li>
+      </ul>
+      <ul className="settings__group">
+        <li>
+          <PickRow icon={<Solid name="theme" />} label={t('settings.theme')} value={choice} onChange={(value) => setTheme(value as Theme)}>
             <option value="system">{t('settings.system')}</option>
             <option value="light">{t('settings.light')}</option>
             <option value="dark">{t('settings.dark')}</option>
           </PickRow>
         </li>
         {Object.keys(LANGUAGES).length > 1 && (
-          <li data-color="amber">
-            <PickRow icon={<Languages {...icon} />} label={t('settings.language')} value={locale} onChange={(value) => void change({ locale: value })}>
+          <li>
+            <PickRow icon={<Languages size={22} strokeWidth={2} aria-hidden="true" />} label={t('settings.language')} value={locale} onChange={(value) => void change({ locale: value })}>
               {Object.entries(LANGUAGES).map(([code, { label }]) => <option key={code} value={code}>{label}</option>)}
             </PickRow>
           </li>
         )}
-        <li data-color="amber"><button type="button" onClick={() => setOpen('currency')}><CircleDollarSign {...icon} /><span>{t('settings.currency')}</span><span className="settings__value">{user!.currency}</span>{arrow}</button></li>
-        <li data-color="green"><Link href="/privacy" state={INSIDE}><ShieldCheck {...icon} /><span>{t('privacy.title')}</span>{arrow}</Link></li>
+        <li><Link href="/privacy" state={INSIDE}><Solid name="shield" /><span>{t('privacy.title')}</span>{arrow}</Link></li>
+        {user!.admin === 1 && <li><Link href="/admin"><Solid name="monitor" /><span>{t('admin.title')}</span>{arrow}</Link></li>}
       </ul>
       <ul className="settings__group">
-        <li><button type="button" disabled={out.busy} onClick={out.signOut}><LogOut {...icon} /><span>{t('settings.signOut')}</span></button></li>
-        <li className="settings__delete"><button type="button" onClick={() => setOpen('delete')}><Trash2 {...icon} /><span>{t('settings.deleteAccount')}</span>{arrow}</button></li>
+        <li className="settings__out"><button type="button" disabled={out.busy} onClick={out.signOut}><Solid name="signOut" /><span>{t('settings.signOut')}</span>{arrow}</button></li>
       </ul>
       <Credits inPage />
-      {open === 'avatar' && <EditAvatar user={user!} onSave={(avatar) => update({ avatar })} onClose={close} />}
       {open === 'currency' && <EditCurrency onClose={close} />}
-      {open === 'name' && <EditName onClose={close} />}
       {open === 'password' && <ChangePassword onClose={close} />}
       {open === 'recovery' && <NewRecoveryCode onClose={close} />}
+    </div>
+  );
+}
+
+/** Who the person is: the icon, the name and the email, and the way to erase it all. */
+export function Account() {
+  const { t } = useI18n();
+  const { user } = useSession();
+  const update = useProfile();
+  const [open, setOpen] = useState<'avatar' | 'name' | 'delete' | null>(null);
+  const close = () => setOpen(null);
+
+  return (
+    <div className="settings account">
+      <header className="page-head">
+        <Link href="/settings" className="round-btn account__back" aria-label={t('common.back')}><ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" /></Link>
+        <h1>{t('settings.manage')}</h1>
+      </header>
+      <div className="account__icon">
+        <Avatar user={user!} />
+        <button type="button" className="account__change" onClick={() => setOpen('avatar')}>{t('avatar.change')}</button>
+      </div>
+      <ul className="settings__group account__facts">
+        <li><button type="button" onClick={() => setOpen('name')}><span><small>{t('settings.fullName')}</small>{fullName(user!)}</span>{arrow}</button></li>
+        <li><div><span><small>{t('auth.email')}</small>{user!.email}</span></div></li>
+      </ul>
+      <button type="button" className="account__delete" onClick={() => setOpen('delete')}>{t('settings.deleteAccount')}</button>
+      {open === 'avatar' && <EditAvatar user={user!} onSave={(avatar) => update({ avatar })} onClose={close} />}
+      {open === 'name' && <EditName onClose={close} />}
       {open === 'delete' && <DeleteAccount onClose={close} />}
     </div>
   );

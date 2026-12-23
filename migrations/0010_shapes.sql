@@ -1,0 +1,31 @@
+-- The pictures of accounts became abstract shapes: each old picture gets a shape of its own, the colour stays.
+UPDATE users SET avatar = CASE substr(avatar, 1, instr(avatar, ':') - 1)
+  WHEN 'wallet' THEN 'flower'
+  WHEN 'coins' THEN 'clover'
+  WHEN 'piggy' THEN 'sparkle'
+  WHEN 'banknote' THEN 'burst'
+  WHEN 'card' THEN 'rings'
+  WHEN 'handcoins' THEN 'arches'
+  WHEN 'coin' THEN 'halves'
+  WHEN 'bank' THEN 'bowls'
+  WHEN 'vault' THEN 'petals'
+  WHEN 'gem' THEN 'asterisk'
+  WHEN 'chart' THEN 'pills'
+  WHEN 'growth' THEN 'dots'
+  WHEN 'bars' THEN 'diamonds'
+  WHEN 'receipt' THEN 'orbit'
+  WHEN 'calculator' THEN 'duo'
+  WHEN 'percent' THEN 'trio'
+  WHEN 'scale' THEN 'waves'
+  WHEN 'target' THEN 'stripes'
+  WHEN 'briefcase' THEN 'drop'
+  WHEN 'safe' THEN 'peaks'
+  WHEN 'key' THEN 'hexagon'
+  WHEN 'trophy' THEN 'tiles'
+  WHEN 'sprout' THEN 'fan'
+  WHEN 'rocket' THEN 'loop'
+  WHEN 'store' THEN 'cutout'
+  WHEN 'bag' THEN 'bloom'
+  ELSE substr(avatar, 1, instr(avatar, ':') - 1)
+END || substr(avatar, instr(avatar, ':'))
+WHERE avatar LIKE '%:%';

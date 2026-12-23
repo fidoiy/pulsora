@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { currencyDecimals } from '../../shared/money';
+import { currencyDecimals, currencyWord } from '../../shared/money';
 import { addDays, periodRange, toDateString } from '../../shared/dates';
 import type { PeriodView } from '../../shared/types';
 import { useI18n } from '../i18n';
@@ -13,6 +13,7 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 export function createFormat(locale: string, currency: string, words: { today: string; yesterday: string }) {
   const decimals = currencyDecimals(currency);
   const divisor = 10 ** decimals;
+  const unit = currencyWord(currency);
   const plain = new Intl.NumberFormat(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   const whole = new Intl.NumberFormat(locale, { maximumFractionDigits: 0 });
   const compact = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 });
@@ -36,12 +37,14 @@ export function createFormat(locale: string, currency: string, words: { today: s
   const number = (amount: number) => (amount % divisor ? plain : whole).format(amount / divisor).replace('-', '−');
   return {
     currency,
+    /** "söm" or "USD", after a sum */
+    unit,
     /** "1,250,000", or "1,250,000.50" when there is a fraction */
     number,
     /** Without the fraction, for averages; small ones keep it */
     rounded: (amount: number) => (amount && amount < 100 * divisor ? number(Math.round(amount)) : whole.format(amount / divisor)),
-    /** "1,250,000 UZS", with + or − when a sign is asked for */
-    money: (amount: number, sign?: '+' | '−') => `${sign ?? ''}${number(amount)}\u00a0${currency}`,
+    /** "1,250,000 söm", with + or − when a sign is asked for */
+    money: (amount: number, sign?: '+' | '−') => `${sign ?? ''}${number(amount)}\u00a0${unit}`,
     /** "1.4K", "1.2M"; there is nothing to shorten below a thousand */
     compact: (amount: number) => (Math.abs(amount) < 1000 * divisor ? number(Math.round(amount)) : compact.format(amount / divisor)),
     percent: (share: number) => (share > 0 && share < 0.01 ? `<${percent.format(0.01)}` : percent.format(share)),

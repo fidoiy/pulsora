@@ -60,8 +60,8 @@ function useSlide(items: Transaction[]) {
 /** Records as tiles: the category, the amount in colour, then the day and the description. */
 export function TransactionTiles({ items, month }: {
   items: Transaction[];
-  /** Totals of one month: its records then show their share of what came in or went out. */
-  month?: { period: string; income: number; expense: number };
+  /** The income of one month: its records, expenses too, then show how large they are next to it. */
+  month?: { period: string; income: number };
 }) {
   const { t } = useI18n();
   const format = useFormat();
@@ -72,19 +72,18 @@ export function TransactionTiles({ items, month }: {
       {items.map((item) => {
         const { category, name, day, sign, fresh, show } = record(item);
         const amount = sign + format.number(item.amount);
-        const total = month && item.date.startsWith(month.period) ? month[item.type] : 0;
-        const share = total ? item.amount / total : 0;
-        const percent = share < 0.01 ? `<${format.percent(0.01)}` : format.percent(share);
+        const share = month?.income && item.date.startsWith(month.period) ? item.amount / month.income : 0;
+        const percent = format.percent(share);
         return (
           <li key={item.id}>
-            <button type="button" className="record" data-fresh={fresh} style={{ '--length': amount.length } as object} onClick={() => show(share > 0 ? percent : undefined)}>
+            <button type="button" className="record" data-color={category?.color ?? 'slate'} data-fresh={fresh} style={{ '--length': amount.length } as object} onClick={() => show(share > 0 ? percent : undefined)}>
               <span className="sr-only">{t('editor.details')}: </span>
               <CategoryIcon category={category} />
               <span className="record__name">{name}</span>
-              <span className="record__amount" data-type={item.type}><Amount text={amount} /> <span>{format.currency}</span></span>
+              <span className="record__amount" data-type={item.type}><Amount text={amount} /> <span>{format.unit}</span></span>
               {share > 0 && (
-                <span className="record__share" title={t(item.type === 'income' ? 'overview.shareIncome' : 'overview.shareExpense')}>
-                  {percent}<span className="sr-only"> {t(item.type === 'income' ? 'overview.shareIncome' : 'overview.shareExpense')}</span>
+                <span className="record__share" title={t('overview.shareIncome')}>
+                  {percent}<span className="sr-only"> {t('overview.shareIncome')}</span>
                 </span>
               )}
               <span className="record__note">{item.note ? `${day} · ${item.note}` : day}</span>

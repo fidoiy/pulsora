@@ -1,7 +1,7 @@
 import { ArrowDownLeft, ArrowUpRight, Pencil, Plus } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { latestToday } from '../../shared/dates';
-import { amountToInput, commaToPoint, currencyDecimals, groupAmountInput, parseAmount } from '../../shared/money';
+import { amountToInput, commaToPoint, currencyDecimals, currencyWord, groupAmountInput, parseAmount } from '../../shared/money';
 import type { Category, Transaction, TransactionType } from '../../shared/types';
 import { checkTransaction, LIMITS } from '../../shared/validation';
 import { useI18n } from '../i18n';
@@ -37,7 +37,7 @@ function Details({ record, share }: { record: Transaction; share?: string }) {
   return (
     <div className="details">
       <span className="details__icon" data-color={category?.color ?? 'slate'}><CategoryIcon category={category} /></span>
-      <p className="details__amount" data-type={record.type} style={{ '--length': amount.length } as object}><Amount text={amount} /> <span>{record.currency}</span></p>
+      <p className="details__amount" data-type={record.type} style={{ '--length': amount.length } as object}><Amount text={amount} /> <span>{currencyWord(record.currency)}</span></p>
       <dl>
         {facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
       </dl>
@@ -62,6 +62,8 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
   // A record opens to be read; the pencil turns the same window into the form.
   const [reading, setReading] = useState(Boolean(existing));
   const form = useRef<HTMLFormElement>(null);
+  // The same for every try, so a try whose answer was lost never leaves a second record.
+  const [newId] = useState(() => crypto.randomUUID());
   // The pencil leaves the page together with the details, so the keyboard moves on to the form.
   useEffect(() => {
     if (existing && !reading) form.current?.focus({ preventScroll: true });
@@ -112,7 +114,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
     if (!checked.ok) return setError({ code: checked.error, field: checked.field });
     void run(
       'save',
-      () => api(existing ? `/transactions/${existing.id}` : '/transactions', { method: existing ? 'PUT' : 'POST', body: { ...checked.value, currency } }),
+      () => api(existing ? `/transactions/${existing.id}` : '/transactions', { method: existing ? 'PUT' : 'POST', body: { ...checked.value, currency, id: existing ? undefined : newId } }),
       t(existing ? 'editor.updated' : type === 'income' ? 'editor.addedIncome' : 'editor.addedExpense'),
     );
   }
@@ -169,7 +171,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
                     });
                   }}
                 />
-                <span aria-hidden="true">{currency}</span>
+                <span aria-hidden="true">{currencyWord(currency)}</span>
               </div>
               {amountError && <p id="amount-error" className="field__error">{amountError}</p>}
             </div>

@@ -4,13 +4,14 @@ import { DEFAULT_CATEGORIES } from '../shared/categories';
 import { conversionFactor, CURRENCIES, DEFAULT_CURRENCY, MAX_AMOUNT } from '../shared/money';
 import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
 import type { User } from '../shared/types';
-import { checkEmail, checkName, normalizeEmail } from '../shared/validation';
+import { modernUzbek } from '../shared/uzbek';
+import { checkEmail, checkLastName, checkName, normalizeEmail } from '../shared/validation';
 import type { AppEnv } from './env';
 import { fail, readBody, requireUser } from './http';
 import { readRates } from './rates';
 import {
   allowAttempt, clearAttempts, clearCookie, clientIp, hashKey, hashRecovery, isKey, randomHex, readSession, removeExpired, sameHash, sha256,
-  startSession,
+  startSession, USER_COLUMNS,
 } from './security';
 
 const MINUTE = 60_000;
@@ -22,9 +23,16 @@ const isUnique = (error: unknown) => String(error).includes('UNIQUE constraint f
 account.post('/auth/register', async (c) => {
   const body = await readBody(c);
   const email = normalizeEmail(body.email);
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const typed = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  const given = { name: typed(body.name), lastName: typed(body.lastName) };
+  // Checked before the letters change too: a very long text must not keep the server busy.
+  const tooLong = checkLastName(given.name) ? 'name' : checkLastName(given.lastName) ? 'lastName' : null;
+  if (tooLong) return fail(c, 400, 'too_long', tooLong);
+  const { name, lastName } = modernUzbek(given);
   const nameError = checkName(name);
   if (nameError) return fail(c, 400, nameError, 'name');
+  const lastNameError = checkLastName(lastName);
+  if (lastNameError) return fail(c, 400, lastNameError, 'lastName');
   const emailError = checkEmail(email);
   if (emailError) return fail(c, 400, emailError, 'email');
   if (!isKey(body.key)) return fail(c, 400, 'invalid_request');
@@ -32,7 +40,7 @@ account.post('/auth/register', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
 
-  const user: User = { id: crypto.randomUUID(), email, name, avatar: randomAvatar(), currency: DEFAULT_CURRENCY, locale: 'en', recovery: 1 };
+  const user: User = { id: crypto.randomUUID(), email, name, lastName, avatar: randomAvatar(), currency: DEFAULT_CURRENCY, locale: 'en', recovery: 1, admin: 0 };
   const code = newRecoveryCode();
   const salt = randomHex(16);
   const now = Date.now();
@@ -41,8 +49,8 @@ account.post('/auth/register', async (c) => {
     // One batch is one transaction: an account never exists without its categories.
     await c.env.DB.batch([
       c.env.DB.prepare(
-        'INSERT INTO users (id, email, name, avatar, salt, password_hash, currency, locale, recovery_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ).bind(user.id, email, name, user.avatar, salt, await hashKey(salt, body.key), user.currency, user.locale, await hashRecovery(readRecoveryCode(code)!), now),
+        'INSERT INTO users (id, email, name, last_name, avatar, salt, password_hash, currency, locale, recovery_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(user.id, email, name, lastName, user.avatar, salt, await hashKey(salt, body.key), user.currency, user.locale, await hashRecovery(readRecoveryCode(code)!), now),
       c.env.DB.prepare(
         `INSERT INTO categories (id, user_id, type, slug, icon, color, position, created_at)
          SELECT value ->> 'id', ?1, value ->> 'type', value ->> 'slug', value ->> 'icon', value ->> 'color', value ->> 'position', ?2
@@ -68,7 +76,7 @@ account.post('/auth/login', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
   const row = await db
-    .prepare("SELECT id, email, name, avatar, currency, locale, recovery_hash <> '' AS recovery, salt, password_hash FROM users WHERE email = ?")
+    .prepare(`SELECT ${USER_COLUMNS}, salt, password_hash FROM users WHERE email = ?`)
     .bind(email)
     .first<User & { salt: string; password_hash: string }>();
   // Hash even for an unknown address, so the answer takes the same time.
@@ -100,7 +108,7 @@ account.post('/auth/recover', async (c) => {
   const user = await db
     .prepare(
       `UPDATE users SET salt = ?, password_hash = ?, recovery_hash = ? WHERE email = ? AND recovery_hash = ?
-       RETURNING id, email, name, avatar, currency, locale, 1 AS recovery`,
+       RETURNING ${USER_COLUMNS}`,
     )
     .bind(salt, await hashKey(salt, body.newKey), await hashRecovery(readRecoveryCode(next)!), email, await hashRecovery(code))
     .first<User>();
@@ -120,7 +128,17 @@ account.post('/auth/logout', async (c) => {
 });
 
 /** Tells the app who is signed in. "Nobody" is a normal answer here, not an error. */
-account.get('/session', async (c) => c.json({ user: (await readSession(c))?.user ?? null }));
+account.get('/session', async (c) => {
+  const user = (await readSession(c))?.user;
+  if (!user) return c.json({ user: null });
+  // Names saved before the new Uzbek alphabet change when their owner opens the app.
+  const modern = modernUzbek(user);
+  if (modern.name !== user.name || modern.lastName !== user.lastName) {
+    await c.env.DB.prepare('UPDATE users SET name = ?, last_name = ? WHERE id = ? AND name = ? AND last_name = ?')
+      .bind(modern.name, modern.lastName, user.id, user.name, user.lastName).run();
+  }
+  return c.json({ user: modern });
+});
 
 account.use('/me/*', requireUser);
 account.use('/me', requireUser);
@@ -134,11 +152,25 @@ account.patch('/me', async (c) => {
   const body = await readBody(c);
   const { user } = c.var;
   // Only what was sent is written: another device may be changing something else at the same moment.
-  const change: Partial<Record<'name' | 'avatar' | 'currency' | 'locale', string>> = {};
+  const change: Partial<Record<'name' | 'lastName' | 'avatar' | 'currency' | 'locale', string>> = {};
   if (body.name !== undefined) {
     change.name = typeof body.name === 'string' ? body.name.trim() : '';
     const error = checkName(change.name);
     if (error) return fail(c, 400, error, 'name');
+  }
+  if (body.lastName !== undefined) {
+    if (typeof body.lastName !== 'string') return fail(c, 400, 'invalid_request', 'lastName');
+    change.lastName = body.lastName.trim();
+    const error = checkLastName(change.lastName);
+    if (error) return fail(c, 400, error, 'lastName');
+  }
+  if (change.name !== undefined || change.lastName !== undefined) {
+    // An Uzbek name typed in the old letters is kept in the new ones.
+    const modern = modernUzbek({ name: change.name ?? user.name, lastName: change.lastName ?? user.lastName });
+    if (change.name !== undefined || modern.name !== user.name) change.name = modern.name;
+    if (change.lastName !== undefined || modern.lastName !== user.lastName) change.lastName = modern.lastName;
+    // New letters can be longer: "ё" becomes "yo".
+    for (const field of ['name', 'lastName'] as const) if (checkLastName(modern[field])) return fail(c, 400, 'too_long', field);
   }
   if (body.avatar !== undefined) {
     if (body.avatar !== '' && !parseAvatar(body.avatar)) return fail(c, 400, 'invalid_request', 'avatar');
@@ -154,9 +186,9 @@ account.patch('/me', async (c) => {
   }
   const changes = [
     c.env.DB.prepare(
-      `UPDATE users SET name = COALESCE(?1, name), avatar = COALESCE(?2, avatar), currency = COALESCE(?3, currency), locale = COALESCE(?4, locale)
-       WHERE id = ?5 RETURNING id, email, name, avatar, currency, locale, recovery_hash <> '' AS recovery`,
-    ).bind(change.name ?? null, change.avatar ?? null, change.currency ?? null, change.locale ?? null, user.id),
+      `UPDATE users SET name = COALESCE(?1, name), last_name = COALESCE(?6, last_name), avatar = COALESCE(?2, avatar), currency = COALESCE(?3, currency), locale = COALESCE(?4, locale)
+       WHERE id = ?5 RETURNING ${USER_COLUMNS}`,
+    ).bind(change.name ?? null, change.avatar ?? null, change.currency ?? null, change.locale ?? null, user.id, change.lastName ?? null),
   ];
   if (change.currency) {
     const currency = change.currency;
@@ -182,7 +214,7 @@ account.patch('/me', async (c) => {
 });
 
 /** Asks for the password again before anything irreversible. */
-async function confirmPassword(c: Context<AppEnv>, key: unknown) {
+export async function confirmPassword(c: Context<AppEnv>, key: unknown) {
   const { id } = c.var.user;
   if (!isKey(key)) return fail(c, 400, 'wrong_password', 'password');
   if (!(await allowAttempt(c.env.DB, `confirm:${id}`, 10, 15 * MINUTE))) return fail(c, 429, 'too_many_attempts');

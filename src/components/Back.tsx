@@ -4,7 +4,7 @@ import { Link } from 'wouter';
 import { useI18n } from '../i18n';
 import { useSession } from '../lib/session';
 
-/** Links to the privacy policy carry this, so its way back knows that the page before it is ours. */
+/** Links from the settings carry this, so its way back knows that the page before it is ours. */
 export const INSIDE = { inside: true };
 
 /** On a phone the bar at the bottom turns into the way back to where the person came from. A page opened by its address leads to the settings, or without an account to the sign-in. */

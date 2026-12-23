@@ -5,3 +5,9 @@ INSERT OR REPLACE INTO rates (id, data, fetched_at) VALUES (1,
 
 -- Runs one after another come from one address and must not use up its sign-in attempts.
 DELETE FROM attempts;
+
+-- Nothing on the site makes an admin, so here an address that starts with "admin-" becomes one.
+CREATE TRIGGER IF NOT EXISTS test_admin AFTER INSERT ON users WHEN NEW.email LIKE 'admin-%' BEGIN
+  UPDATE users SET admin = 0 WHERE admin = 1;
+  UPDATE users SET admin = 1 WHERE id = NEW.id;
+END;

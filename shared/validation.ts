@@ -14,7 +14,14 @@ export const normalizeEmail = (value: unknown) => (typeof value === 'string' ? v
 export const checkEmail = (email: string) =>
   email.length <= LIMITS.email && /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/.test(email) ? null : 'invalid_email';
 
+/** People on one page of the admin panel */
+export const PEOPLE_PAGE = 15;
+
 export const checkName = (name: string) => (!name ? 'name_required' : name.length > LIMITS.name ? 'too_long' : null);
+
+export const checkLastName = (name: string) => (name.length > LIMITS.name ? 'too_long' : null);
+
+export const fullName = ({ name, lastName }: { name: string; lastName: string }) => `${name} ${lastName}`.trim();
 
 export const checkPassword = (password: string) =>
   password.length < LIMITS.password ? 'password_short' : password.length > LIMITS.passwordMax ? 'too_long' : null;

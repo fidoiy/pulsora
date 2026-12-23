@@ -21,7 +21,7 @@ let theme = read();
 function apply() {
   const dark = theme === 'dark' || (theme === 'system' && systemDark.matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0a0a0a' : '#f1f1ef');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0a0a0a' : '#ebebe8');
   listeners.forEach((listener) => listener());
 }
 systemDark.addEventListener('change', apply);
