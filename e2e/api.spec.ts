@@ -192,6 +192,10 @@ test('pages are served with protective headers', async ({ request }) => {
   const headers = (await request.get(`${ORIGIN}/`)).headers();
   expect(headers['content-security-policy']).toContain("script-src 'self'");
   expect(headers['x-frame-options']).toBe('DENY');
+  // Cloudflare may not add its visitor counter to a page, and files with a hash in the name stay in the browser.
+  expect(headers['cache-control']).toContain('no-transform');
+  const script = /src="(\/assets\/[^"]+)"/.exec(await (await request.get('/')).text())![1]!;
+  expect((await request.get(script)).headers()['cache-control']).toBe('public, max-age=31536000, immutable');
 });
 
 test('a new currency converts every record, and the way back is exact', async ({ playwright }) => {
