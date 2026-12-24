@@ -71,7 +71,7 @@ export function Sidebar({ links, at, path, open, onToggle }: { links: MenuItem[]
 
       <Link href="/settings" className="side__user" aria-label={`${t('nav.settings')}: ${name}`} aria-current={path === '/settings' ? 'page' : undefined}>
         <AccountIcon />
-        <span className="side__name">{user?.name}</span>
+        {open && <span className="side__name">{user?.name}</span>}
       </Link>
     </header>
   );

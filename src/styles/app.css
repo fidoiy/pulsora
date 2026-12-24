@@ -302,12 +302,12 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
   :is(.side__link, .side__user)[aria-current] { color: var(--ink); }
   .side[data-open] .side__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: fade-in .2s .06s backwards; }
   .side:not([data-open]) .side__name { position: absolute; left: calc(100% + 18px); padding: 8px 12px; border-radius: var(--r-8); background: var(--ink); color: var(--on-ink); font-size: var(--text-14); line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateX(-4px); }
-  .side:not([data-open]) :is(.side__link, .side__user):focus-visible .side__name { opacity: 1; transform: none; transition: none; }
+  .side:not([data-open]) .side__link:focus-visible .side__name { opacity: 1; transform: none; transition: none; }
   .side__user { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 48px; margin-top: auto; padding: 0 10px; font-size: var(--text-15); font-weight: 500; color: var(--ink-2); transition: color .15s; }
   .side__user .avatar { width: 28px; height: 28px; font-size: var(--text-14); }
   @media (hover: hover) {
     .side :is(.side__link, .side__user):hover { color: var(--ink); }
-    .side:not([data-open]) :is(.side__link, .side__user):hover .side__name { opacity: 1; transform: none; }
+    .side:not([data-open]) .side__link:hover .side__name { opacity: 1; transform: none; }
   }
 }
 .dock { display: none; }
