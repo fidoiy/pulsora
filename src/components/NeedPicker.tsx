@@ -8,7 +8,7 @@ const ICONS = { must: CircleAlert, need: CircleCheck, want: Heart, none: CircleD
 
 export function NeedIcon({ need }: { need: Need | 'none' }) {
   const Icon = ICONS[need];
-  return <Icon className="need-icon" data-color={NEED_COLORS[need]} size={16} strokeWidth={2} aria-hidden="true" />;
+  return <Icon className="need-icon" data-color={NEED_COLORS[need]} size={16} aria-hidden="true" />;
 }
 
 /** Must, need or want, picked by hand. */

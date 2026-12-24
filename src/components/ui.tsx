@@ -107,7 +107,7 @@ export function PasswordField(props: Omit<FieldProps, 'type' | 'trailing'>) {
       trailing={
         <button ref={button} type="button" className="field__action" aria-label={t(visible ? 'auth.hide' : 'auth.show')}
           onMouseDown={(event) => event.preventDefault()} onClick={toggle}>
-          {visible ? <EyeOff size={20} strokeWidth={1.75} /> : <Eye size={20} strokeWidth={1.75} />}
+          {visible ? <EyeOff size={20} /> : <Eye size={20} />}
         </button>
       }
     />
@@ -136,7 +136,7 @@ export function Segmented<T extends string>({
 /** An arrow in a small circle, for a change against the period before. Green is good news, red is not. */
 export function Trend({ up, good, children }: { up: boolean; good: boolean; children?: ReactNode }) {
   const Icon = up ? ArrowUpRight : ArrowDownRight;
-  return <span className="trend" data-good={good}><i aria-hidden="true"><Icon size={11} strokeWidth={3} /></i>{children}</span>;
+  return <span className="trend" data-good={good}><i aria-hidden="true"><Icon size={12} /></i>{children}</span>;
 }
 
 /** The digits a wheel passes on its way, one per line, and where it starts and stops. */
@@ -337,7 +337,7 @@ export function Sheet({ title, action, dock, onClose, children }: {
 export function TrashButton({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick: () => void }) {
   return (
     <button type="button" className="round-btn round-btn--danger" aria-label={label} disabled={disabled} onClick={onClick}>
-      <Trash2 size={17} strokeWidth={1.75} aria-hidden="true" />
+      <Trash2 size={20} aria-hidden="true" />
     </button>
   );
 }
@@ -356,7 +356,7 @@ export function LoadError({ code, onRetry }: { code: string; onRetry: () => void
   }, [offline]);
   return (
     <div className={offline ? 'empty offline' : 'empty'} role="alert">
-      {offline && <Signal size={56} />}
+      {offline && <Signal size={40} />}
       <p>{error(code)}</p>
       <Button variant="line" onClick={onRetry}>{t('common.retry')}</Button>
     </div>
@@ -382,6 +382,6 @@ export const Swatch = ({ color, label, checked, name, onChange }: {
 }) => (
   <label className="swatch" data-color={color}>
     <input type="radio" name={name} aria-label={label} checked={checked} onChange={onChange} />
-    <span>{checked && <Check size={16} strokeWidth={2.5} aria-hidden="true" />}</span>
+    <span>{checked && <Check size={16} aria-hidden="true" />}</span>
   </label>
 );

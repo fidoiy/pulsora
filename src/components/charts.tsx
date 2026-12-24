@@ -49,7 +49,7 @@ export function Columns({ label, name, columns, lit, format, onOpen }: { label: 
         {columns.map((column, i) => (
           // Where there is little room only every second name stays, always with the lit one.
           <span key={column.label} data-on={i === on || undefined} data-second={(i - on) % 2 !== 0 || undefined} data-opens={column.opens ? true : undefined}>
-            <span><i style={{ height: `${(column.amount / most) * 100}%` }}>{i === on && column.amount > 0 && <b><Check size={12} strokeWidth={3} /></b>}</i></span>
+            <span><i style={{ height: `${(column.amount / most) * 100}%` }}>{i === on && column.amount > 0 && <b><Check size={12} /></b>}</i></span>
             <small>{column.tick}</small>
           </span>
         ))}

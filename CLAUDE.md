@@ -18,7 +18,7 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 
 ## Rules of the product
 
-- Everything stays free: no paid services, no paid plans, no trackers. There is no email service, so a forgotten password is replaced with a recovery code.
+- Everything stays free: no paid services, no paid plans, no trackers. There is no email service, so for a forgotten password the admin makes a one-time code (`POST /admin/people/:id/recovery`), after comparing the email the person tells them.
 - Nobody sees the data of another person: every query filters by `user_id`. The admin panel shows totals and, of each person, only the name, icon, balance, time of joining and last activity: never emails or single records. There is one admin, the owner: `users.admin`, set only by hand in the database. Emails are not verified, so never grant it by email in code; keep the owner's email out of the repository.
 - A change in what is stored about people also changes the privacy policy (`privacy` in all three files of `src/i18n`).
 - No demo data in the published version.
@@ -27,10 +27,11 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 
 - Money is a whole number of the smallest unit from `shared/money.ts`. Never use fractions.
 - A record keeps what was typed in `origin_amount` and `origin_currency`; `amount` and `currency` are what is shown. Always convert from the origin.
-- What a person has is the sum of `GET /api/wallets` (cash and cards), not income minus expenses: a wallet is `wallets.amount`, set by hand, plus its records (`transactions.wallet`). Changing a sum changes `wallets.amount`, never records, and always asks first.
+- What a person has is the sum of `GET /api/wallets` (cash and cards), not income minus expenses: a wallet is `wallets.amount`, set by hand, plus its records (`transactions.wallet`) and transfers. Changing a sum changes `wallets.amount`, never records, and always asks first.
 - `wallets.id` is the kind of the card and, from the second one of that kind, a number (`humo`, `humo-2`); see `shared/wallets.ts`.
 - A card may have its own currency (`wallets.currency`, null follows the person): it then counts in `origin_amount` plus `transactions.wallet_amount`, and `rate` turns that into the currency of the person. Cash never has one.
 - `wallets.date` is the day the money set by hand came in. It may be any day up to today. A card shows it, or a later day of income added after it was chosen (`date_set_at`); spending never moves it.
+- A transfer between wallets is a row of `transfers`, with a side for each wallet, never a record: it is not income or an expense. Balances read the view `moves` (records and both sides of transfers); income, expenses and stats read `transactions`. The list on Overview asks for them with `transfers=1`.
 - `categories.need` sorts expenses into must, need and want (`shared/categories.ts`); income has none. An expense may have its own, chosen by hand (`transactions.need`, null follows the category); always read it through `NEED` (`worker/transactions.ts`).
 - `date` is the day the person chose, as `YYYY-MM-DD`, without a time zone. Use `shared/dates.ts`.
 - Names go through `modernUzbek` (`shared/uzbek.ts`): old Uzbek letters become the new ones, foreign names stay.
@@ -45,8 +46,10 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 
 ## Design
 
-- Minimalism: colour only for details such as icons, chart marks and changes. No gradients, except the soft light in the Total card of Income and Expenses. Money in text stays plain.
+- Minimalism: colour only for details such as icons, chart marks and changes. No gradients, except the soft light in the Total card of Income and Expenses, and the glow inside debts among the latest records (red when a debt begins, green when it is paid back). Money in text stays plain.
 - Plain CSS in `src/styles/app.css`; use its tokens and `data-color`, add no new colours or UI libraries. The cards in `src/components/Wallets.tsx` are the exception: they wear the colours and marks of their brands.
+- Sizes come only from the scales at the top of `app.css`: space, `--text-*`, `--r-*`, `--h-*`, icons 12, 16, 20, 24, 40, and the listed screen widths. Buttons, fields, searches and lists to pick from are 48 px tall, rows 56, cards have 20 px inside. `tests/design.test.ts` keeps it so; an exception goes there with its reason.
+- Icons are thin outlines from Lucide, 1.6 px at any size (`LINE` in `src/components/icons.tsx`): give them only a `size`, never a `strokeWidth`, and no filled ones.
 - Check both themes, at 320, 390 and 1280 px. Phones have a floating bar at the bottom, which the owner calls "hover".
 - Income comes before expenses. UZS, KGS and AED have no currency sign: their word follows the sums, also outside the balance (söm in the new Uzbek alphabet, som, AED).
 - Motion is short, and respects `prefers-reduced-motion`.

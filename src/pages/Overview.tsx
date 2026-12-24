@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, Pencil, Plus, Search, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Eye, EyeOff, Pencil, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { periodOf } from '../../shared/dates';
@@ -39,11 +39,14 @@ function useHidden() {
 /** The latest records, or those a search finds: by a word, or by a category with one press. */
 function Latest({ month }: { month: { period: string; income: number } }) {
   const { t, categoryName, error: errorText } = useI18n();
-  const { version, categories } = useData();
+  const { version, categories, wallets } = useData();
   const [open, setOpen] = useState(false);
   const { text, setText, search, pick } = useSearch();
   const all = categories.data?.categories ?? [];
   const params = new URLSearchParams(search ? {} : { limit: '15' });
+  // Only the browser knows how a transfer is called: its name finds all of them, other words look in their descriptions.
+  const word = t('transfer.title');
+  params.set('transfers', search && word.toLowerCase().includes(search.toLowerCase()) ? 'all' : '1');
   addSearch(params, search, all, categoryName);
   const { items, page, cursor, more, ...first } = useRecords(`/transactions?${params}`, version);
   // Income and expenses may have a category with the same name: one press finds both.
@@ -57,14 +60,14 @@ function Latest({ month }: { month: { period: string; income: number } }) {
       <div className="latest__head">
         <h2>{t(search ? 'overview.found' : 'overview.recent')}</h2>
         <button type="button" aria-label={t(open ? 'overview.closeSearch' : 'overview.search')} aria-expanded={open} onClick={toggle}>
-          {open ? <X size={18} strokeWidth={1.75} aria-hidden="true" /> : <Search size={18} strokeWidth={1.75} aria-hidden="true" />}
+          {open ? <X size={20} aria-hidden="true" /> : <Search size={20} aria-hidden="true" />}
         </button>
       </div>
       {open && (
         <div className="latest__search">
           <label className="search">
             <span className="sr-only">{t('history.search')}</span>
-            <Search size={18} strokeWidth={1.75} aria-hidden="true" />
+            <Search size={20} aria-hidden="true" />
             <input type="search" autoFocus value={text} maxLength={100} placeholder={t('history.search')} enterKeyHint="search"
               onChange={(event) => setText(event.target.value)} onKeyDown={(event) => event.key === 'Escape' && toggle()} />
           </label>
@@ -74,6 +77,9 @@ function Latest({ month }: { month: { period: string; income: number } }) {
                 <button type="button" aria-pressed={text === name} onClick={() => pick(text === name ? '' : name)}><CategoryIcon category={category} />{name}</button>
               </li>
             ))}
+            {wallets.data?.transfers && (
+              <li><button type="button" aria-pressed={text === word} onClick={() => pick(text === word ? '' : word)}><span className="tile" data-color="blue"><ArrowLeftRight size={20} aria-hidden="true" /></span>{word}</button></li>
+            )}
           </ul>
         </div>
       )}
@@ -134,7 +140,7 @@ export function Overview() {
       <section className="balance">
         <div className="balance__name">
           <h2>{t('overview.balance')}</h2>
-          <button type="button" className="balance__edit" aria-label={t('wallet.edit')} onClick={() => setWallet('total')}><Pencil size={14} strokeWidth={1.75} aria-hidden="true" /></button>
+          <button type="button" className="balance__edit" aria-label={t('wallet.edit')} onClick={() => setWallet('total')}><Pencil size={16} aria-hidden="true" /></button>
         </div>
         <p className="balance__value" data-hidden={hidden || undefined} style={{ '--length': length } as object}>
           <Cover hidden={hidden}>{value}</Cover>
@@ -146,17 +152,17 @@ export function Overview() {
               {(['income', 'expense'] as const).map((type) => (
                 <Link key={type} href={type === 'income' ? '/income' : '/expenses'}>
                   <span className="sr-only">{t(type === 'income' ? 'overview.incomeMonth' : 'overview.expenseMonth')}: </span>
-                  {type === 'income' ? <ArrowDownLeft size={15} strokeWidth={2} data-type={type} aria-hidden="true" /> : <ArrowUpRight size={15} strokeWidth={2} data-type={type} aria-hidden="true" />}
+                  {type === 'income' ? <ArrowDownLeft size={16} data-type={type} aria-hidden="true" /> : <ArrowUpRight size={16} data-type={type} aria-hidden="true" />}
                   <strong><Cover hidden={hidden}><Amount count={`month-${type}`} text={month[type]} /></Cover></strong>
                 </Link>
               ))}
               <button type="button" className="balance__eye" aria-label={t(hidden ? 'overview.show' : 'overview.hide')} onClick={() => setHidden(!hidden)}>
-                {hidden ? <EyeOff size={16} strokeWidth={1.75} /> : <Eye size={16} strokeWidth={1.75} />}
+                {hidden ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
             {/* On a phone the button is in the bar at the bottom */}
             <button type="button" className="balance__add" data-morph aria-label={t('nav.addRecord')} onClick={() => openEditor({ type: 'expense' })}>
-              <Plus size={20} strokeWidth={2} aria-hidden="true" />
+              <Plus size={20} aria-hidden="true" />
             </button>
           </div>
         )}
@@ -165,13 +171,13 @@ export function Overview() {
       <WalletRow wallets={purses} hidden={hidden} onOpen={setWallet} />
       {wallet && <WalletEditor wallets={purses} target={wallet} onClose={() => setWallet(null)} />}
 
-      {noRecords ? (
+      {noRecords && !wallets.data!.transfers ? (
         <section className="card welcome">
           <h2><Words text={t('overview.welcome')} /></h2>
           <p>{t('overview.welcomeText')}</p>
           <div className="btns">
-            <Button data-type="income" onClick={() => openEditor({ type: 'income' })}><ArrowDownLeft size={16} strokeWidth={2} aria-hidden="true" />{t('overview.addIncome')}</Button>
-            <Button data-type="expense" onClick={() => openEditor({ type: 'expense' })}><ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />{t('overview.addExpense')}</Button>
+            <Button data-type="income" onClick={() => openEditor({ type: 'income' })}><ArrowDownLeft size={16} aria-hidden="true" />{t('overview.addIncome')}</Button>
+            <Button data-type="expense" onClick={() => openEditor({ type: 'expense' })}><ArrowUpRight size={16} aria-hidden="true" />{t('overview.addExpense')}</Button>
           </div>
         </section>
       ) : (

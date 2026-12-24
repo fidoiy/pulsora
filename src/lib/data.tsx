@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Category, Wallet } from '../../shared/types';
 import { api, errorCode } from './api';
+import { takeEarly } from './early';
 
 interface Resource<T> {
   data: T | undefined;
@@ -47,7 +48,10 @@ export function useResource<T>(path: string | null, version: number): Resource<T
     }
     const controller = new AbortController();
     setState((previous) => ({ ...previous, loading: true, error: null }));
-    api<T>(path, { signal: controller.signal }).then(
+    const load = () => api<T>(path, { signal: controller.signal });
+    // When the app opens, its first answers are already on their way.
+    const early = version === 0 && !attempt ? takeEarly(path) as Promise<T | undefined> | undefined : undefined;
+    (early ? early.then((data) => data ?? load()) : load()).then(
       (data) => {
         if (controller.signal.aborted) return;
         keep(path, version, data);
@@ -70,7 +74,8 @@ interface Data {
   changed: () => void;
   categories: Resource<{ categories: Category[] }>;
   categoryById: Map<string, Category>;
-  wallets: Resource<{ wallets: Wallet[] }>;
+  /** `transfers`: whether there are any */
+  wallets: Resource<{ wallets: Wallet[]; transfers: boolean }>;
   /** Says what happened; with an id, the record it happened to lights up in the lists for a moment */
   notify: (message: string, recordId?: string) => void;
   freshId: string | null;
@@ -86,7 +91,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [toast, setToast] = useState<{ id: number; message: string; recordId: string | null; leaving?: boolean } | null>(null);
   const timer = useRef<number>(undefined);
   const categories = useResource<{ categories: Category[] }>('/categories', version);
-  const wallets = useResource<{ wallets: Wallet[] }>('/wallets', version);
+  const wallets = useResource<{ wallets: Wallet[]; transfers: boolean }>('/wallets', version);
   const list = categories.data?.categories;
 
   const changed = useCallback(() => setVersion((n) => n + 1), []);
@@ -108,7 +113,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toast-area" role="status">
         {toast && <div className="toast" data-leaving={toast.leaving}>
-          <svg key={toast.id} viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" pathLength="1" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <svg key={toast.id} viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" pathLength="1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
           <span key={`text-${toast.id}`}>{toast.message}</span>
         </div>}
       </div>

@@ -18,8 +18,9 @@ export const setCurrencyHandler = (handler: (currency: string) => void) => {
   onCurrency = handler;
 };
 
-export async function api<T = void>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
-  const { method = 'GET', body, signal } = options;
+export async function api<T = void>(path: string, options: { method?: string; body?: unknown; signal?: AbortSignal; quiet?: boolean } = {}): Promise<T> {
+  // `quiet`: an ended session is not announced, because somebody else asks about it.
+  const { method = 'GET', body, signal, quiet } = options;
   const init: RequestInit = { method, credentials: 'same-origin', signal };
   if (method !== 'GET') {
     init.headers = { 'Content-Type': 'application/json' };
@@ -37,7 +38,7 @@ export async function api<T = void>(path: string, options: { method?: string; bo
   if (response.status === 204) return undefined as T;
   const data = (await response.json().catch(() => null)) as { error?: string; field?: string } | null;
   if (!response.ok || !data) {
-    if (response.status === 401 && data?.error === 'signed_out') onSignedOut();
+    if (!quiet && response.status === 401 && data?.error === 'signed_out') onSignedOut();
     throw new ApiError(data?.error ?? 'server_error', response.status, data?.field);
   }
   return data as T;

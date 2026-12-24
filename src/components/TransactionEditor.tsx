@@ -3,7 +3,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type F
 import { latestToday } from '../../shared/dates';
 import { DEBTS, type Need } from '../../shared/categories';
 import { amountToInput, convert, currencyDecimals, currencyWord, parseAmount } from '../../shared/money';
-import type { Category, Transaction, TransactionType } from '../../shared/types';
+import type { Category, Transaction, TransactionType, Transfer } from '../../shared/types';
 import { checkTransaction, LIMITS } from '../../shared/validation';
 import type { WalletId } from '../../shared/wallets';
 import { useI18n } from '../i18n';
@@ -21,6 +21,8 @@ import { walletName, WalletPicker } from './Wallets';
 export interface EditorTarget {
   type: TransactionType;
   transaction?: Transaction;
+  /** A transfer instead of a record: a saved one, or a new one from this wallet */
+  transfer?: Transfer | { from: WalletId };
 }
 
 /** Everything about one record, only to read. */
@@ -32,7 +34,7 @@ function Details({ record }: { record: Transaction }) {
   const amount = (record.type === 'income' ? '+' : '−') + format.number(record.amount);
   const purse = wallets.data?.wallets.find((one) => one.id === record.wallet);
   const need = record.type === 'expense' ? record.need ?? category?.need : null;
-  const icon = { size: 16, strokeWidth: 1.75, 'aria-hidden': true } as const;
+  const icon = { size: 16, 'aria-hidden': true } as const;
   const parts: { name: string; value: string; icon: ReactNode; color: string; wide?: boolean }[] = [
     { name: t('editor.category'), value: category ? categoryName(category) : t('common.uncategorized'), icon: <Tag {...icon} />, color: category?.color ?? 'slate' },
     { name: t('editor.date'), value: format.day(record.date), icon: <CalendarDays {...icon} viewBox="0 -.5 24 24" />, color: 'sky' },
@@ -213,7 +215,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
         <TrashButton label={t('common.delete')} disabled={busy !== null} onClick={() => setConfirming(true)} />
         {reading && (
           <button type="button" className="round-btn" aria-label={t('common.edit')} onClick={() => setReading(false)}>
-            <Pencil size={17} strokeWidth={1.75} aria-hidden="true" />
+            <Pencil size={20} aria-hidden="true" />
           </button>
         )}
       </>}>
@@ -230,8 +232,8 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
               value={type}
               onChange={changeType}
               options={[
-                { value: 'income', label: t('common.income'), icon: <ArrowDownLeft className="stat__icon" data-tone="income" size={16} strokeWidth={2} aria-hidden="true" /> },
-                { value: 'expense', label: t('common.expense'), icon: <ArrowUpRight className="stat__icon" data-tone="expense" size={16} strokeWidth={2} aria-hidden="true" /> },
+                { value: 'income', label: t('common.income'), icon: <ArrowDownLeft className="stat__icon" data-tone="income" size={16} aria-hidden="true" /> },
+                { value: 'expense', label: t('common.expense'), icon: <ArrowUpRight className="stat__icon" data-tone="expense" size={16} aria-hidden="true" /> },
               ]}
             />
 
@@ -246,7 +248,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
                       <button key={category.id} type="button" className="choice__box choice__edit" onClick={() => setCategoryForm({ category })}>
                         <CategoryIcon category={category} small />
                         <span className="choice__name"><span className="sr-only">{t('common.edit')}: </span>{categoryName(category)}</span>
-                        <Pencil size={14} strokeWidth={1.75} aria-hidden="true" />
+                        <Pencil size={16} aria-hidden="true" />
                       </button>
                     ) : (
                       <label key={category.id} className="choice">
@@ -259,7 +261,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
                       </label>
                     ))}
                     <button type="button" className="choice__box choice__add" onClick={() => setCategoryForm({})}>
-                      <Plus size={16} strokeWidth={2} aria-hidden="true" />
+                      <Plus size={16} aria-hidden="true" />
                       <span className="choice__name">{t('categoryPage.new')}</span>
                     </button>
                     {debts && debt && !managing && (

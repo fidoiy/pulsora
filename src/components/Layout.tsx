@@ -1,38 +1,28 @@
-import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, House, Plus, UserRound } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, House, Plus } from 'lucide-react';
 import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation } from 'wouter';
+import { AccountIcon } from './Avatar';
 import { useI18n } from '../i18n';
-import { periodOf, periodRange } from '../../shared/dates';
 import { preload, useData } from '../lib/data';
-import { today } from '../lib/format';
+import { pathsOf } from '../lib/early';
 import { useHidingBar } from '../lib/hidingBar';
 import { useSwipe, type Beside } from '../lib/swipe';
 import { LogoButton } from './icons';
-import { Avatar } from './Avatar';
 import { BackButton } from './Back';
 import { Credits } from './Credits';
-import { RecoveryCode } from './RecoveryCode';
 import { useSession } from '../lib/session';
 import { Sidebar, useSidebar } from './Sidebar';
 import { TransactionEditor, type EditorTarget } from './TransactionEditor';
+import { TransferEditor } from './TransferEditor';
 
 const EditorContext = createContext<(target: EditorTarget) => void>(() => {});
 export const useEditor = () => useContext(EditorContext);
 
-/** What the pages of the bar load first, so the one beside is ready when a finger pulls it in. */
-function pathsOf(page: string) {
-  const now = today();
-  const month = periodOf('month', now);
-  const { from, to } = periodRange('month', month);
-  return [`/summary?view=month&period=${month}&today=${now}`,
-    ...(page === '/' ? ['/transactions?limit=15'] : page === '/stats' ? [] : [`/transactions?${new URLSearchParams({ type: page === '/income' ? 'income' : 'expense', from, to })}`])];
-}
-
 export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (path: string) => ReactNode }) {
   const { t } = useI18n();
   const [path, navigate] = useLocation();
-  const { user, code, setCode } = useSession();
+  const { user } = useSession();
   const [editor, setEditor] = useState<(EditorTarget & { id: number }) | null>(null);
   const opener = useRef<Element | null>(null);
   const main = useRef<HTMLElement>(null);
@@ -120,8 +110,8 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
 
   const icons = (items: typeof links) => items.map(({ href, label, icon: Icon, color }) => (
     <Link key={href} href={href} className="dock__link" data-color={color} aria-current={isCurrent(href) ? 'page' : undefined}>
-      <Icon size={22} strokeWidth={2} aria-hidden="true" />
-      <span>{label}</span>
+      <Icon size={24} aria-hidden="true" />
+      <span className="sr-only">{label}</span>
     </Link>
   ));
 
@@ -132,14 +122,14 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
       {/* Phones: the logo (on other pages their title) and the account here, the pages in the bar at the bottom */}
       <header className="header">
         {title ? <span key={named} className="header__title" aria-hidden="true">
-          {TitleIcon && <TitleIcon className="stat__icon" data-tone={named === '/income' ? 'income' : named === '/stats' ? 'stats' : 'expense'} size={24} strokeWidth={2} />}
+          {TitleIcon && <TitleIcon className="stat__icon" data-tone={named === '/income' ? 'income' : named === '/stats' ? 'stats' : 'expense'} size={24} />}
           <span>{title}</span>
         </span>
           : <LogoButton label={t('app.name')} onClick={() => path !== '/' && navigate('/')} />}
         <div className="header__end">
           {isOther && <BackButton href={path === '/settings' ? links[at]!.href : '/settings'} />}
           <Link href="/settings" className="round-btn header__account" aria-label={t('nav.settings')} aria-current={isCurrent('/settings') ? 'page' : undefined}>
-            {user?.avatar ? <Avatar user={user} /> : <UserRound size={20} strokeWidth={1.75} aria-hidden="true" />}
+            <AccountIcon />
           </Link>
         </div>
       </header>
@@ -157,12 +147,11 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
       <nav className="dock" aria-label={t('nav.main')} data-gone={isOther || undefined} inert={isOther}>
         {icons(links.slice(0, 2))}
         <button type="button" className="dock__add" data-morph aria-label={t('nav.addRecord')} onClick={add}>
-          <Plus size={22} strokeWidth={2} aria-hidden="true" />
+          <Plus size={24} aria-hidden="true" />
         </button>
         {icons(links.slice(2))}
       </nav>
-      {editor && <TransactionEditor key={editor.id} target={editor} onClose={close} />}
-      {code && <RecoveryCode code={code} onClose={() => setCode(null)} />}
+      {editor && (editor.transfer ? <TransferEditor key={editor.id} target={editor.transfer} onClose={close} /> : <TransactionEditor key={editor.id} target={editor} onClose={close} />)}
     </EditorContext>
   );
 }

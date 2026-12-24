@@ -8,6 +8,7 @@ import type { AppEnv } from './env';
 import { fail, protectWrites, requireUser, tellCurrency } from './http';
 import { summary } from './summary';
 import { transactions } from './transactions';
+import { transfers } from './transfers';
 import { wallets } from './wallets';
 
 const app = new Hono<AppEnv>().basePath('/api');
@@ -28,7 +29,7 @@ app.use('*', protectWrites);
 app.use('*', bodyLimit({ maxSize: 10_000, onError: (c) => fail(c, 413, 'invalid_request') }));
 
 app.route('/', account);
-for (const path of ['/transactions', '/categories', '/summary', '/wallets']) {
+for (const path of ['/transactions', '/categories', '/summary', '/transfers', '/wallets']) {
   app.use(path, requireUser, tellCurrency);
   app.use(`${path}/*`, requireUser, tellCurrency);
 }
@@ -38,6 +39,7 @@ app.route('/admin', admin);
 app.route('/transactions', transactions);
 app.route('/categories', categories);
 app.route('/summary', summary);
+app.route('/transfers', transfers);
 app.route('/wallets', wallets);
 
 app.notFound((c) => fail(c, 404, 'not_found'));
@@ -52,4 +54,13 @@ app.onError((error, c) => {
   return fail(c, 500, 'server_error');
 });
 
-export default app;
+export default {
+  fetch(request, env, context) {
+    const url = new URL(request.url);
+    if (/^\/api(\/|$)/.test(url.pathname)) return app.fetch(request, env, context);
+    // Right after publishing, a new file may not be everywhere yet. A page in its place would be kept by the browser for a year.
+    if (/^\/assets\//.test(url.pathname)) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+    // Every other address is a page of the app.
+    return env.ASSETS.fetch(new Request(new URL('/', url), request));
+  },
+} satisfies ExportedHandler<AppEnv['Bindings']>;

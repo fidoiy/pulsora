@@ -35,7 +35,7 @@ function Split({ summary }: { summary: Summary }) {
   return (
     <Stat wide label={t(net < 0 ? 'overview.netNegative' : 'overview.net')} value={Math.abs(net)}
       aside={net > 0 && <><i aria-hidden="true" />{t('overview.leftShare', { percent: format.percent(net / income) })}</>}
-      icon={<Wallet className="stat__icon" data-tone="left" size={20} strokeWidth={1.75} aria-hidden="true" />}>
+      icon={<Wallet className="stat__icon" data-tone="left" size={20} aria-hidden="true" />}>
       {parts.length > 0 && (
         <>
           <span key={summary.period} className="split" aria-hidden="true">
@@ -69,13 +69,14 @@ function Needs({ data }: { data: Summary }) {
   return (
     <section className="needs">
       <h2 className="sr-only">{t('needs.title')}</h2>
-      <ul>
+      {/* The longest sum sets the size of all of them. */}
+      <ul style={{ '--length': Math.max(...needs.map(({ amount }) => format.money(amount).length)), '--digits': Math.max(...needs.map(({ amount }) => format.number(amount).length)) } as object}>
         {needs.map(({ key, name, amount }) => (
-          <li key={key} className="card" data-color={NEED_COLORS[key]} style={{ '--length': format.money(amount).length } as object}>
+          <li key={key} className="card" data-color={NEED_COLORS[key]}>
             <span className="needs__name"><NeedIcon need={key} />{name}</span>
             <strong>{format.percent(amount / total)}</strong>
             <span key={data.period} className="split" aria-hidden="true"><i style={{ width: `${(amount / total) * 100}%` }} /></span>
-            <small><Amount text={format.money(amount)} /></small>
+            <small><Amount text={format.number(amount)} /> <span>{format.unit}</span></small>
           </li>
         ))}
       </ul>
@@ -203,7 +204,7 @@ function SaveStats({ data }: { data: Summary }) {
   return (
     <>
       <button type="button" className="filters__save" aria-label={t('export.open')} title={t('export.open')} onClick={() => setOpen(true)}>
-        <Download size={18} strokeWidth={1.75} aria-hidden="true" />
+        <Download size={20} aria-hidden="true" />
       </button>
       {open && <ExportSheet title={t('export.stats')} about={format.period(view, period)} make={make} onClose={() => setOpen(false)} />}
     </>
@@ -237,7 +238,7 @@ export function Stats() {
   return (
     <>
       <header className="page-head page-head--icon">
-        <ChartNoAxesColumn className="stat__icon" data-tone="stats" size={40} strokeWidth={2} aria-hidden="true" />
+        <ChartNoAxesColumn className="stat__icon" data-tone="stats" size={40} aria-hidden="true" />
         <h1>{t('nav.stats')}</h1>
       </header>
       <div className="period">
@@ -276,7 +277,7 @@ function Report({ data, stale, now, onOpen }: { data: Summary; stale: boolean; n
           const difference = change(type);
           return (
             <Stat key={type} label={t(type === 'income' ? 'nav.income' : 'nav.expenses')} value={data.current[type]} tone={type}
-              icon={<Icon className="stat__icon" data-tone={type} size={20} strokeWidth={2} aria-hidden="true" />}>
+              icon={<Icon className="stat__icon" data-tone={type} size={20} aria-hidden="true" />}>
               {difference && <Trend up={difference.up} good={difference.good}><span aria-hidden="true"><Count id={`change-${type}`} text={difference.size} /></span><span className="sr-only">{difference.text}</span></Trend>}
             </Stat>
           );

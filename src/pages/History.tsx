@@ -70,7 +70,7 @@ export function History({ type }: { type: TransactionType }) {
   return (
     <>
       <header className="page-head page-head--icon">
-        <Icon className="stat__icon" data-tone={type} size={40} strokeWidth={2} aria-hidden="true" />
+        <Icon className="stat__icon" data-tone={type} size={40} aria-hidden="true" />
         <h1>{t(isIncome ? 'history.incomeTitle' : 'history.expenseTitle')}</h1>
       </header>
       {page?.total && page.total.count > 0 && (
@@ -82,7 +82,7 @@ export function History({ type }: { type: TransactionType }) {
         <div className="filters">
           <label className="search">
             <span className="sr-only">{t('history.search')}</span>
-            <Search size={18} strokeWidth={1.75} aria-hidden="true" />
+            <Search size={20} aria-hidden="true" />
             <input type="search" value={text} maxLength={100} placeholder={t('history.find')} onChange={(event) => setText(event.target.value)} />
           </label>
           <Select label={t('history.period')} value={period} onChange={(value) => setPeriod(value as Period)}>
@@ -126,7 +126,7 @@ export function History({ type }: { type: TransactionType }) {
           <div className="empty">
             <h2>{t(isIncome ? 'history.monthIncome' : 'history.monthExpense')}</h2>
             <div className="btns">
-              <Button data-type={isIncome ? 'income' : 'expense'} onClick={add}>{isIncome ? <ArrowDownLeft size={16} strokeWidth={2} aria-hidden="true" /> : <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />}{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
+              <Button data-type={isIncome ? 'income' : 'expense'} onClick={add}>{isIncome ? <ArrowDownLeft size={16} aria-hidden="true" /> : <ArrowUpRight size={16} aria-hidden="true" />}{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
               <Button variant="line" onClick={() => setPeriod('all')}>{t('history.showAll')}</Button>
             </div>
           </div>
@@ -134,7 +134,7 @@ export function History({ type }: { type: TransactionType }) {
           <div className="empty">
             <h2>{t(isIncome ? 'history.emptyIncome' : 'history.emptyExpense')}</h2>
             <p>{t(isIncome ? 'history.emptyIncomeText' : 'history.emptyExpenseText')}</p>
-            <Button data-type={isIncome ? 'income' : 'expense'} onClick={add}>{isIncome ? <ArrowDownLeft size={16} strokeWidth={2} aria-hidden="true" /> : <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />}{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
+            <Button data-type={isIncome ? 'income' : 'expense'} onClick={add}>{isIncome ? <ArrowDownLeft size={16} aria-hidden="true" /> : <ArrowUpRight size={16} aria-hidden="true" />}{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
           </div>
         )}
     </>

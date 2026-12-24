@@ -9,7 +9,7 @@ A free app for your money: write down what you earn and spend, and see your mont
 
 **Open it: https://pulsora.uz**
 
-- **Balance**: cash and cards apart, and the latest records
+- **Balance**: cash and cards apart, transfers between them, and the latest records
 - **Stats**: by month, year or any dates, saved as PDF or Excel
 - **Categories**: ready-made ones and your own
 - **Currencies**: UZS and nine others, converted at the official rate
@@ -34,11 +34,10 @@ tests/, e2e/  Tests
 ## Security
 
 - The password never leaves the device: the server gets a key made from it and stores only a hash.
-- A forgotten password is replaced with a recovery code. Without the code it cannot be reset.
+- A forgotten password: the admin makes a code that works once within a day, and the person sets a new password with it. The admin never sees the password.
 
 ## Known limits
 
-- Money cannot be moved between cards in one step.
 - Debts are only categories: nobody is reminded.
 - Records do not open without the internet.
 

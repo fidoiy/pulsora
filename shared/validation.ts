@@ -70,6 +70,35 @@ export function checkTransaction(body: Record<string, unknown>, latest: string):
   return { ok: true, value: { type, amount, date, note, categoryId, wallet: body.wallet ?? null, need: type === 'expense' ? need as Need | null : null } };
 }
 
+export interface TransferInput {
+  from: WalletId;
+  to: WalletId;
+  amount: number;
+  /** What arrived, needed only when the two wallets count in different currencies */
+  received: number | null;
+  note: string;
+  date: string;
+}
+
+export function checkTransfer(body: Record<string, unknown>, latest: string): Checked<TransferInput> {
+  const fail = (field: string, error: string) => ({ ok: false, field, error }) as const;
+  const { from, to, amount, date } = body;
+  const received = body.received ?? null;
+  if (!isWallet(from)) return fail('from', 'wallet_not_found');
+  if (!isWallet(to)) return fail('to', 'wallet_not_found');
+  if (from === to) return fail('to', 'invalid_request');
+  for (const [field, sum] of [['amount', amount], ['received', received]] as const) {
+    if (field === 'received' && sum === null) continue;
+    if (typeof sum !== 'number' || !Number.isSafeInteger(sum) || sum <= 0) return fail(field, 'amount_required');
+    if (sum > MAX_AMOUNT) return fail(field, 'amount_too_big');
+  }
+  if (!isDate(date)) return fail('date', 'invalid_date');
+  if (date > latest) return fail('date', 'date_in_future');
+  const note = text(body.note);
+  if (note.length > LIMITS.note) return fail('note', 'too_long');
+  return { ok: true, value: { from, to, amount: amount as number, received: received as number | null, note, date } };
+}
+
 export interface CategoryInput {
   name: string;
   icon: string;

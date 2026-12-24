@@ -18,8 +18,6 @@ export interface User {
   avatar: string;
   currency: string;
   locale: string;
-  /** 1 once there is a code for a forgotten password */
-  recovery: 0 | 1;
   /** 1 for the owner of the service, who may open the monitoring page */
   admin: 0 | 1;
 }
@@ -76,6 +74,26 @@ export interface Transaction {
   need: Need | null;
 }
 
+/** One end of a transfer, in the currency of its wallet. The wallet is null once its card was removed. */
+export interface TransferSide {
+  wallet: WalletId | null;
+  amount: number;
+  currency: string;
+}
+
+/** Money moved between two wallets of the person: neither income nor an expense */
+export interface Transfer {
+  id: string;
+  type: 'transfer';
+  /** What left, in the currency of the person */
+  amount: number;
+  currency: string;
+  note: string;
+  date: string;
+  from: TransferSide;
+  to: TransferSide;
+}
+
 /** Cash or a card. Cash always comes first. */
 export interface Wallet {
   id: WalletId;
@@ -99,7 +117,8 @@ export interface Wallet {
 }
 
 export interface TransactionPage {
-  items: Transaction[];
+  /** Transfers are among them only when asked for */
+  items: (Transaction | Transfer)[];
   nextCursor: string | null;
   /** Totals for the whole filter, not just this page. Sent with the first page only. */
   total: { count: number; amount: number } | null;

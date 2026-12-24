@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import react from '@vitejs/plugin-react';
@@ -47,7 +48,13 @@ const publicPages = (): Plugin => ({
   name: 'public-pages',
   apply: 'build',
   writeBundle({ dir }) {
-    const shell = readFileSync(join(dir!, 'index.html'), 'utf8');
+    // The first script holds up the page, so it gets a name of its content and the browser keeps it. The plain one stays for pages opened before.
+    const theme = readFileSync(join(dir!, 'theme.js'));
+    const themeFile = `/assets/theme-${createHash('sha256').update(theme).digest('hex').slice(0, 8)}.js`;
+    writeFileSync(join(dir!, themeFile), theme);
+    const built = readFileSync(join(dir!, 'index.html'), 'utf8');
+    if (!built.includes('src="/theme.js"')) throw new Error('index.html has lost theme.js');
+    const shell = built.replace('src="/theme.js"', `src="${themeFile}"`);
     for (const { file, path, title, description, text, data } of PAGES) {
       const address = SITE + path;
       const head = [

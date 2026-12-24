@@ -1,12 +1,13 @@
 import { Hono, type Context } from 'hono';
 import { NEEDS } from '../shared/categories';
 import { isDate, latestToday } from '../shared/dates';
-import type { Transaction, TransactionPage } from '../shared/types';
+import type { Transaction, TransactionPage, Transfer } from '../shared/types';
 import { convert, MAX_AMOUNT } from '../shared/money';
 import { checkTransaction, isType } from '../shared/validation';
 import { isWallet, type WalletId } from '../shared/wallets';
 import type { AppEnv } from './env';
-import { fail, readBody } from './http';
+import { fail, isId, readBody } from './http';
+import { listTransfers } from './transfers';
 import { cardCurrency, factorBetween } from './wallets';
 
 /** How much an expense is needed: as chosen for it by hand, or as its category says */
@@ -58,9 +59,11 @@ transactions.get('/', async (c) => {
   const filter = [...where];
   const filterValues = [...values];
 
+  let cursor: [string, number, string] | null = null;
   if (query.cursor) {
     const [date, createdAt, id] = query.cursor.split('|');
     if (!isDate(date) || !Number.isFinite(Number(createdAt)) || !id) return fail(c, 400, 'invalid_request');
+    cursor = [date, Number(createdAt), id];
     add('(date, created_at, id) < (?, ?, ?)', date, Number(createdAt), id);
   }
   const limit = Math.min(Math.max(Math.trunc(Number(query.limit)) || PAGE, 1), 100);
@@ -69,7 +72,10 @@ transactions.get('/', async (c) => {
      ORDER BY date DESC, created_at DESC, id DESC LIMIT ?`,
   ).bind(...values, limit + 1);
 
-  type Row = Transaction & { created_at: number };
+  type Row = (Transaction | Transfer) & { created_at: number };
+  // `transfers=1` adds them to the list, never to the totals; with `all` a search does not leave any out. They have no type and no category to filter by.
+  const plain = !['type', 'from', 'to', 'category', 'need', 'wallet'].some((name) => query[name]);
+  const moved = query.transfers && plain ? listTransfers(c.env.DB, user.id, search && query.transfers !== 'all' ? search.toLowerCase() : null, cursor, limit + 1) : [];
   let rows: Row[];
   let total: TransactionPage['total'] = null;
   let wallets: TransactionPage['wallets'] = null;
@@ -86,9 +92,18 @@ transactions.get('/', async (c) => {
     total = parts.reduce((all, part) => ({ count: all.count + part.count, amount: all.amount + part.amount }), { count: 0, amount: 0 });
     wallets = parts.map(({ id, amount }) => ({ id, amount }));
   }
+  const others = await moved;
+  if (others.length) {
+    const place = (row: Row) => [row.date, row.created_at, row.id] as const;
+    rows = [...rows, ...others].sort((one, two) => {
+      const [a, b] = [place(one), place(two)];
+      const i = a.findIndex((part, at) => part !== b[at]);
+      return i < 0 ? 0 : a[i]! < b[i]! ? 1 : -1;
+    });
+  }
   const last = rows.length > limit ? rows[limit - 1] : undefined;
   const response: TransactionPage = {
-    items: rows.slice(0, limit).map(({ created_at: _, ...item }) => item),
+    items: rows.slice(0, limit).map(({ created_at: _, ...item }) => item as Transaction | Transfer),
     nextCursor: last ? `${last.date}|${last.created_at}|${last.id}` : null,
     total,
     wallets,
@@ -127,8 +142,6 @@ async function sums(c: Context<AppEnv>, typed: number, currency: unknown, card: 
   if (amount > MAX_AMOUNT || (walletAmount ?? 0) > MAX_AMOUNT) return fail(c, 400, 'amount_too_big', 'amount');
   return { amount, walletAmount, typedIn };
 }
-
-const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 
 /** The form names its record, so sending it again after a lost answer changes that record instead of adding a second one. */
 transactions.post('/', async (c) => {

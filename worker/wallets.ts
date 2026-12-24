@@ -26,16 +26,16 @@ export const cardCurrency = async (db: D1Database, userId: string, id: WalletId)
 wallets.get('/', async (c) => {
   const { user } = c.var;
   type Own = { id: string; name: string; amount: number; originAmount: number; currency: string | null; date: string | null };
-  type Used = { id: string; amount: number; count: number; usedAt: number; incomeDate: string | null };
+  type Used = { id: string; amount: number; count: number; usedAt: number; incomeDate: string | null; transfers: number };
   const [own, used, cards] = await c.env.DB.batch([
     c.env.DB.prepare('SELECT id, name, amount, origin_amount AS originAmount, currency, date FROM wallets WHERE user_id = ?').bind(user.id),
     c.env.DB.prepare(
-      `SELECT wallet AS id, SUM(${signed('amount')}) AS amount, COUNT(*) AS count, MAX(created_at) AS usedAt, MAX(CASE WHEN type = 'income' AND created_at > COALESCE(
-         (SELECT date_set_at FROM wallets WHERE wallets.user_id = ?1 AND wallets.id = transactions.wallet), 0) THEN date END) AS incomeDate
-       FROM transactions WHERE user_id = ?1 AND currency = ?2 GROUP BY wallet`,
+      `SELECT wallet AS id, SUM(${signed('amount')}) AS amount, SUM(is_record) AS count, SUM(1 - is_record) AS transfers, MAX(created_at * is_record) AS usedAt, MAX(CASE WHEN type = 'income' AND created_at > COALESCE(
+         (SELECT date_set_at FROM wallets WHERE wallets.user_id = ?1 AND wallets.id = moves.wallet), 0) THEN date END) AS incomeDate
+       FROM moves WHERE user_id = ?1 AND currency = ?2 GROUP BY wallet`,
     ).bind(user.id, user.currency),
     c.env.DB.prepare(
-      `SELECT wallet AS id, SUM(${signed('wallet_amount')}) AS amount FROM transactions
+      `SELECT wallet AS id, SUM(${signed('wallet_amount')}) AS amount FROM moves
        WHERE user_id = ?1 AND currency = ?2 AND wallet IN (SELECT id FROM wallets WHERE user_id = ?1 AND currency IS NOT NULL) GROUP BY wallet`,
     ).bind(user.id, user.currency),
   ]);
@@ -58,7 +58,8 @@ wallets.get('/', async (c) => {
       date: date && incomeDate ? (date > incomeDate ? date : incomeDate) : date ?? incomeDate,
     };
   });
-  return c.json({ wallets: list });
+  // Whether there is any transfer: somebody without records still sees them in the list.
+  return c.json({ wallets: list, transfers: [...records.values()].some((row) => row.transfers > 0) });
 });
 
 /**
@@ -101,7 +102,7 @@ wallets.put('/:id', async (c) => {
      SELECT ?1, ?2, CAST(ROUND((?3 - counted) * ?9) AS INTEGER), ?3 - counted, ?10, COALESCE(?6, ''), ?7, ?12, CASE WHEN ?12 IS NULL THEN 0 ELSE ?13 END
      FROM (SELECT COALESCE(SUM(${signed('amount')}), 0) AS records, COALESCE(SUM(${signed('wallet_amount')}), 0) AS own,
              COALESCE(SUM(${signed(card ? counted : 'amount')}), 0) AS counted, ?8 AS factor
-           FROM transactions WHERE user_id = ?1 AND currency = ?4 AND wallet = ?2)
+           FROM moves WHERE user_id = ?1 AND currency = ?4 AND wallet = ?2)
      WHERE EXISTS (SELECT 1 FROM users WHERE id = ?1 AND currency = ?4)
        AND (SELECT currency FROM wallets WHERE user_id = ?1 AND id = ?2) IS ?11 AND ${held} = ?5
      ON CONFLICT (user_id, id) DO UPDATE SET amount = excluded.amount, origin_amount = excluded.origin_amount, origin_currency = excluded.origin_currency,
@@ -110,12 +111,11 @@ wallets.put('/:id', async (c) => {
      RETURNING id`,
   ).bind(user.id, id, balance, user.currency, from, name, card, 1 / factor, factor, into, before, date, Date.now());
   // Only when the row above was written: then the card has its new currency.
-  const recount = same ? [] : [
+  const recount = same ? [] : [['transactions', ''], ['transfers', 'from_'], ['transfers', 'to_']].map(([table, end]) =>
     db.prepare(
-      `UPDATE transactions SET wallet_amount = ${card ? 'CASE origin_currency WHEN ?4 THEN origin_amount ELSE MAX(1, CAST(ROUND(amount * ?5) AS INTEGER)) END' : 'CASE WHEN ?5 THEN NULL END'}
-       WHERE user_id = ?1 AND wallet = ?2 AND currency = ?3 AND (SELECT currency FROM wallets WHERE user_id = ?1 AND id = ?2) IS ?4`,
-    ).bind(user.id, id, user.currency, card, 1 / factor),
-  ];
+      `UPDATE ${table} SET ${end}wallet_amount = ${card ? `CASE ${end}origin_currency WHEN ?4 THEN ${end}origin_amount ELSE MAX(1, CAST(ROUND(${end}amount * ?5) AS INTEGER)) END` : 'CASE WHEN ?5 THEN NULL END'}
+       WHERE user_id = ?1 AND ${end}wallet = ?2 AND currency = ?3 AND (SELECT currency FROM wallets WHERE user_id = ?1 AND id = ?2) IS ?4`,
+    ).bind(user.id, id, user.currency, card, 1 / factor));
   const [saved] = await db.batch([save, ...recount]);
   return saved!.results.length ? c.body(null, 204) : fail(c, 409, 'balance_changed');
 });
@@ -123,6 +123,7 @@ wallets.put('/:id', async (c) => {
 /**
  * Takes a card off the list together with its money. Its records stay in income and expenses:
  * they move to cash, and cash is set lower or higher by as much, so what is there does not change.
+ * A transfer keeps its other end, and is gone when that has no card either.
  */
 wallets.delete('/:id', async (c) => {
   const id = c.req.param('id');
@@ -138,6 +139,8 @@ wallets.delete('/:id', async (c) => {
     ).bind(user.id, id),
     c.env.DB.prepare(`UPDATE transactions SET wallet = 'cash', wallet_amount = NULL WHERE user_id = ? AND wallet = ?`).bind(user.id, id),
     c.env.DB.prepare('DELETE FROM wallets WHERE user_id = ? AND id = ?').bind(user.id, id),
+    ...['from_wallet', 'to_wallet'].map((end) => c.env.DB.prepare(`UPDATE transfers SET ${end} = NULL WHERE user_id = ? AND ${end} = ?`).bind(user.id, id)),
+    c.env.DB.prepare('DELETE FROM transfers WHERE user_id = ? AND from_wallet IS NULL AND to_wallet IS NULL').bind(user.id),
   ]);
   return removed!.meta.changes ? c.body(null, 204) : fail(c, 404, 'wallet_not_found');
 });

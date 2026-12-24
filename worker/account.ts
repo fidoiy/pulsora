@@ -2,7 +2,7 @@ import { Hono, type Context } from 'hono';
 import { parseAvatar, randomAvatar } from '../shared/avatars';
 import { DEFAULT_CATEGORIES } from '../shared/categories';
 import { conversionFactor, CURRENCIES, DEFAULT_CURRENCY, MAX_AMOUNT } from '../shared/money';
-import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
+import { readRecoveryCode } from '../shared/recovery';
 import type { User } from '../shared/types';
 import { isLocale } from '../shared/locales';
 import { modernUzbek } from '../shared/uzbek';
@@ -41,8 +41,7 @@ account.post('/auth/register', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
 
-  const user: User = { id: crypto.randomUUID(), email, name, lastName, avatar: randomAvatar(), currency: DEFAULT_CURRENCY, locale: isLocale(body.locale) ? body.locale : 'en', recovery: 1, admin: 0 };
-  const code = newRecoveryCode();
+  const user: User = { id: crypto.randomUUID(), email, name, lastName, avatar: randomAvatar(), currency: DEFAULT_CURRENCY, locale: isLocale(body.locale) ? body.locale : 'en', admin: 0 };
   const salt = randomHex(16);
   const now = Date.now();
   const defaults = DEFAULT_CATEGORIES.map((category, position) => ({ ...category, position, id: crypto.randomUUID() }));
@@ -50,8 +49,8 @@ account.post('/auth/register', async (c) => {
     // One batch is one transaction: an account never exists without its categories.
     await c.env.DB.batch([
       c.env.DB.prepare(
-        'INSERT INTO users (id, email, name, last_name, avatar, salt, password_hash, currency, locale, recovery_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ).bind(user.id, email, name, lastName, user.avatar, salt, await hashKey(salt, body.key), user.currency, user.locale, await hashRecovery(readRecoveryCode(code)!), now),
+        'INSERT INTO users (id, email, name, last_name, avatar, salt, password_hash, currency, locale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(user.id, email, name, lastName, user.avatar, salt, await hashKey(salt, body.key), user.currency, user.locale, now),
       c.env.DB.prepare(
         `INSERT INTO categories (id, user_id, type, slug, icon, color, position, created_at, need)
          SELECT value ->> 'id', ?1, value ->> 'type', value ->> 'slug', value ->> 'icon', value ->> 'color', value ->> 'position', ?2, value ->> 'need'
@@ -63,7 +62,7 @@ account.post('/auth/register', async (c) => {
     throw error;
   }
   await startSession(c, user.id);
-  return c.json({ user, code }, 201);
+  return c.json({ user }, 201);
 });
 
 account.post('/auth/login', async (c) => {
@@ -73,24 +72,26 @@ account.post('/auth/login', async (c) => {
   const db = c.env.DB;
   const ip = clientIp(c);
   const accountKey = `login:${await sha256(`${ip}|${email}`)}`;
-  if (!(await allowAttempt(db, accountKey, 10, 15 * MINUTE)) || !(await allowAttempt(db, `login:${ip}`, 200, 15 * MINUTE))) {
-    return fail(c, 429, 'too_many_attempts');
-  }
-  const row = await db
+  // Looked up while the attempts are counted; without a free attempt it is not used.
+  const found = db
     .prepare(`SELECT ${USER_COLUMNS}, salt, password_hash FROM users WHERE email = ?`)
     .bind(email)
     .first<User & { salt: string; password_hash: string }>();
+  found.catch(() => {});
+  if (!(await allowAttempt(db, accountKey, 10, 15 * MINUTE)) || !(await allowAttempt(db, `login:${ip}`, 200, 15 * MINUTE))) {
+    return fail(c, 429, 'too_many_attempts');
+  }
+  const row = await found;
   // Hash even for an unknown address, so the answer takes the same time.
   const hash = await hashKey(row?.salt ?? 'none', body.key);
   if (!row || !sameHash(hash, row.password_hash)) return fail(c, 401, 'wrong_credentials');
-  await clearAttempts(db, accountKey);
-  await startSession(c, row.id);
+  await Promise.all([clearAttempts(db, accountKey), startSession(c, row.id)]);
   c.executionCtx.waitUntil(removeExpired(db));
   const { salt: _salt, password_hash: _hash, ...user } = row;
   return c.json({ user });
 });
 
-/** A new password for the code kept since registration. The code works once and is replaced by a new one. */
+/** A new password for a code from the admin (worker/admin.ts). It works once and for a day. */
 account.post('/auth/recover', async (c) => {
   const body = await readBody(c);
   const email = normalizeEmail(body.email);
@@ -104,21 +105,20 @@ account.post('/auth/recover', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
   const salt = randomHex(16);
-  const next = newRecoveryCode();
-  // One statement checks and replaces the code, so it can never be used twice.
+  // One statement checks and takes away the code, so it can never be used twice.
   const user = await db
     .prepare(
-      `UPDATE users SET salt = ?, password_hash = ?, recovery_hash = ? WHERE email = ? AND recovery_hash = ?
+      `UPDATE users SET salt = ?, password_hash = ?, recovery_hash = '', recovery_until = 0 WHERE email = ? AND recovery_hash = ? AND recovery_until > ?
        RETURNING ${USER_COLUMNS}`,
     )
-    .bind(salt, await hashKey(salt, body.newKey), await hashRecovery(readRecoveryCode(next)!), email, await hashRecovery(code))
+    .bind(salt, await hashKey(salt, body.newKey), email, await hashRecovery(code), Date.now())
     .first<User>();
   if (!user) return fail(c, 400, 'wrong_recovery', 'code');
   // Whoever knew the old password is signed out everywhere.
   await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();
   await clearAttempts(db, accountKey);
   await startSession(c, user.id);
-  return c.json({ user, code: next });
+  return c.json({ user });
 });
 
 account.post('/auth/logout', async (c) => {
@@ -201,7 +201,10 @@ account.patch('/me', async (c) => {
        WHERE user_id = ?2 AND origin_currency = factor.key AND origin_amount * factor.value > ?3
        UNION ALL
        SELECT 1 FROM wallets, json_each(?1) AS factor
-       WHERE user_id = ?2 AND origin_currency = factor.key AND ABS(origin_amount) * factor.value > ?3 LIMIT 1`,
+       WHERE user_id = ?2 AND origin_currency = factor.key AND ABS(origin_amount) * factor.value > ?3
+       UNION ALL
+       SELECT 1 FROM transfers, json_each(?1) AS factor
+       WHERE user_id = ?2 AND ((from_origin_currency = factor.key AND from_origin_amount * factor.value > ?3) OR (to_origin_currency = factor.key AND to_origin_amount * factor.value > ?3)) LIMIT 1`,
     ).bind(factors, user.id, MAX_AMOUNT).first();
     if (tooBig) return fail(c, 400, 'conversion_too_big', 'currency');
     // Always from what was typed, so rounding never adds up and the way back is exact.
@@ -214,6 +217,11 @@ account.patch('/me', async (c) => {
       c.env.DB.prepare(
         `UPDATE wallets SET amount = CASE WHEN origin_currency = ?3 THEN origin_amount ELSE CAST(ROUND(origin_amount * factor.value) AS INTEGER) END
          FROM json_each(?1) AS factor WHERE user_id = ?2 AND origin_currency = factor.key`,
+      ).bind(factors, user.id, currency),
+      c.env.DB.prepare(
+        `UPDATE transfers SET currency = ?3, ${['from', 'to'].map((end) => `${end}_amount = CASE WHEN ${end}_origin_currency = ?3 THEN ${end}_origin_amount
+           ELSE MAX(1, CAST(ROUND(${end}_origin_amount * (SELECT value FROM json_each(?1) WHERE key = ${end}_origin_currency)) AS INTEGER)) END`).join(', ')}
+         WHERE user_id = ?2`,
       ).bind(factors, user.id, currency),
     );
   }
@@ -242,27 +250,18 @@ account.post('/me/password', async (c) => {
   const salt = randomHex(16);
   // Every other device is signed out.
   await c.env.DB.batch([
-    c.env.DB.prepare('UPDATE users SET salt = ?, password_hash = ? WHERE id = ?').bind(salt, await hashKey(salt, body.newKey), c.var.user.id),
+    c.env.DB.prepare("UPDATE users SET salt = ?, password_hash = ?, recovery_hash = '', recovery_until = 0 WHERE id = ?").bind(salt, await hashKey(salt, body.newKey), c.var.user.id),
     c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').bind(c.var.user.id, c.var.tokenHash),
   ]);
   return c.body(null, 204);
 });
 
-/** Makes a new code; the one before stops working. */
-account.post('/me/recovery', async (c) => {
-  const denied = await confirmPassword(c, (await readBody(c)).key);
-  if (denied) return denied;
-  const code = newRecoveryCode();
-  await c.env.DB.prepare('UPDATE users SET recovery_hash = ? WHERE id = ?').bind(await hashRecovery(readRecoveryCode(code)!), c.var.user.id).run();
-  return c.json({ code });
-});
-
-/** Erases every record and card, so cash is 0 again. The account, its categories and settings stay. */
+/** Erases every record, transfer and card, so cash is 0 again. The account, its categories and settings stay. */
 account.delete('/me/data', async (c) => {
   const denied = await confirmPassword(c, (await readBody(c)).key);
   if (denied) return denied;
   const { id } = c.var.user;
-  await c.env.DB.batch(['transactions', 'wallets'].map((table) => c.env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)));
+  await c.env.DB.batch(['transactions', 'transfers', 'wallets'].map((table) => c.env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)));
   return c.body(null, 204);
 });
 

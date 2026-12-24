@@ -6,7 +6,7 @@ import { pickLanguage } from '../lib/language';
 import { Popup, supported } from './DateField';
 import { Segmented } from './ui';
 
-const SIZE = { width: 176, height: 134 };
+const SIZE = { width: 176, height: 138 };
 
 /** The language on the pages open without an account: a round button with its two letters, and the list under it. With an account it is in the settings. */
 export function LanguagePicker() {
@@ -25,7 +25,7 @@ export function LanguagePicker() {
           {LOCALES.map((value) => (
             <button key={value} type="button" lang={value} aria-pressed={value === locale} onClick={() => { pickLanguage(value); popover.current?.hidePopover(); }}>
               {LANGUAGES[value].label}
-              {value === locale && <Check size={18} strokeWidth={2} aria-hidden="true" />}
+              {value === locale && <Check size={20} aria-hidden="true" />}
             </button>
           ))}
         </div>

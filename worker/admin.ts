@@ -1,11 +1,13 @@
 import { Hono } from 'hono';
 import { conversionFactor } from '../shared/money';
+import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
 import type { AdminReport } from '../shared/types';
-import { PEOPLE_PAGE } from '../shared/validation';
+import { checkEmail, normalizeEmail, PEOPLE_PAGE } from '../shared/validation';
 import { confirmPassword } from './account';
 import type { AppEnv } from './env';
 import { fail, readBody } from './http';
 import { readRates } from './rates';
+import { hashRecovery } from './security';
 
 /** Every balance is shown in one currency, so people can be compared. */
 const SHOWN = 'USD';
@@ -50,6 +52,7 @@ admin.get('/', async (c) => {
       db.prepare(
         `SELECT id, name, last_name AS lastName, avatar, currency, created_at AS joinedAt, seen_at AS seenAt,
            (SELECT total(CASE type WHEN 'income' THEN amount ELSE -amount END) FROM transactions WHERE user_id = users.id)
+             + (SELECT total(CASE WHEN to_wallet IS NOT NULL THEN to_amount END) - total(CASE WHEN from_wallet IS NOT NULL THEN from_amount END) FROM transfers WHERE user_id = users.id)
              + (SELECT total(amount) FROM wallets WHERE user_id = users.id) AS balance
          FROM users ORDER BY seen_at DESC, created_at DESC, id LIMIT ? OFFSET ?`,
       ).bind(PEOPLE_PAGE, first),
@@ -74,6 +77,23 @@ admin.get('/', async (c) => {
     errors: { day: errors![0]!.day!, week: errors![0]!.week!, latest: latest as unknown as AdminReport['errors']['latest'] },
   };
   return c.json(report);
+});
+
+/**
+ * Lets a person who forgot their password in again: a code that works once within a day, for them to set a new password with.
+ * The person tells their email, which has to be the one of the chosen account, because names repeat and the panel shows no emails. The password itself is never seen here.
+ */
+admin.post('/people/:id/recovery', async (c) => {
+  const body = await readBody(c);
+  const email = normalizeEmail(body.email);
+  const wrong = checkEmail(email);
+  if (wrong) return fail(c, 400, wrong, 'email');
+  const denied = await confirmPassword(c, body.key);
+  if (denied) return denied;
+  const code = newRecoveryCode();
+  const { meta } = await c.env.DB.prepare('UPDATE users SET recovery_hash = ?, recovery_until = ? WHERE id = ? AND email = ? AND admin = 0')
+    .bind(await hashRecovery(readRecoveryCode(code)!), Date.now() + DAY, c.req.param('id'), email).run();
+  return meta.changes ? c.json({ code }) : fail(c, 404, 'other_email', 'email');
 });
 
 /** Erases a person with everything they keep. The admin gives their own password again, and cannot be erased from here. */

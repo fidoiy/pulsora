@@ -1,4 +1,6 @@
-import { Check, ChevronLeft, ChevronRight, ChevronsUpDown } from 'lucide-react';
+import {
+  Activity, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Contrast, Globe, LockKeyhole, LogOut, Mail, ShieldCheck, SquarePlus, Trash2,
+} from 'lucide-react';
 import { Link } from 'wouter';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CURRENCIES } from '../../shared/money';
@@ -14,10 +16,9 @@ import { useFormat } from '../lib/format';
 import { passwordKey } from '../lib/password';
 import { useSession } from '../lib/session';
 import { modernUzbek } from '../../shared/uzbek';
-import { Avatar, EditAvatar } from '../components/Avatar';
+import { AccountIcon } from '../components/Avatar';
 import { INSIDE } from '../components/Back';
 import { Credits } from '../components/Credits';
-import { Solid } from '../components/solid';
 import { useInstall, type InstallWhere } from '../lib/install';
 import { setTheme, useTheme, type Theme } from '../lib/theme';
 import { useSignOut } from '../lib/useSignOut';
@@ -138,7 +139,7 @@ function EditCurrency({ onClose }: { onClose: () => void }) {
                 <Flag currency={code} />
                 <strong>{code}</strong>
                 <span>{names(code)}</span>
-                <Check size={18} strokeWidth={2.25} aria-hidden="true" />
+                <Check size={20} aria-hidden="true" />
               </label>
             ))}
           </fieldset>
@@ -198,45 +199,6 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
         </div>
         <footer className="editor__foot">
           <Button type="submit" className="grow" busy={busy} busyLabel={t('common.saving')}>{t('settings.changePassword')}</Button>
-        </footer>
-      </form>
-    </Sheet>
-  );
-}
-
-/** The password is asked for again, so an unlocked phone is not enough to take the account over. */
-function NewRecoveryCode({ onClose }: { onClose: () => void }) {
-  const { t, error: errorText } = useI18n();
-  const { user, setUser, setCode } = useSession();
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  async function make(event: FormEvent) {
-    event.preventDefault();
-    if (busy) return;
-    if (!password) return setError('password_required');
-    setBusy(true);
-    setError(null);
-    try {
-      const { code } = await api<{ code: string }>('/me/recovery', { method: 'POST', body: { key: await passwordKey(user!.email, password) } });
-      onClose();
-      setUser({ ...user!, recovery: 1 });
-      setCode(code);
-    } catch (reason) {
-      setError(errorCode(reason));
-      setBusy(false);
-    }
-  }
-  return (
-    <Sheet title={t('recovery.code')} onClose={onClose} dock>
-      <form className="editor" onSubmit={make} noValidate>
-        <div className="editor__body">
-          <p>{t(user!.recovery ? 'recovery.replaceText' : 'recovery.makeText')}</p>
-          <PasswordField label={t('settings.currentPassword')} name="current" autoComplete="current-password" autoFocus value={password}
-            maxLength={LIMITS.passwordMax} error={error ? errorText(error) : null} onChange={(event) => setPassword(event.target.value)} />
-        </div>
-        <footer className="editor__foot">
-          <Button type="submit" className="grow" busy={busy} busyLabel={t('common.saving')}>{t('recovery.make')}</Button>
         </footer>
       </form>
     </Sheet>
@@ -323,12 +285,12 @@ function PickRow({ icon, label, value, onChange, children }: {
       {icon}
       <span aria-hidden="true">{label}</span>
       <Select label={label} value={value} onChange={onChange}>{children}</Select>
-      <ChevronsUpDown className="pick__arrows" size={16} strokeWidth={1.75} aria-hidden="true" />
+      <ChevronsUpDown className="pick__arrows" size={16} aria-hidden="true" />
     </div>
   );
 }
 
-const arrow = <ChevronRight className="settings__arrow" size={18} strokeWidth={1.75} aria-hidden="true" />;
+const arrow = <ChevronRight className="settings__arrow" size={20} aria-hidden="true" />;
 
 /** Cards of rows. Whatever needs typing opens in its own window. */
 export function Settings() {
@@ -336,7 +298,7 @@ export function Settings() {
   const { user } = useSession();
   const { choice } = useTheme();
   const update = useProfile();
-  const [open, setOpen] = useState<'currency' | 'password' | 'recovery' | 'install' | 'clear' | null>(null);
+  const [open, setOpen] = useState<'currency' | 'password' | 'install' | 'clear' | null>(null);
   const install = useInstall();
   const out = useSignOut();
   const [saveError, setError] = useState<string | null>(null);
@@ -354,54 +316,52 @@ export function Settings() {
 
   return (
     <div className="settings">
-      <header className="page-head"><h1>{t('settings.title')}</h1><p>{t('settings.lead')}</p></header>
+      <header className="page-head"><h1>{t('settings.title')}</h1></header>
       <FormError>{error ? errorText(error) : null}</FormError>
       <ul className="settings__group">
         <li>
           <Link href="/account" state={INSIDE} className="settings__profile">
-            <Avatar user={user!} />
+            <AccountIcon />
             <span className="settings__who">
               <strong>{fullName(user!)}</strong>
-              <span><Solid name="mail" size={14} /><span>{user!.email}</span></span>
+              <span><Mail size={16} aria-hidden="true" /><span>{user!.email}</span></span>
             </span>
             {arrow}
           </Link>
         </li>
-        <li><button type="button" onClick={() => setOpen('currency')}><Solid name="coin" /><span>{t('settings.currency')}</span><span className="settings__value">{user!.currency}</span>{arrow}</button></li>
+        <li><button type="button" onClick={() => setOpen('currency')}><CircleDollarSign size={20} data-color="green" aria-hidden="true" /><span>{t('settings.currency')}</span><span className="settings__value">{user!.currency}</span>{arrow}</button></li>
       </ul>
       <ul className="settings__group">
-        <li><button type="button" onClick={() => setOpen('password')}><Solid name="lock" /><span>{t('settings.password')}</span>{arrow}</button></li>
-        <li><button type="button" onClick={() => setOpen('recovery')}><Solid name="key" /><span>{t('recovery.code')}</span><span className="settings__value">{t(user!.recovery ? 'recovery.on' : 'recovery.off')}</span>{arrow}</button></li>
+        <li><button type="button" onClick={() => setOpen('password')}><LockKeyhole size={20} data-color="blue" aria-hidden="true" /><span>{t('settings.password')}</span>{arrow}</button></li>
       </ul>
       <ul className="settings__group">
         <li>
-          <PickRow icon={<Solid name="theme" />} label={t('settings.theme')} value={choice} onChange={(value) => setTheme(value as Theme)}>
+          <PickRow icon={<Contrast size={20} data-color="violet" aria-hidden="true" />} label={t('settings.theme')} value={choice} onChange={(value) => setTheme(value as Theme)}>
             <option value="system">{t('settings.system')}</option>
             <option value="light">{t('settings.light')}</option>
             <option value="dark">{t('settings.dark')}</option>
           </PickRow>
         </li>
         <li>
-          <PickRow icon={<Solid name="language" />} label={t('settings.language')} value={locale} onChange={(value) => void change({ locale: value })}>
+          <PickRow icon={<Globe size={20} data-color="sky" aria-hidden="true" />} label={t('settings.language')} value={locale} onChange={(value) => void change({ locale: value })}>
             {Object.entries(LANGUAGES).map(([code, { label }]) => <option key={code} value={code}>{label}</option>)}
           </PickRow>
         </li>
-        <li><Link href="/privacy" state={INSIDE}><Solid name="shield" /><span>{t('privacy.title')}</span>{arrow}</Link></li>
-        {user!.admin === 1 && <li><Link href="/admin"><Solid name="monitor" /><span>{t('admin.title')}</span>{arrow}</Link></li>}
+        <li><Link href="/privacy" state={INSIDE}><ShieldCheck size={20} data-color="teal" aria-hidden="true" /><span>{t('privacy.title')}</span>{arrow}</Link></li>
+        {user!.admin === 1 && <li><Link href="/admin"><Activity size={20} data-color="pink" aria-hidden="true" /><span>{t('admin.title')}</span>{arrow}</Link></li>}
       </ul>
       {install.offered && (
         <ul className="settings__group">
-          <li><button type="button" onClick={async () => { if (!(await install.ask())) setOpen('install'); }}><Solid name="addToHome" /><span>{t(installLabel(install.where))}</span>{arrow}</button></li>
+          <li><button type="button" onClick={async () => { if (!(await install.ask())) setOpen('install'); }}><SquarePlus size={20} data-color="sky" aria-hidden="true" /><span>{t(installLabel(install.where))}</span>{arrow}</button></li>
         </ul>
       )}
       <ul className="settings__group">
-        <li><button type="button" onClick={() => setOpen('clear')}><Solid name="trash" /><span>{t('settings.clearData')}</span>{arrow}</button></li>
-        <li className="settings__out"><button type="button" disabled={out.busy} onClick={out.signOut}><Solid name="signOut" /><span>{t('settings.signOut')}</span>{arrow}</button></li>
+        <li><button type="button" onClick={() => setOpen('clear')}><Trash2 size={20} data-color="coral" aria-hidden="true" /><span>{t('settings.clearData')}</span>{arrow}</button></li>
+        <li className="settings__out"><button type="button" disabled={out.busy} onClick={out.signOut}><LogOut size={20} aria-hidden="true" /><span>{t('settings.signOut')}</span>{arrow}</button></li>
       </ul>
       <Credits inPage />
       {open === 'currency' && <EditCurrency onClose={close} />}
       {open === 'password' && <ChangePassword onClose={close} />}
-      {open === 'recovery' && <NewRecoveryCode onClose={close} />}
       {open === 'clear' && <ClearData onClose={close} />}
       {open === 'install' && <InstallHelp where={install.where} onClose={close} />}
     </div>
@@ -412,26 +372,23 @@ export function Settings() {
 export function Account() {
   const { t } = useI18n();
   const { user } = useSession();
-  const update = useProfile();
-  const [open, setOpen] = useState<'avatar' | 'name' | 'delete' | null>(null);
+  const [open, setOpen] = useState<'name' | 'delete' | null>(null);
   const close = () => setOpen(null);
 
   return (
     <div className="settings account">
       <header className="page-head">
-        <Link href="/settings" className="round-btn account__back" aria-label={t('common.back')}><ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" /></Link>
+        <Link href="/settings" className="round-btn account__back" aria-label={t('common.back')}><ChevronLeft size={20} aria-hidden="true" /></Link>
         <h1>{t('settings.manage')}</h1>
       </header>
       <div className="account__icon">
-        <Avatar user={user!} />
-        <button type="button" className="account__change" onClick={() => setOpen('avatar')}>{t('avatar.change')}</button>
+        <AccountIcon />
       </div>
       <ul className="settings__group account__facts">
         <li><button type="button" onClick={() => setOpen('name')}><span><small>{t('settings.fullName')}</small>{fullName(user!)}</span>{arrow}</button></li>
         <li><div><span><small>{t('auth.email')}</small>{user!.email}</span></div></li>
       </ul>
       <button type="button" className="account__delete" onClick={() => setOpen('delete')}>{t('settings.deleteAccount')}</button>
-      {open === 'avatar' && <EditAvatar user={user!} onSave={(avatar) => update({ avatar })} onClose={close} />}
       {open === 'name' && <EditName onClose={close} />}
       {open === 'delete' && <DeleteAccount onClose={close} />}
     </div>

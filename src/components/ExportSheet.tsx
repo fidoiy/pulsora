@@ -39,7 +39,7 @@ export function ExportSheet({ title, about, make, onClose }: { title: string; ab
         <p>{about}</p>
         {([['pdf', FileText], ['xlsx', FileSpreadsheet]] as const).map(([kind, Icon]) => (
           <button key={kind} type="button" className="export__kind" disabled={busy !== null} aria-busy={busy === kind || undefined} onClick={() => save(kind)}>
-            <Icon data-kind={kind} size={24} strokeWidth={1.75} aria-hidden="true" />
+            <Icon data-kind={kind} size={24} aria-hidden="true" />
             <strong>{t(`export.${kind}`)}</strong>
             <span>{busy === kind ? `${t('common.loading')}…` : t(`export.${kind}Text`)}</span>
           </button>

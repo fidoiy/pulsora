@@ -8,9 +8,10 @@
   "workers_dev": true,
   // Builds the interface before `wrangler dev` and `wrangler deploy`, and again when its files change.
   "build": { "command": "npx vite build", "watch_dir": ["src", "shared", "public"] },
+  // An address without a file goes to the worker, which opens the app there (worker/index.ts).
   "assets": {
     "directory": "dist",
-    "not_found_handling": "single-page-application",
+    "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },
   "d1_databases": [
@@ -29,12 +30,12 @@
   "observability": { "enabled": true },
   "env": {
     // Used only by the end-to-end tests: a separate local database, never deployed.
-    // It builds into its own folder, so it never disturbs a running `npm run dev`.
+    // It builds into its own folder, so it never disturbs a running `npm run dev`. Vite allows one build at a time, although these two share nothing: hence the bypass.
     "test": {
-      "build": { "command": "npx vite build --outDir .wrangler/test-dist --emptyOutDir", "watch_dir": ["src", "shared", "public"] },
+      "build": { "command": "npx vite build --outDir .wrangler/test-dist --emptyOutDir --bypass-lock", "watch_dir": ["src", "shared", "public"] },
       "assets": {
         "directory": ".wrangler/test-dist",
-        "not_found_handling": "single-page-application",
+        "binding": "ASSETS",
         "run_worker_first": ["/api/*"]
       },
       "d1_databases": [

@@ -16,7 +16,7 @@ export function BackButton({ href }: { href: string }) {
   };
   return (
     <Link href={href} className="round-btn header__back" aria-label={t('common.back')} onClick={back}>
-      <ChevronLeft size={20} strokeWidth={1.75} aria-hidden="true" />
+      <ChevronLeft size={20} aria-hidden="true" />
     </Link>
   );
 }

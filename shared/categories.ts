@@ -23,6 +23,8 @@ export interface DefaultCategory {
 
 /** The two kinds of debt on each side. The form shows them as one category with a choice inside. */
 export const DEBTS: Record<TransactionType, readonly string[]> = { income: ['debtIncome', 'debtReturned'], expense: ['debtExpense', 'debtLent'] };
+/** A debt that begins (borrowed or lent) and one that is paid back, by me or to me. */
+export const DEBT_STEP: Record<string, 'begun' | 'repaid'> = { debtIncome: 'begun', debtLent: 'begun', debtExpense: 'repaid', debtReturned: 'repaid' };
 
 /** Every new account starts with these. Names live in the translation files under `categories`. */
 export const DEFAULT_CATEGORIES = [

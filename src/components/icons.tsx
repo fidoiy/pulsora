@@ -7,6 +7,9 @@ import { useState } from 'react';
 import type { CATEGORY_ICONS } from '../../shared/categories';
 import type { Category } from '../../shared/types';
 
+/** The thickness of the lines of every icon, in pixels of the screen: the same at any size. `LucideProvider` in main.tsx gives it to all of them. */
+export const LINE = 1.6;
+
 export const ICONS: Record<(typeof CATEGORY_ICONS)[number], LucideIcon> = {
   utensils: Utensils, coffee: Coffee, basket: ShoppingBasket, bag: ShoppingBag, shirt: Shirt, car: Car, bus: Bus, fuel: Fuel,
   plane: Plane, home: House, bolt: Zap, phone: Smartphone, wifi: Wifi, heart: HeartPulse, pill: Pill, dumbbell: Dumbbell,
@@ -26,7 +29,7 @@ const SHIFTED: Record<string, string> = {
 
 export function CategoryGlyph({ name, size, color }: { name?: string; size: number; color?: string }) {
   const Icon = ICONS[name as keyof typeof ICONS] ?? Ellipsis;
-  return <Icon size={size} strokeWidth={1.75} viewBox={SHIFTED[name ?? ''] ?? '0 0 24 24'} className={color && 'glyph'} data-color={color} aria-hidden="true" />;
+  return <Icon size={size} viewBox={SHIFTED[name ?? ''] ?? '0 0 24 24'} className={color && 'glyph'} data-color={color} aria-hidden="true" />;
 }
 
 export function CategoryIcon({ category, small }: { category?: Pick<Category, 'icon' | 'color'>; small?: boolean }) {
@@ -67,17 +70,17 @@ export const OpeningLogo = () => <svg className="splash__logo" viewBox="0 0 6542
 /** A signal that keeps looking for a network. */
 export function Signal({ size }: { size: number }) {
   return (
-    <svg className="signal" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+    <svg className="signal" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={(LINE * 24) / size} strokeLinecap="round" aria-hidden="true">
       {['M12 20h.01', 'M8.5 16.43a5 5 0 0 1 7 0', 'M5 12.86a10 10 0 0 1 14 0', 'M2 8.82a15 15 0 0 1 20 0'].map((d, i) => <path key={d} d={d} style={{ '--i': i } as object} />)}
     </svg>
   );
 }
 
 /** The logo at the top of a phone. A press runs a wave through its letters and turns the sign over like a coin. A button, because holding a link opens the menu of the browser. */
-export function LogoButton({ label, onClick }: { label: string; onClick: () => void }) {
+export function LogoButton({ label, onClick }: { label: string; onClick?: () => void }) {
   const [plays, setPlays] = useState(0);
   return (
-    <button type="button" className="header__logo" aria-label={label} onClick={() => { setPlays(plays + 1); onClick(); }}>
+    <button type="button" className="header__logo" aria-label={label} onClick={() => { setPlays(plays + 1); onClick?.(); }}>
       {/* A new key starts the animation again. */}
       <svg key={plays} className="logo" data-play={plays ? '' : undefined} viewBox="0 0 6542 1500" aria-hidden="true">
         <Letters />

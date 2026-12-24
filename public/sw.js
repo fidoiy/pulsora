@@ -1,7 +1,7 @@
 // Only for the app on the home screen (src/lib/install.ts): keeps the files of the app, so it opens without the internet.
 // Answers of the server (/api) are never kept: they are somebody's data.
 const CACHE = 'pulsora-files';
-const PATIENCE = 4000;
+const PATIENCE = 500;
 
 /** Keeps a new version of the page together with its files, all or nothing, and drops the files of the old one. */
 async function keepPage(response) {
@@ -48,7 +48,7 @@ async function file(request, pathname) {
   if (kept && pathname.startsWith('/assets/')) return kept;
   try {
     const response = await fetch(request);
-    // A missing file gets the page instead of an error; that must not be kept in its place.
+    // Outside /assets a missing file gets the page instead of an error; that must not be kept in its place.
     if (response.ok && !response.headers.get('content-type')?.includes('text/html')) await (await caches.open(CACHE)).put(request, response.clone());
     return response;
   } catch (error) {

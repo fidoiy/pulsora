@@ -1,4 +1,5 @@
 import { DollarSign, Euro, JapaneseYen, PoundSterling, RussianRuble, TurkishLira, type LucideIcon } from 'lucide-react';
+import { LINE } from './icons';
 
 const SIGNS: Record<string, LucideIcon> = { USD: DollarSign, EUR: Euro, RUB: RussianRuble, TRY: TurkishLira, GBP: PoundSterling, CNY: JapaneseYen };
 
@@ -13,9 +14,9 @@ const DRAWN: Record<string, string> = {
 /** The sign of a currency as a thin line, like every other icon. */
 export function CurrencySign({ currency }: { currency: string }) {
   const Icon = SIGNS[currency];
-  if (Icon) return <Icon className="currency-sign" size={18} strokeWidth={1.5} aria-hidden="true" />;
+  if (Icon) return <Icon className="currency-sign" size={20} aria-hidden="true" />;
   return (
-    <svg className="currency-sign" viewBox="0 0 24 24" width={18} height={18} fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="currency-sign" viewBox="0 0 24 24" width={20} height={20} fill="none" stroke="currentColor" strokeWidth={(LINE * 24) / 18} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={DRAWN[currency]} />
     </svg>
   );

@@ -1,13 +1,14 @@
-import { Activity, Ban, Banknote, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleDollarSign, Clock, Coins, Database, MonitorSmartphone, ReceiptText, RefreshCw, TriangleAlert, UsersRound } from 'lucide-react';
+import { Activity, Ban, Banknote, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, CircleDollarSign, Clock, Coins, Database, KeyRound, MonitorSmartphone, ReceiptText, RefreshCw, TriangleAlert, UsersRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { daysBetween, toDateString } from '../../shared/dates';
 import type { AdminReport } from '../../shared/types';
-import { fullName, LIMITS, PEOPLE_PAGE } from '../../shared/validation';
+import { checkEmail, fullName, LIMITS, normalizeEmail, PEOPLE_PAGE } from '../../shared/validation';
 import { Avatar } from '../components/Avatar';
-import { Button, LoadError, PasswordField, Sheet, Skeleton, TrashButton } from '../components/ui';
+import { RecoveryCode } from '../components/RecoveryCode';
+import { Button, Field, LoadError, PasswordField, Sheet, Skeleton, TrashButton } from '../components/ui';
 import { useI18n } from '../i18n';
 import { compactNumber, dateFormat, DIGITS } from '../i18n/intl';
-import { api, errorCode } from '../lib/api';
+import { api, ApiError, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
 import { createFormat, today, useFormat } from '../lib/format';
 import { passwordKey } from '../lib/password';
@@ -33,7 +34,7 @@ function Part({ icon, color, label, value, note }: { icon: ReactNode; color: str
 type Person = AdminReport['list'][number];
 
 /** Balances are in dollars, except when there are no exchange rates. */
-const DollarSign = ({ currency }: { currency: string }) => currency === 'USD' && <CircleDollarSign size={15} strokeWidth={1.75} aria-hidden="true" />;
+const DollarSign = ({ currency }: { currency: string }) => currency === 'USD' && <CircleDollarSign size={16} aria-hidden="true" />;
 
 /** What is known about one person. Deleting asks for the admin's own password, so an unlocked computer is not enough to erase somebody. */
 function PersonSheet({ person, balance, moment, onClose, onDone }: { person: Person; balance: ReactNode; moment: (at: number) => string; onClose: () => void; onDone: () => void }) {
@@ -41,6 +42,7 @@ function PersonSheet({ person, balance, moment, onClose, onDone }: { person: Per
   const { user } = useSession();
   const { notify } = useData();
   const [asking, setAsking] = useState(false);
+  const [resetting, setResetting] = useState(false);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -60,6 +62,7 @@ function PersonSheet({ person, balance, moment, onClose, onDone }: { person: Per
       setBusy(false);
     }
   }
+  if (resetting) return <ResetSheet person={person} onClose={onClose} />;
   if (!asking) {
     return (
       <Sheet key="person" title={t('admin.user')} onClose={onClose}
@@ -72,6 +75,7 @@ function PersonSheet({ person, balance, moment, onClose, onDone }: { person: Per
             <div><dt>{t('admin.seen')}</dt><dd>{moment(person.seenAt || person.joinedAt)}</dd></div>
             <div><dt>{t('admin.joined')}</dt><dd>{moment(person.joinedAt)}</dd></div>
           </dl>
+          {person.id !== user?.id && <Button variant="line" onClick={() => setResetting(true)}><KeyRound size={20} aria-hidden="true" />{t('recovery.make')}</Button>}
         </div>
       </Sheet>
     );
@@ -93,6 +97,51 @@ function PersonSheet({ person, balance, moment, onClose, onDone }: { person: Per
   );
 }
 
+/** A code for a person who forgot their password. They tell their email themselves and the server compares it, so the code cannot go to somebody with the same name. */
+function ResetSheet({ person, onClose }: { person: Person; onClose: () => void }) {
+  const { t, error: errorText } = useI18n();
+  const { user } = useSession();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<{ code: string; field?: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [made, setMade] = useState<string | null>(null);
+  async function make(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const address = normalizeEmail(email);
+    const wrong = checkEmail(address);
+    if (wrong) return setError({ code: wrong, field: 'email' });
+    if (!password) return setError({ code: 'password_required' });
+    setBusy(true);
+    setError(null);
+    try {
+      const { code } = await api<{ code: string }>(`/admin/people/${person.id}/recovery`, { method: 'POST', body: { email: address, key: await passwordKey(user!.email, password) } });
+      setMade(code);
+    } catch (reason) {
+      setError({ code: errorCode(reason), field: reason instanceof ApiError ? reason.field : undefined });
+      setBusy(false);
+    }
+  }
+  if (made) return <RecoveryCode name={fullName(person)} code={made} onClose={onClose} />;
+  return (
+    <Sheet key="reset" title={t('recovery.make')} onClose={onClose} dock>
+      <form className="editor" onSubmit={make} noValidate>
+        <div className="editor__body recovery">
+          <p><strong>{fullName(person)}</strong><br />{t('recovery.makeText')}</p>
+          <Field label={t('recovery.email')} name="person" type="email" inputMode="email" autoComplete="off" autoCapitalize="none" autoFocus value={email}
+            maxLength={LIMITS.email} error={error?.field === 'email' ? errorText(error.code) : null} onChange={(event) => setEmail(event.target.value)} />
+          <PasswordField label={t('admin.yourPassword')} name="confirm" autoComplete="current-password" value={password}
+            maxLength={LIMITS.passwordMax} error={error && error.field !== 'email' ? errorText(error.code) : null} onChange={(event) => setPassword(event.target.value)} />
+        </div>
+        <footer className="editor__foot">
+          <Button type="submit" className="grow" busy={busy} busyLabel={t('common.saving')}>{t('recovery.get')}</Button>
+        </footer>
+      </form>
+    </Sheet>
+  );
+}
+
 /** Up to five page numbers around the open one, and arrows. The mark slides to the open page. */
 function Pages({ page, count, onPage }: { page: number; count: number; onPage: (page: number) => void }) {
   const { t } = useI18n();
@@ -100,14 +149,14 @@ function Pages({ page, count, onPage }: { page: number; count: number; onPage: (
   const start = Math.max(1, Math.min(page - 2, count - shown + 1));
   return (
     <nav className="pages" aria-label={t('admin.pages')}>
-      <button type="button" className="round-btn" aria-label={t('admin.back')} disabled={page === 1} onClick={() => onPage(page - 1)}><ChevronLeft size={18} strokeWidth={1.75} aria-hidden="true" /></button>
+      <button type="button" className="round-btn" aria-label={t('admin.back')} disabled={page === 1} onClick={() => onPage(page - 1)}><ChevronLeft size={20} aria-hidden="true" /></button>
       <div className="pages__numbers">
         <span className="pages__mark" style={{ '--at': page - start } as object} />
         {Array.from({ length: shown }, (_, i) => start + i).map((n) => (
           <button key={n} type="button" aria-label={t('admin.page', { number: n })} aria-current={n === page ? 'page' : undefined} onClick={() => n !== page && onPage(n)}>{n}</button>
         ))}
       </div>
-      <button type="button" className="round-btn" aria-label={t('admin.next')} disabled={page === count} onClick={() => onPage(page + 1)}><ChevronRight size={18} strokeWidth={1.75} aria-hidden="true" /></button>
+      <button type="button" className="round-btn" aria-label={t('admin.next')} disabled={page === count} onClick={() => onPage(page + 1)}><ChevronRight size={20} aria-hidden="true" /></button>
     </nav>
   );
 }
@@ -132,12 +181,12 @@ export default function Admin() {
         <h1>{t('admin.title')}</h1>
         <p className="admin__state" role="status" data-color={problem ? 'coral' : 'green'}>
           {data && readAt && <>
-            {problem ? <TriangleAlert size={20} strokeWidth={1.75} aria-hidden="true" /> : <CircleCheck size={20} strokeWidth={1.75} aria-hidden="true" />}
+            {problem ? <TriangleAlert size={20} aria-hidden="true" /> : <CircleCheck size={20} aria-hidden="true" />}
             <span><strong>{problem ?? t('admin.fine')}</strong> <span>{t('admin.updated', { time: readAt })}</span></span>
           </>}
         </p>
         <button type="button" className="round-btn" aria-label={t('admin.refresh')} disabled={report.loading} onClick={() => { setTurns(turns + 1); report.reload(); }}>
-          <RefreshCw size={18} strokeWidth={1.75} aria-hidden="true" style={{ transform: `rotate(${turns}turn)` }} />
+          <RefreshCw size={20} aria-hidden="true" style={{ transform: `rotate(${turns}turn)` }} />
         </button>
       </header>
       {report.error && <LoadError code={report.error} onRetry={report.reload} />}
@@ -183,7 +232,7 @@ function Report({ data, page, turned, stale, onChange, onPage }: {
   const units = (value: number, unit: string, digits = 0) =>
     new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: digits }).format(value);
   const ratesOld = ratesAreOld(ratesDate);
-  const icon = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const;
+  const icon = { size: 18, 'aria-hidden': true } as const;
 
   return (
     <div className="admin" data-stale={stale || undefined}>
@@ -202,9 +251,9 @@ function Report({ data, page, turned, stale, onChange, onPage }: {
               <li key={person.id} style={{ '--i': i } as object}>
                 <button type="button" onClick={() => setChosen(person)}>
                   <Avatar user={person} />
-                  <span className="members__who"><strong>{fullName(person)}</strong> <span><Clock size={13} strokeWidth={1.75} aria-hidden="true" /><span className="sr-only">{t('admin.seen')} </span>{moment(at)}</span></span>
+                  <span className="members__who"><strong>{fullName(person)}</strong> <span><Clock size={16} aria-hidden="true" /><span className="sr-only">{t('admin.seen')} </span>{moment(at)}</span></span>
                   <span className="members__sum" data-minus={person.balance < 0 || undefined}><DollarSign currency={person.currency} /><span className="sr-only">{t('admin.balance')} </span>{balance(person.balance, person.currency)}</span>
-                  <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
+                  <ChevronRight size={16} aria-hidden="true" />
                 </button>
               </li>
             );

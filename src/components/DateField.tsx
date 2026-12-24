@@ -129,7 +129,7 @@ export function PeriodPicker({ mode, value, since, max, onChange }: {
       <button type="button" className="picker__open" popoverTarget={id}>
         <span className="sr-only">{title}: </span>
         <span key={value} className="picker__name">{name}</span>
-        <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+        <ChevronDown size={16} aria-hidden="true" />
       </button>
       <Popup id={id} popover={popover} size={mode === 'month' ? months : menu ? MENU : RANGE} title={menu ? heading : undefined} onClose={() => { setCustom(false); setYear(null); }}>
         {mode === 'month' ? (
@@ -138,13 +138,13 @@ export function PeriodPicker({ mode, value, since, max, onChange }: {
               <p aria-live="polite">{shownYear}</p>
               {years.length > 1 && ([['calendar.previousYear', 1, ChevronLeft], ['calendar.nextYear', -1, ChevronRight]] as const).map(([label, by, Icon]) => {
                 const next = years[years.indexOf(shownYear) + by];
-                return <button key={label} type="button" aria-label={t(label)} disabled={!next} onClick={() => setYear(next!)}><Icon size={16} strokeWidth={2} aria-hidden="true" /></button>;
+                return <button key={label} type="button" aria-label={t(label)} disabled={!next} onClick={() => setYear(next!)}><Icon size={16} aria-hidden="true" /></button>;
               })}
             </div>
             {Array.from({ length: 12 }, (_, i) => 12 - i).map((slot) => ({ slot, key: `${shownYear}-${String(slot).padStart(2, '0')}` })).filter(({ key }) => key >= start && key <= max.slice(0, 7)).map(({ slot, key }) => (
               <button key={key} type="button" aria-label={format.period('month', key)} aria-pressed={key === value} onClick={() => pick(key)}>
                 {format.slot('year', shownYear, slot)}
-                {key === value && <Check size={18} strokeWidth={2} aria-hidden="true" />}
+                {key === value && <Check size={20} aria-hidden="true" />}
               </button>
             ))}
           </div>
@@ -154,7 +154,7 @@ export function PeriodPicker({ mode, value, since, max, onChange }: {
             {years.map((year) => (
               <button key={year} type="button" aria-pressed={year === value} onClick={() => pick(year)}>
                 {year}
-                {year === value && <Check size={18} strokeWidth={2} aria-hidden="true" />}
+                {year === value && <Check size={20} aria-hidden="true" />}
               </button>
             ))}
           </div>
@@ -164,12 +164,12 @@ export function PeriodPicker({ mode, value, since, max, onChange }: {
             {LENGTHS.map((count) => (
               <button key={count} type="button" aria-pressed={count === length} onClick={() => pick(rangeKey(addDays(max, 1 - count), max))}>
                 {days(count)}
-                {count === length && <Check size={18} strokeWidth={2} aria-hidden="true" />}
+                {count === length && <Check size={20} aria-hidden="true" />}
               </button>
             ))}
             <button type="button" className="lengths__custom" onClick={() => setCustom(true)}>
               {t('calendar.custom')}
-              <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+              <ChevronRight size={20} aria-hidden="true" />
             </button>
           </div>
         ) : <Calendar mode={mode} value={value} min="1970-01-01" max={max} onPick={pick} />}
@@ -200,7 +200,7 @@ export function DateField({ label, value, min, max, error, onChange }: {
         trailing={supported && (
           <>
             <button type="button" className="field__action date-field__open" popoverTarget={id} aria-label={t('calendar.open')}>
-              <CalendarDays size={20} strokeWidth={1.75} aria-hidden="true" />
+              <CalendarDays size={20} aria-hidden="true" />
             </button>
             <Popup id={id} popover={popover}>
               <Calendar mode="day" value={value} min={min} max={max} onPick={(date) => {
@@ -286,14 +286,14 @@ function Calendar({ mode, value, min, max, onPick }: {
     <>
       <div className="calendar__head">
         <button type="button" className="round-btn" aria-label={t(months ? 'calendar.previousYear' : 'calendar.previousMonth')} disabled={!reachable(step(-1))} onClick={() => go(-1)}>
-          <ChevronLeft size={18} strokeWidth={1.75} />
+          <ChevronLeft size={20} />
         </button>
         <button type="button" className="calendar__title" aria-expanded={months} onClick={() => { setTurn(0); setMonths(!months); }}>
           <span aria-live="polite">{months ? year : format.period('month', month)}</span>
-          <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+          <ChevronDown size={16} aria-hidden="true" />
         </button>
         <button type="button" className="round-btn" aria-label={t(months ? 'calendar.nextYear' : 'calendar.nextMonth')} disabled={!reachable(step(1))} onClick={() => go(1)}>
-          <ChevronRight size={18} strokeWidth={1.75} />
+          <ChevronRight size={20} />
         </button>
       </div>
       {mode === 'range' && <p className="calendar__hint" aria-live="polite">{range ? format.period('range', range) : t(picking ? 'calendar.lastDay' : 'calendar.firstDay')}</p>}

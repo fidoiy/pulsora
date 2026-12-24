@@ -1,27 +1,27 @@
 import { Credits } from '../components/Credits';
 import { KeyRound, LockKeyhole, Mail, UserRound } from 'lucide-react';
-import { useLayoutEffect, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'wouter';
 import { readRecoveryCode } from '../../shared/recovery';
 import type { User } from '../../shared/types';
 import { checkEmail, checkLastName, checkName, checkPassword, isLatin, isShort, LIMITS, normalizeEmail } from '../../shared/validation';
 import { Dunes } from '../components/Dunes';
-import { Logo, Mark } from '../components/icons';
+import { LogoButton, Mark } from '../components/icons';
 import { LanguagePicker } from '../components/LanguagePicker';
 import { takePicked } from '../lib/language';
 import { Button, Field, FormError, PasswordField } from '../components/ui';
 import { useI18n } from '../i18n';
 import { api, ApiError, errorCode } from '../lib/api';
-import { passwordKey } from '../lib/password';
+import { forgetKey, passwordKey } from '../lib/password';
 import { useSession } from '../lib/session';
 
-const ICON = { size: 18, strokeWidth: 1.75, 'aria-hidden': true } as const;
+const ICON = { size: 18, 'aria-hidden': true } as const;
 
 export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   // The keyboard of a phone scrolls this form; the page after it starts from its top.
   useLayoutEffect(() => () => window.scrollTo(0, 0), []);
   const { t, locale, error: errorText } = useI18n();
-  const { setUser, setCode, expired } = useSession();
+  const { setUser, expired } = useSession();
   const [, navigate] = useLocation();
   const [name, setName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -32,6 +32,15 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   const [busy, setBusy] = useState(false);
   const registering = mode === 'register';
   const recovering = mode === 'recover';
+  const view = registering ? 'dawn' : recovering ? 'night' : 'day';
+  // Making the key takes a phone a moment, so signing in starts it as soon as the typing stops.
+  useEffect(() => {
+    const address = normalizeEmail(email);
+    if (mode !== 'login' || !password || checkEmail(address)) return;
+    const timer = setTimeout(() => { passwordKey(address, password).catch(() => {}); }, 300);
+    return () => clearTimeout(timer);
+  }, [mode, email, password]);
+  useEffect(() => forgetKey, []);
   const text = (field: string) => (errors[field] ? errorText(errors[field]) : null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -54,7 +63,7 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
     setBusy(true);
     try {
       const key = await passwordKey(address, password);
-      const { user, code } = await api<{ user: User; code?: string }>(registering ? '/auth/register' : recovering ? '/auth/recover' : '/auth/login', {
+      const { user } = await api<{ user: User }>(registering ? '/auth/register' : recovering ? '/auth/recover' : '/auth/login', {
         method: 'POST',
         body: registering ? { name: name.trim(), lastName: lastName.trim(), email: address, key, locale } : recovering ? { email: address, code: recoveryCode, newKey: key } : { email: address, key },
       });
@@ -63,7 +72,6 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
       const other = !registering && picked && picked !== user.locale ? await api('/me', { method: 'PATCH', body: { locale: picked } }).then(() => picked, () => null) : null;
       navigate('/', { replace: true });
       setUser(other ? { ...user, locale: other } : user);
-      if (code) setCode(code);
     } catch (reason) {
       setErrors({ [(reason instanceof ApiError && reason.field) || 'form']: errorCode(reason) });
       setBusy(false);
@@ -72,19 +80,20 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
 
   return (
     <div className="auth">
-      <header className="auth__top"><Logo /><LanguagePicker /></header>
+      <header className="auth__top"><LogoButton label={t('app.name')} /><LanguagePicker /></header>
       <main className="auth__main">
-        <div className="auth__window" data-view={registering ? 'dawn' : 'day'}>
+        <div className="auth__window" data-view={view}>
           <div className="auth__view">
-            {/* Both wait here, so going from one form to the other only fades between them. */}
-            <Dunes view="day" on={!registering} />
-            <Dunes view="dawn" on={registering} />
-            <p key={mode}>{registering ? t('auth.start') : `${t('auth.heading')} ${t('auth.headingRest')}`}</p>
+            {/* All wait here, so going from one form to the other only fades between them. */}
+            <Dunes view="day" on={view === 'day'} />
+            <Dunes view="dawn" on={view === 'dawn'} />
+            <Dunes view="night" on={view === 'night'} />
+            <p key={mode}>{registering ? t('auth.start') : recovering ? t('auth.happens') : `${t('auth.heading')} ${t('auth.headingRest')}`}</p>
           </div>
           <section key={mode} className="auth__form">
             <span className="auth__sign" aria-hidden="true"><Mark /></span>
             <h1>{t(registering ? 'auth.register' : recovering ? 'recovery.title' : 'auth.welcome')}</h1>
-            <p className="auth__lead">{t(recovering ? 'recovery.lead' : 'auth.lead')}</p>
+            <p className="auth__lead">{recovering ? <>{t('recovery.lead')} <a href="https://t.me/asrorshef" target="_blank" rel="noopener">{t('privacy.contactLink')}</a></> : t('auth.lead')}</p>
             <form onSubmit={submit} noValidate className="stack">
               {expired && !errors.form && <p className="note">{errorText('signed_out')}</p>}
               {registering && (

@@ -93,7 +93,7 @@ function Shares({ wallets, total }: { wallets: { id: WalletId; name: string; amo
       {wallets.length > 2 && (
         <button type="button" className="total__more" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
           {open ? t('history.less') : t('history.moreCards', { count: String(wallets.length - 2) })}
-          <ChevronDown size={16} strokeWidth={2} aria-hidden="true" />
+          <ChevronDown size={16} aria-hidden="true" />
         </button>
       )}
     </div>

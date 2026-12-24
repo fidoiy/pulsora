@@ -1,4 +1,4 @@
-import { Check, ChevronLeft, ChevronRight, Pencil, Plus, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, Pencil, Plus, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react';
 import { amountToInput, conversionFactor, convert, CURRENCIES, currencyDecimals, MAX_AMOUNT, parseAmount } from '../../shared/money';
 import type { Rates, TransactionType, Wallet } from '../../shared/types';
@@ -14,6 +14,7 @@ import { Banknote } from './Banknote';
 import { Cover } from './Cover';
 import { CurrencySign } from './CurrencySign';
 import { DateField } from './DateField';
+import { useEditor } from './Layout';
 import { Amount, AmountInput, Button, Field, FormError, Sheet, TrashButton } from './ui';
 
 const VisaMark = () => (
@@ -143,8 +144,8 @@ export function useRow(count: number) {
 
   // Only for a mouse: with the keyboard the row follows the focus.
   const arrows = <>
-    <button type="button" className="row-arrow" data-side="back" data-shown={room.back || undefined} tabIndex={-1} aria-hidden="true" onClick={() => slide((at) => Math.ceil(at - .1) - 1)}><ChevronLeft size={20} strokeWidth={1.75} /></button>
-    <button type="button" className="row-arrow" data-side="on" data-shown={room.on || undefined} tabIndex={-1} aria-hidden="true" onClick={() => slide((at) => Math.floor(at + .1) + 1)}><ChevronRight size={20} strokeWidth={1.75} /></button>
+    <button type="button" className="row-arrow" data-side="back" data-shown={room.back || undefined} tabIndex={-1} aria-hidden="true" onClick={() => slide((at) => Math.ceil(at - .1) - 1)}><ChevronLeft size={20} /></button>
+    <button type="button" className="row-arrow" data-side="on" data-shown={room.on || undefined} tabIndex={-1} aria-hidden="true" onClick={() => slide((at) => Math.floor(at + .1) + 1)}><ChevronRight size={20} /></button>
   </>;
   return {
     arrows,
@@ -201,13 +202,13 @@ export function WalletRow({ wallets, hidden, onOpen }: { wallets: Wallet[]; hidd
                 </span>
               )}
               <strong><Cover hidden={hidden}>{own < 0 && '−'}{sign}<Amount count={`wallet-${id}`} text={text(Math.abs(own))} />{word && `\u00a0${word}`}</Cover></strong>
-              <Pencil className="wallet__pencil" size={14} strokeWidth={1.75} aria-hidden="true" />
+              <Pencil className="wallet__pencil" size={16} aria-hidden="true" />
             </button>
           </li>;
         })}
         <li>
           <button type="button" className="wallet wallet--new" onClick={() => onOpen('new')}>
-            <Plus size={20} strokeWidth={1.75} aria-hidden="true" />{t('wallet.add')}
+            <Plus size={20} aria-hidden="true" />{t('wallet.add')}
           </button>
         </li>
       </ul>
@@ -217,18 +218,20 @@ export function WalletRow({ wallets, hidden, onOpen }: { wallets: Wallet[]; hidd
 }
 
 /** One of the wallets, picked with a press. */
-export function WalletPicker({ type, wallets, value, onChange }: { type: TransactionType; wallets: Wallet[]; value: WalletId; onChange: (id: WalletId) => void }) {
+export function WalletPicker({ type, wallets, value, label, name: group = 'wallet', onChange }: {
+  type: TransactionType; wallets: Wallet[]; value: WalletId | null; label?: string; name?: string; onChange: (id: WalletId) => void;
+}) {
   const { t } = useI18n();
   const format = useFormat();
   /** A tile is small: from a million on, whole units are enough. */
   const text = (amount: number, currency: string) => format.moneyIn(Math.abs(amount) < 1e8 ? amount : Math.round(amount / 100) * 100, currency);
   return (
     <fieldset className="choices wallet-picker" data-type={type}>
-      <legend>{t(type === 'income' ? 'wallet.received' : 'wallet.paid')}</legend>
+      <legend>{label ?? t(type === 'income' ? 'wallet.received' : 'wallet.paid')}</legend>
       <div>
         {wallets.map(({ id, kind, name, own, currency }) => (
           <label key={id} className="choice">
-            <input type="radio" name="wallet" value={id} checked={id === value} onChange={() => onChange(id)} />
+            <input type="radio" name={group} value={id} checked={id === value} onChange={() => onChange(id)} />
             <span className="choice__box"><WalletBadge kind={kind} /><span className="wallet-picker__name">{walletName(t, id, name)}</span><small>{text(own, currency)}</small></span>
           </label>
         ))}
@@ -241,6 +244,7 @@ export function WalletPicker({ type, wallets, value, onChange }: { type: Transac
 export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; target: WalletTarget; onClose: () => void }) {
   const { t, locale, error: errorText } = useI18n();
   const { changed, notify } = useData();
+  const openEditor = useEditor();
   const format = useFormat();
   // What was on the screen when the window opened; the server refuses if it has changed since.
   const [known] = useState(wallets);
@@ -346,7 +350,7 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
       <Sheet key={step} title={title} onClose={onClose} dock>
         <div className="editor">
           <div className="editor__body warning">
-            <span className="warning__icon"><TriangleAlert size={26} strokeWidth={1.75} aria-hidden="true" /></span>
+            <span className="warning__icon"><TriangleAlert size={24} aria-hidden="true" /></span>
             {step === 'warning' ? (
               <>
                 <div>
@@ -385,7 +389,7 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
                     <Figure kind={option} />
                     <span className="wallet__name"><Mark kind={option} />{option === 'uzum' && <VisaMark />}</span>
                     <strong>{t(`wallet.${option}`)}</strong>
-                    <Check size={18} strokeWidth={2.5} aria-hidden="true" />
+                    <Check size={20} aria-hidden="true" />
                   </span>
                 </label>
               ))}
@@ -407,12 +411,20 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
             <p className="wallet-label" id="sum-label">{t(target === 'new' ? 'wallet.sumNew' : target === 'total' ? 'wallet.sumTotal' : 'wallet.sum')}</p>
             <AmountInput label={t(target === 'total' ? 'overview.balance' : 'editor.amount')} describedBy="sum-label" currency={currency} value={amount} error={amountError} autoFocus={target === 'total' || target === 'cash'}
               onChange={(value) => { setAmount(value); setError(null); const sum = parseAmount(value, decimals); setTypedIn(sum === null ? null : { value: sum, currency }); }} />
-            {target !== 'new' && <p className="caution"><strong><TriangleAlert size={16} strokeWidth={2} aria-hidden="true" />{t('wallet.caution')}</strong> <span>{t(target === 'total' ? 'wallet.cautionTotal' : 'wallet.cautionOne')}</span> <span>{t('wallet.cautionNext')}</span></p>}
+            {target !== 'new' && <p className="caution"><strong><TriangleAlert size={16} aria-hidden="true" />{t('wallet.caution')}</strong> <span>{t(target === 'total' ? 'wallet.cautionTotal' : 'wallet.cautionOne')}</span> <span>{t('wallet.cautionNext')}</span></p>}
             {before < 0 && <p className="wallet-label">{t('wallet.now', { sum: format.moneyIn(before, currency) })}</p>}
           </div>
           {target !== 'total' && (
-            <DateField label={t('wallet.date')} value={date} min="1970-01-01" max={today()} error={error?.field === 'date' ? errorText(error.code) : null}
-              onChange={(value) => { setPicked(value); setError(null); }} />
+            <div className="wallet-date">
+              <DateField label={t('wallet.date')} value={date} min="1970-01-01" max={today()} error={error?.field === 'date' ? errorText(error.code) : null}
+                onChange={(value) => { setPicked(value); setError(null); }} />
+              {/* With nothing else there is nowhere to move the money. */}
+              {target !== 'new' && known.length > 1 && (
+                <button type="button" className="wallet-date__move" aria-label={t('transfer.start')} title={t('transfer.start')} onClick={() => { onClose(); openEditor({ type: 'expense', transfer: { from: target } }); }}>
+                  <ArrowLeftRight size={20} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           )}
           {formError}
         </div>

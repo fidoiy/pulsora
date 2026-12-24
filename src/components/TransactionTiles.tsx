@@ -1,5 +1,7 @@
+import { ArrowLeftRight } from 'lucide-react';
 import { useLayoutEffect, useRef } from 'react';
-import type { Transaction } from '../../shared/types';
+import { DEBT_STEP } from '../../shared/categories';
+import type { Transaction, Transfer } from '../../shared/types';
 import { useI18n } from '../i18n';
 import { useData } from '../lib/data';
 import { useFormat } from '../lib/format';
@@ -15,14 +17,25 @@ function useRecord() {
   const purses = wallets.data?.wallets ?? [];
   const format = useFormat();
   const openEditor = useEditor();
-  return (item: Transaction) => {
+  const nameOf = (id: Transaction['wallet'] | null) => (id ? walletName(t, id, purses.find((one) => one.id === id)?.name) : t('transfer.gone'));
+  return (item: Transaction | Transfer) => {
+    if (item.type === 'transfer') {
+      return {
+        color: 'blue', debt: undefined, icon: <span className="tile" data-color="blue" aria-hidden="true"><ArrowLeftRight size={20} /></span>, name: t('transfer.title'), day: format.day(item.date),
+        paid: `${nameOf(item.from.wallet)} → ${nameOf(item.to.wallet)}`, paidLabel: '', sign: '' as const, fresh: item.id === freshId || undefined,
+        show: () => openEditor({ type: 'expense', transfer: item }),
+      };
+    }
     const category = item.categoryId ? categoryById.get(item.categoryId) : undefined;
     return {
-      category,
+      color: category?.color ?? 'slate',
+      debt: DEBT_STEP[category?.slug ?? ''],
+      icon: <CategoryIcon category={category} />,
       name: category ? categoryName(category) : t('common.uncategorized'),
       day: format.day(item.date),
       // With cash alone there is nothing to tell apart.
-      paid: purses.length > 1 ? walletName(t, item.wallet, purses.find(({ id }) => id === item.wallet)?.name) : undefined,
+      paid: purses.length > 1 ? nameOf(item.wallet) : undefined,
+      paidLabel: t(item.type === 'income' ? 'wallet.received' : 'wallet.paid'),
       sign: item.type === 'income' ? '+' as const : '−' as const,
       fresh: item.id === freshId || undefined,
       show: () => openEditor({ type: item.type, transaction: item }),
@@ -34,7 +47,7 @@ function useRecord() {
  * When one record comes or goes, the others slide to their new places instead of jumping.
  * A new filter changes the whole list at once, and there nothing slides.
  */
-function useSlide(items: Transaction[]) {
+function useSlide(items: (Transaction | Transfer)[]) {
   const list = useRef<HTMLUListElement>(null);
   const places = useRef(new Map<string, { left: number; top: number }>());
   const width = useRef(0);
@@ -63,7 +76,7 @@ function useSlide(items: Transaction[]) {
 
 /** Records as tiles: the category, the amount in colour, then the day and the description. */
 export function TransactionTiles({ items, month }: {
-  items: Transaction[];
+  items: (Transaction | Transfer)[];
   /** The income of one month: its records, expenses too, then show how large they are next to it. */
   month?: { period: string; income: number };
 }) {
@@ -74,15 +87,15 @@ export function TransactionTiles({ items, month }: {
   return (
     <ul ref={list} className="records">
       {items.map((item) => {
-        const { category, name, day, paid, sign, fresh, show } = record(item);
+        const { color, debt, icon, name, day, paid, paidLabel, sign, fresh, show } = record(item);
         const amount = sign + format.number(item.amount);
-        const share = month?.income && item.date.startsWith(month.period) ? item.amount / month.income : 0;
+        const share = item.type !== 'transfer' && month?.income && item.date.startsWith(month.period) ? item.amount / month.income : 0;
         const percent = format.percent(share);
         return (
           <li key={item.id}>
-            <button type="button" className="record" data-color={category?.color ?? 'slate'} data-fresh={fresh} style={{ '--length': amount.length } as object} onClick={show}>
+            <button type="button" className="record" data-color={color} data-debt={debt} data-fresh={fresh} style={{ '--length': amount.length } as object} onClick={show}>
               <span className="sr-only">{t('editor.details')}: </span>
-              <CategoryIcon category={category} />
+              {icon}
               <span className="record__name">{name}</span>
               <span className="record__amount" data-type={item.type}><Amount text={amount} /> <span>{format.unit}</span></span>
               {share > 0 && (
@@ -90,7 +103,7 @@ export function TransactionTiles({ items, month }: {
                   {percent}<span className="sr-only"> {t('overview.shareIncome')}</span>
                 </span>
               )}
-              <span className="record__note">{day}{paid && <> · <span className="sr-only">{t(item.type === 'income' ? 'wallet.received' : 'wallet.paid')} </span>{paid}</>}{item.note && ` · ${item.note}`}</span>
+              <span className="record__note">{day}{paid && <> · <span className="sr-only">{paidLabel} </span>{paid}</>}{item.note && ` · ${item.note}`}</span>
             </button>
           </li>
         );

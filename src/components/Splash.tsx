@@ -4,7 +4,7 @@ import { isInstalledApp } from '../lib/install';
 import { OpeningLogo, Signal } from './icons';
 
 /** Long enough for the logo to put itself together. */
-const SHOWN = 900;
+const SHOWN = 600;
 
 /** The opening of the app on the home screen. In a browser there is none. */
 export function Splash({ ready }: { ready: boolean }) {
@@ -19,7 +19,7 @@ export function Splash({ ready }: { ready: boolean }) {
   }, [ready, played]);
   useEffect(() => {
     if (step !== 'leaving') return;
-    const timer = setTimeout(() => setStep('gone'), 250);
+    const timer = setTimeout(() => setStep('gone'), 200);
     return () => clearTimeout(timer);
   }, [step]);
   return step === 'gone' ? null : <div className="splash" data-leaving={step === 'leaving' || undefined} aria-hidden="true"><OpeningLogo /></div>;
@@ -38,5 +38,5 @@ const subscribe = (listener: () => void) => {
 export function OfflineNote() {
   const { t } = useI18n();
   const online = useSyncExternalStore(subscribe, () => navigator.onLine);
-  return <div className="offline-note" role="status">{!online && <span><Signal size={18} />{t('app.offline')}</span>}</div>;
+  return <div className="offline-note" role="status">{!online && <span><Signal size={20} />{t('app.offline')}</span>}</div>;
 }

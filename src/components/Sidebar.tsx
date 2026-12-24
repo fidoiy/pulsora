@@ -4,13 +4,13 @@ import { flushSync } from 'react-dom';
 import { Link } from 'wouter';
 import { useI18n } from '../i18n';
 import { useSession } from '../lib/session';
-import { Avatar } from './Avatar';
+import { AccountIcon } from './Avatar';
 import { GrowingLogo } from './icons';
 
 export interface MenuItem {
   href: string;
   label: string;
-  icon: ComponentType<{ size?: number; strokeWidth?: number; 'aria-hidden'?: 'true' }>;
+  icon: ComponentType<{ size?: number; 'aria-hidden'?: 'true' }>;
   color: string;
 }
 
@@ -32,17 +32,20 @@ export function useSidebar() {
   });
   const fits = useSyncExternalStore(watch, () => roomy.matches);
   const toggle = (page: HTMLElement | null) => {
-    const before = page?.getBoundingClientRect().left ?? 0;
+    // Overview and the settings stand in the middle of the window: the menu does not move them.
+    const content = page?.querySelector('.page > *');
+    const left = () => Math.round(content?.getBoundingClientRect().left ?? 0);
+    const before = left();
+    const margin = page && getComputedStyle(page).marginLeft;
     flushSync(() => setWanted(!wanted));
     try {
       localStorage.setItem('menu', wanted ? 'narrow' : 'open');
     } catch {
       // Private mode: the choice lasts until the page is closed.
     }
-    // The page takes its new place at once and only slides there, so nothing is laid out twice.
-    if (!page || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const shift = before - page.getBoundingClientRect().left;
-    page.animate([{ transform: `translateX(${shift}px)` }, { transform: 'none' }], { duration: 250, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+    if (!page || !margin || left() === before || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // The other pages also change their width. The margin moves, not a transform, so the right edge stays where it is.
+    page.animate([{ marginLeft: margin }, { marginLeft: getComputedStyle(page).marginLeft }], { duration: 250, easing: 'cubic-bezier(.23, 1, .32, 1)' });
   };
   return { open: wanted && fits, toggle };
 }
@@ -59,7 +62,7 @@ export function Sidebar({ links, at, path, open, onToggle }: { links: MenuItem[]
       <nav className="side__nav" aria-label={t('nav.main')}>
         {links.map(({ href, label, icon: Icon, color }) => (
           <Link key={href} href={href} className="side__link" data-color={color} aria-current={path === href ? 'page' : undefined}>
-            <Icon size={20} strokeWidth={1.75} aria-hidden="true" />
+            <Icon size={20} aria-hidden="true" />
             <span className="side__name">{label}</span>
           </Link>
         ))}
@@ -67,7 +70,7 @@ export function Sidebar({ links, at, path, open, onToggle }: { links: MenuItem[]
       </nav>
 
       <Link href="/settings" className="side__user" aria-label={`${t('nav.settings')}: ${name}`} aria-current={path === '/settings' ? 'page' : undefined}>
-        {user && <Avatar user={user} />}
+        <AccountIcon />
         <span className="side__name">{user?.name}</span>
       </Link>
     </header>

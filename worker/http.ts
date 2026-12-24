@@ -7,6 +7,9 @@ type FailStatus = 400 | 401 | 403 | 404 | 409 | 413 | 415 | 429 | 500 | 503;
 /** Every error has the same shape: a code the interface translates, and the form field it belongs to. */
 export const fail = (c: Context, status: FailStatus, error: string, field?: string) => c.json({ error, field }, status);
 
+/** An id made by the browser */
+export const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
+
 export async function readBody(c: Context): Promise<Record<string, unknown>> {
   try {
     const body: unknown = await c.req.json();

@@ -22,7 +22,7 @@ export function Categories() {
       <div className="toolbar">
         <Segmented label={t('editor.type')} value={type} onChange={setType}
           options={[{ value: 'income', label: t('nav.income') }, { value: 'expense', label: t('nav.expenses') }]} />
-        <Button variant="line" onClick={() => setEditing({})}><Plus size={18} strokeWidth={2} aria-hidden="true" />{t('categoryPage.new')}</Button>
+        <Button variant="line" onClick={() => setEditing({})}><Plus size={20} aria-hidden="true" />{t('categoryPage.new')}</Button>
       </div>
       {list ? (
         list.length ? (
@@ -35,7 +35,7 @@ export function Categories() {
                     <span className="row__title">{categoryName(category)}</span>
                     <span className="row__sub">{plural('history.records', category.count)}{category.need && ` · ${t(`needs.${category.need}`)}`}</span>
                   </span>
-                  <Pencil size={16} strokeWidth={1.75} aria-hidden="true" className="row__edit" />
+                  <Pencil size={16} aria-hidden="true" className="row__edit" />
                   <span className="sr-only">{t('common.edit')}</span>
                 </button>
               </li>
