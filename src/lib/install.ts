@@ -24,7 +24,7 @@ window.addEventListener('appinstalled', () => {
   tell();
 });
 
-const opened = window.matchMedia('(display-mode: standalone)');
+const opened = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen), (display-mode: minimal-ui)');
 /** Only iPhones and iPads have this property. */
 export const isApple = 'standalone' in navigator;
 
@@ -35,6 +35,9 @@ const subscribe = (listener: () => void) => {
 
 /** Opened from the home screen, not in a tab of a browser */
 export const isInstalledApp = opened.matches || (navigator as { standalone?: boolean }).standalone === true;
+
+/** A tablet: a touch screen that is large both ways. */
+export const isTablet = window.matchMedia('(pointer: coarse) and (min-width: 600px) and (min-height: 600px)').matches;
 
 // Lets the installed app open without the internet. It keeps only the files of the app, never anybody's data (public/sw.js).
 if (isInstalledApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

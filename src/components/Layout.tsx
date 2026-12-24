@@ -118,7 +118,7 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
   return (
     <EditorContext value={open}>
       <a className="skip" href="#main">{t('nav.skip')}</a>
-      <Sidebar links={links} at={at} path={path} open={sidebar.open} onToggle={() => sidebar.toggle(main.current)} />
+      <Sidebar links={links} at={at} path={path} open={sidebar.open} covers={sidebar.covers} onToggle={() => sidebar.toggle(main.current)} onClose={sidebar.close} />
       {/* Phones: the logo (on other pages their title) and the account here, the pages in the bar at the bottom */}
       <header className="header">
         {title ? <span key={named} className="header__title" aria-hidden="true">

@@ -270,7 +270,7 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
 .side__link[aria-current] svg, .dock__link svg { color: var(--c); }
 [data-color='income'] { --c: var(--income); } [data-color='expense'] { --c: var(--expense); }
 /* On a computer: a column of icons on the left that opens to show the names. */
-.side { display: none; }
+.side, .side-shade { display: none; }
 @media (min-width: 861px) {
   :root { --rail: 72px; }
   .header, .header__back { display: none; }
@@ -279,7 +279,10 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
   /* Centred in the window, not in what the menu leaves; wide pages move aside only when they would touch it. */
   .side ~ .main { margin-inline: max(var(--rail), (100% - 1304px) / 2) auto; }
   .side ~ .main:has(> .page > :is(.home, .settings)) { max-width: none; margin-inline: var(--rail); }
-  .side[data-open] ~ .main { --rail: 196px; }
+  .side[data-open]:not([data-over]) ~ .main { --rail: 196px; }
+  /* On a tablet there is no room beside the page: the open menu lies over it. */
+  .side-shade { position: fixed; inset: 0; z-index: 19; display: block; background: rgb(0 0 0 / .4); animation: fade-in .2s; }
+  .side[data-over]::before { content: ''; position: absolute; inset: -28px -20px -24px; z-index: -1; border-right: 1px solid var(--line); background: var(--bg); animation: fade-in .2s; }
   .side__logo { display: flex; align-items: center; width: 48px; padding-left: 14px; height: 48px; margin-bottom: 28px; transition: transform .15s var(--ease); }
   .side__logo:active { transform: scale(.94); }
   .mark { width: 25px; height: 30px; overflow: visible; }
