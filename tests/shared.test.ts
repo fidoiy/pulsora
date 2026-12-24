@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { describeError } from '../shared/errors';
 import { addDays, comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
+import { isPage, rightAddress } from '../shared/pages';
 import { amountToInput, commaToPoint, conversionFactor, groupAmountInput, MAX_AMOUNT, parseAmount } from '../shared/money';
 import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
 import { byKind, isWallet, nextId, spreadDifference, type WalletId } from '../shared/wallets';
@@ -177,4 +178,15 @@ describe('cards', () => {
     for (const bad of ['cash-2', 'humo-1', 'humo-10', 'humo-2 ', 'HUMO', '', null, 5]) expect(isWallet(bad)).toBe(false);
     expect((['visa', 'humo-2', 'cash', 'humo'] as WalletId[]).sort(byKind)).toEqual(['cash', 'humo', 'humo-2', 'visa']);
   });
+});
+
+it('the other addresses of the site lead to the right one, and nothing else does', () => {
+  const to = (address: string) => rightAddress(new URL(address));
+  expect(to('http://pulsora.uz/stats?a=1')).toBe('https://pulsora.uz/stats?a=1');
+  expect(to('https://www.pulsora.uz/')).toBe('https://pulsora.uz/');
+  expect(to('http://www.pulsora.uz//evil.example/')).toBe('https://pulsora.uz//evil.example/');
+  expect(to('https://pulsora.asrorshef.workers.dev/register')).toBe('https://pulsora.uz/register');
+  for (const right of ['https://pulsora.uz/', 'http://localhost:8787/', 'http://127.0.0.1:8799/login']) expect(to(right)).toBeNull();
+  expect(['/', '/login', '/login/', '/admin'].every(isPage)).toBe(true);
+  expect(['/x', '/login/x', '//', ''].some(isPage)).toBe(false);
 });

@@ -8,11 +8,11 @@
   "workers_dev": true,
   // Builds the interface before `wrangler dev` and `wrangler deploy`, and again when its files change.
   "build": { "command": "npx vite build", "watch_dir": ["src", "shared", "public"] },
-  // An address without a file goes to the worker, which opens the app there (worker/index.ts).
+  // An address without a file goes to the worker, which opens the app there (worker/index.ts). The pages with files go there too, so that "www" and http lead to the right address.
   "assets": {
     "directory": "dist",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*"]
+    "run_worker_first": ["/api/*", "/", "/register", "/privacy"]
   },
   "d1_databases": [
     {
@@ -36,7 +36,7 @@
       "assets": {
         "directory": ".wrangler/test-dist",
         "binding": "ASSETS",
-        "run_worker_first": ["/api/*"]
+        "run_worker_first": ["/api/*", "/", "/register", "/privacy"]
       },
       "d1_databases": [
         {

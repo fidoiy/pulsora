@@ -1,3 +1,4 @@
+// The server leads to the right address by itself (shared/pages.ts); this stays for pages that the browser had kept.
 // The password can only be protected on a secure page, so an http:// address moves to https:// at once.
 if (location.protocol === 'http:' && !isSecureContext) location.replace('https:' + location.href.slice(5));
 // One address for everyone: the first one of the site and "www" lead to the domain.

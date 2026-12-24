@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
+import { PRIVATE_PAGES } from '../shared/pages';
 import { Layout } from './components/Layout';
 import { OfflineNote, Splash } from './components/Splash';
 import { LoadError, Skeleton } from './components/ui';
@@ -18,9 +19,6 @@ import { Stats } from './pages/Stats';
 /** Only the owner ever downloads this page. */
 const Admin = lazy(() => import('./pages/Admin'));
 
-/** Pages of the app; without an account they lead to the sign-in, any other address does not exist. */
-const PRIVATE = ['/', '/income', '/expenses', '/stats', '/categories', '/settings', '/account'];
-
 function PageTitle() {
   const { t } = useI18n();
   const { user } = useSession();
@@ -29,7 +27,7 @@ function PageTitle() {
     const titles: Record<string, string> = user
       ? { '/privacy': t('privacy.title'), '/': t('nav.overview'), '/income': t('nav.income'), '/expenses': t('nav.expenses'), '/categories': t('nav.categories'), '/stats': t('nav.stats'), '/settings': t('nav.settings'), '/account': t('settings.manage'), ...(user.admin ? { '/admin': t('admin.title') } : {}) }
       : { '/privacy': t('privacy.title'), '/login': t('app.tagline'), '/register': t('auth.register'), '/recover': t('recovery.title') };
-    document.title = `${titles[path] ?? t(PRIVATE.includes(path) ? 'app.tagline' : 'notFound.title')} · ${t('app.name')}`;
+    document.title = `${titles[path] ?? t(PRIVATE_PAGES.includes(path) ? 'app.tagline' : 'notFound.title')} · ${t('app.name')}`;
   }, [path, t, user]);
   return null;
 }
@@ -60,7 +58,7 @@ function Pages() {
     return (
       <Switch>
         <Route path="/privacy"><PublicFrame><Privacy /></PublicFrame></Route>
-        <Route>{PRIVATE.includes(path) ? <Redirect to="/login" replace /> : <PublicFrame><NotFound /></PublicFrame>}</Route>
+        <Route>{PRIVATE_PAGES.includes(path) ? <Redirect to="/login" replace /> : <PublicFrame><NotFound /></PublicFrame>}</Route>
       </Switch>
     );
   }

@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { describeError } from '../shared/errors';
+import { isPage, rightAddress } from '../shared/pages';
 import { account } from './account';
 import { admin } from './admin';
 import { categories } from './categories';
@@ -59,12 +60,22 @@ app.onError((error, c) => {
 });
 
 export default {
-  fetch(request, env, context) {
+  async fetch(request, env, context) {
     const url = new URL(request.url);
     if (/^\/api(\/|$)/.test(url.pathname)) return app.fetch(request, env, context);
     // Right after publishing, a new file may not be everywhere yet. A page in its place would be kept by the browser for a year.
     if (/^\/assets\//.test(url.pathname)) return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
-    // Every other address is a page of the app.
-    return env.ASSETS.fetch(new Request(new URL('/', url), request));
+    const right = rightAddress(url);
+    if (right) return new Response(null, { status: 301, headers: { Location: right } });
+    // These have files of their own, with their own title and text (vite.config.ts).
+    if (['/register', '/privacy'].includes(url.pathname)) return env.ASSETS.fetch(request);
+    // Every other address opens the app, which also draws the page that says "not found".
+    const shell = new URL('/', url);
+    if (isPage(url.pathname)) return env.ASSETS.fetch(new Request(shell, request));
+    // Asked without the conditions of the browser: "not changed since" has no text, and would become an empty page here.
+    const page = await env.ASSETS.fetch(shell);
+    const headers = new Headers(page.headers);
+    headers.delete('ETag');
+    return new Response(page.body, { status: 404, headers });
   },
 } satisfies ExportedHandler<AppEnv['Bindings']>;

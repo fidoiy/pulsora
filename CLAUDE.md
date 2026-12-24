@@ -1,6 +1,6 @@
 # Pulsora
 
-Free personal finance web app. Live at https://pulsora.uz; the first address, https://pulsora.asrorshef.workers.dev, and `www` lead there (`public/theme.js`). Structure: README.md.
+Free personal finance web app. Live at https://pulsora.uz; the first address, https://pulsora.asrorshef.workers.dev, and `www` lead there (`shared/pages.ts`). Structure: README.md.
 
 ## Working with the owner
 
@@ -41,7 +41,7 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 - Errors are `fail(c, status, code, field?)`; every code has a text in `errors` in `src/i18n/en.ts`.
 - Migrations are numbered and never edited after they were applied. Back up a database before changing its data.
 - Every visible word lives in `src/i18n/en.ts`, and the same key in `ru.ts` and `uz.ts` (Uzbek in the new alphabet: ö, ğ, ş, ç). English is the default.
-- Pages open without an account (`/`, `/register`, `/privacy`) get their title, description, canonical address and plain text from `vite.config.ts`; a new one also goes into `public/sitemap.xml`. Never add ratings or reviews that nobody wrote.
+- Pages open without an account (`/`, `/register`, `/privacy`) get their title, description, canonical address and plain text from `vite.config.ts`; a new one also goes into `public/sitemap.xml` and `run_worker_first` in `wrangler.jsonc`. Every address of the app is listed in `shared/pages.ts`; any other one is answered with 404. Never add ratings or reviews that nobody wrote.
 - Run `npm test` from PowerShell: in Git Bash the small letter of the drive breaks Vitest.
 - The Content Security Policy (`public/_headers`) forbids inline scripts.
 

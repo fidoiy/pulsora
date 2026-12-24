@@ -221,6 +221,28 @@ test('pages are served with protective headers', async ({ request }) => {
   expect(page.headers()['content-security-policy']).toBe(headers['content-security-policy']);
 });
 
+test('an address that does not exist is answered with 404, and every page with its own title', async ({ request }) => {
+  for (const [path, title] of [['/', 'Free personal'], ['/login', 'Free personal'], ['/register', 'Create account'], ['/privacy', 'Privacy Policy'], ['/recover', ''], ['/stats', ''], ['/account', ''], ['/admin', '']] as const) {
+    const page = await request.get(path);
+    expect(page.status(), path).toBe(200);
+    expect(await page.text()).toContain(`<title>${title}`);
+  }
+  for (const path of ['/nonsense', '/stats/x', '/.env', '/wp-login.php']) {
+    const page = await request.get(path);
+    expect(page.status(), path).toBe(404);
+    expect(await page.text()).toContain('id="root"');
+    expect(page.headers()['x-frame-options']).toBe('DENY');
+  }
+  // A browser that has seen the page asks only whether it changed: the answer must still have the page in it.
+  const { etag = '' } = (await request.get('/')).headers();
+  expect(etag).toBeTruthy();
+  expect((await request.get('/stats', { headers: { 'If-None-Match': etag } })).status()).toBe(304);
+  const again = await request.get('/nonsense', { headers: { 'If-None-Match': etag } });
+  expect(again.status()).toBe(404);
+  expect(await again.text()).toContain('id="root"');
+  for (const path of ['/sitemap.xml', '/robots.txt', '/manifest.webmanifest']) expect((await request.get(path)).status(), path).toBe(200);
+});
+
 test('a new currency converts every record, and the way back is exact', async ({ playwright }) => {
   const a = await client(playwright);
   await a.register();
