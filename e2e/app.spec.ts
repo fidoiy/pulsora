@@ -845,8 +845,14 @@ test('the settings come in without making the page longer', async ({ page }) => 
   if (page.viewportSize()!.width > 860) return;
   const [settings, first] = await page.evaluate(async () => {
     document.querySelector<HTMLElement>('.header__back')!.click();
-    await new Promise((resolve) => setTimeout(resolve, 120));
-    return ['.main > .leaving', '.main > [data-pushed]'].map((one) => document.querySelector(one)?.getBoundingClientRect().left ?? 0);
+    // A slow computer begins later, so every frame is looked at until the pages are on their way.
+    const end = performance.now() + 3000;
+    let places = [0, 0];
+    while (places[0]! <= 20 && performance.now() < end) {
+      await new Promise(requestAnimationFrame);
+      places = ['.main > .leaving', '.main > [data-pushed]'].map((one) => document.querySelector(one)?.getBoundingClientRect().left ?? 0);
+    }
+    return places;
   });
   expect(settings).toBeGreaterThan(20);
   expect(first).toBeLessThan(settings!);

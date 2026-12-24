@@ -1,15 +1,17 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const PORT = 8799;
+/** The computers of GitHub are slow: four browsers starting at once there leave no time for the pages. */
+const CI = Boolean(process.env.CI);
 
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
-  workers: 4,
+  workers: CI ? 2 : 4,
   timeout: 45_000,
   expect: { timeout: 8_000 },
   reporter: 'list',
-  use: { baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', trace: 'retain-on-failure', locale: 'en-GB', actionTimeout: 6_000 },
+  use: { baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', trace: 'retain-on-failure', locale: 'en-GB', actionTimeout: CI ? 15_000 : 6_000 },
   projects: [
     { name: 'api', testMatch: 'api.spec.ts' },
     { name: 'admin', testMatch: 'admin.spec.ts' },
