@@ -14,7 +14,7 @@ const SHOWN = 'USD';
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
-/** The state of the whole service for its owner. Of people it tells only the name, the picture, the balance and the times of joining and last activity: no emails and no single records. */
+/** The state of the whole service for its owner. Of people it tells only the name, the photo, the balance and the times of joining and last activity: no emails and no single records. */
 export const admin = new Hono<AppEnv>();
 
 admin.use(async (c, next) => {
@@ -50,7 +50,7 @@ admin.get('/', async (c) => {
       db.prepare('SELECT COALESCE(sum(at > ?1), 0) AS day, count(*) AS week FROM errors WHERE at > ?2').bind(now - DAY, now - 7 * DAY),
       db.prepare('SELECT id, at, place, message FROM errors ORDER BY at DESC, id DESC LIMIT 10'),
       db.prepare(
-        `SELECT id, name, last_name AS lastName, avatar, currency, created_at AS joinedAt, seen_at AS seenAt,
+        `SELECT id, name, last_name AS lastName, COALESCE((SELECT version FROM photos WHERE user_id = users.id), '') AS photo, currency, created_at AS joinedAt, seen_at AS seenAt,
            (SELECT total(CASE type WHEN 'income' THEN amount ELSE -amount END) FROM transactions WHERE user_id = users.id)
              + (SELECT total(CASE WHEN to_wallet IS NOT NULL THEN to_amount END) - total(CASE WHEN from_wallet IS NOT NULL THEN from_amount END) FROM transfers WHERE user_id = users.id)
              + (SELECT total(amount) FROM wallets WHERE user_id = users.id) AS balance

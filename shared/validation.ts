@@ -118,3 +118,6 @@ export function checkCategory(body: Record<string, unknown>): Checked<CategoryIn
   if (need !== null && !(NEEDS as readonly unknown[]).includes(need)) return { ok: false, field: 'need', error: 'invalid_request' };
   return { ok: true, value: { name, icon: icon as string, color: color as string, need: need as Need | null } };
 }
+
+/** The browser makes a photo much smaller than this (src/lib/photo.ts). */
+export const PHOTO_BYTES = 90_000;

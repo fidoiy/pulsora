@@ -18,6 +18,10 @@ export async function client(playwright: { request: { newContext: (options: obje
   };
   return {
     call,
+    async photo(version: string) {
+      const response = await context.fetch(`/api/photos/${version}`);
+      return { status: response.status(), headers: response.headers(), data: (await response.body()).toString('base64') };
+    },
     async register(email = freshEmail()) {
       const result = await call('POST', '/auth/register', { name: 'Test', email, key: key() });
       expect(result.status).toBe(201);

@@ -4,7 +4,7 @@
  * {placeholders} are filled in by the app. Keys ending in _one / _other are plural forms; Russian also has _few and _many.
  */
 export const en = {
-  app: { poweredBy: 'Powered by', name: 'Pulsora', tagline: 'Free personal finance manager', offline: 'No connection' },
+  app: { author: 'author:', name: 'Pulsora', tagline: 'Free personal finance manager', offline: 'No connection' },
   /** What search engines read before the app starts (vite.config.ts) */
   site: {
     description: 'Write down what you earn and spend, and see your month and year clearly. Free, with no ads, trackers or paid plans.',
@@ -269,6 +269,10 @@ export const en = {
     title: 'Settings',
     manage: 'Manage account',
     fullName: 'Full name',
+    photoAdd: 'Add photo',
+    photoChange: 'Change photo',
+    photoDelete: 'Delete photo',
+    photoDeleted: 'Photo deleted',
     firstName: 'First name',
     lastName: 'Last name',
     language: 'Language',
@@ -444,6 +448,7 @@ export const en = {
     password_latin: 'Invalid password.',
     password_short: 'Use at least 8 characters.',
     too_long: 'This is too long.',
+    photo_unreadable: 'This picture could not be opened. Choose a JPG or PNG.',
     amount_required: 'Enter an amount above zero.',
     sum_required: 'Enter a sum. It can be zero.',
     amount_too_big: 'This amount is too large.',

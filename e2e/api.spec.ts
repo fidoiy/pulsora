@@ -36,7 +36,7 @@ test('every private address refuses strangers', async ({ playwright }) => {
   for (const [method, path] of [
     ['GET', '/transactions'], ['POST', '/transactions'], ['PUT', '/transactions/x'], ['DELETE', '/transactions/x'],
     ['GET', '/categories'], ['POST', '/categories'], ['PUT', '/categories/x'], ['DELETE', '/categories/x'],
-    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['GET', '/me/rates'], ['GET', '/wallets'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['POST', '/transfers'], ['PUT', '/transfers/x'], ['DELETE', '/transfers/x'], ['GET', '/admin'], ['POST', '/admin/people/x/recovery'], ['DELETE', '/admin/people/x'],
+    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['PUT', '/me/photo'], ['DELETE', '/me/photo'], ['GET', '/photos/x'], ['GET', '/me/rates'], ['GET', '/wallets'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['POST', '/transfers'], ['PUT', '/transfers/x'], ['DELETE', '/transfers/x'], ['GET', '/admin'], ['POST', '/admin/people/x/recovery'], ['DELETE', '/admin/people/x'],
   ] as const) {
     expect((await stranger.call(method, path)).status, `${method} ${path}`).toBe(401);
   }
@@ -329,7 +329,7 @@ test('strange requests get an answer, never a crash', async ({ playwright }) => 
     '/transactions?limit=-5', '/transactions?limit=abc', '/transactions?limit=1e9', '/transactions?from=2026-12-02&to=2026-12-01', '/transactions?category=nobody',
   ]) expect((await a.call('GET', path)).status, path).toBe(200);
   expect((await a.call('GET', '/nothing')).status).toBe(404);
-  for (const body of [null, [], 'text', { name: '' }, { name: 5 }, { name: 'x'.repeat(61) }, { avatar: 'x:y' }, { locale: 'english' }]) {
+  for (const body of [null, [], 'text', { name: '' }, { name: 5 }, { name: 'x'.repeat(61) }, { locale: 'english' }]) {
     const { status } = await a.call('PATCH', '/me', body);
     expect([200, 400], JSON.stringify(body)).toContain(status);
   }
@@ -348,13 +348,33 @@ test('a leap day, the edges of a month and the last cent are counted right', asy
   expect((await a.call('GET', `/summary?view=month&period=2025-05&today=${today}`)).body.current.expense).toBe(30);
 });
 
-test('an account gets a picture and may change it', async ({ playwright }) => {
-  const a = await client(playwright);
-  await a.register();
-  expect((await a.call('GET', '/session')).body.user.avatar).toMatch(/^[a-z]+:[a-z]+$/);
-  expect((await a.call('PATCH', '/me', { avatar: 'flower:teal' })).body.user.avatar).toBe('flower:teal');
-  expect((await a.call('PATCH', '/me', { avatar: 'flower:<svg>' })).status).toBe(400);
-  expect((await a.call('PATCH', '/me', { avatar: '' })).body.user.avatar).toBe('');
+test('a photo is seen only by its owner, and only a small JPEG is taken', async ({ playwright }) => {
+  const [a, b] = await Promise.all([client(playwright), client(playwright)]);
+  await Promise.all([a.register(), b.register()]);
+  const jpeg = (bytes: number) => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(bytes - 4, 7)]).toString('base64');
+  const put = (photo: unknown) => a.call('PUT', '/me/photo', { photo });
+  expect((await a.call('GET', '/session')).body.user.photo).toBe('');
+  for (const bad of ['', 'not base64!', Buffer.from('<svg onload="alert(1)">').toString('base64'), jpeg(90_001), 5, null, ['x']]) {
+    expect(await put(bad), String(bad).slice(0, 30)).toMatchObject({ status: 400, body: { error: 'photo_unreadable' } });
+  }
+  expect((await put(jpeg(200_000))).status).toBe(413);
+
+  const first = (await put(jpeg(90_000))).body.user.photo;
+  expect(first).toMatch(/^[0-9a-f]{32}$/);
+  expect((await a.call('PATCH', '/me', { name: 'Other' })).body.user.photo).toBe(first);
+  const { photo } = (await put(jpeg(500))).body.user;
+  expect(photo).not.toBe(first);
+  expect((await a.call('GET', '/session')).body.user.photo).toBe(photo);
+  const seen = await a.photo(photo);
+  expect(seen.headers).toMatchObject({ 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': expect.stringContaining('private') });
+  expect(seen.data).toBe(jpeg(500));
+  expect((await a.photo(first)).status).toBe(404);
+  expect((await b.photo(photo)).status).toBe(404);
+
+  expect((await b.call('DELETE', '/me/photo')).status).toBe(200);
+  expect((await a.photo(photo)).status).toBe(200);
+  expect((await a.call('DELETE', '/me/photo')).body.user.photo).toBe('');
+  expect((await a.photo(photo)).status).toBe(404);
 });
 
 test('guessing a one-time code is cut off after ten tries', async ({ playwright }) => {

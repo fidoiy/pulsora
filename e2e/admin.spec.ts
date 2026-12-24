@@ -18,16 +18,19 @@ test('the admin panel opens only for an admin and hides emails and single record
   expect((await a.call('PATCH', '/me', { admin: 1 })).body.user.admin).toBe(0);
   expect((await a.call('GET', '/admin')).status).toBe(404);
 
+  const { photo } = (await a.call('PUT', '/me/photo', { photo: Buffer.from([0xff, 0xd8, 0xff, 0xe0]).toString('base64') })).body.user;
+
   await owner.register(`admin-${freshEmail()}`);
+  expect((await owner.photo(photo)).status).toBe(200);
   expect((await owner.call('GET', '/session')).body.user.admin).toBe(1);
   const { status, body } = await owner.call('GET', '/admin?offset=300');
   expect(status).toBe(200);
   expect(body.people.total).toBeGreaterThanOrEqual(2);
   expect(body.records.total).toBeGreaterThanOrEqual(1);
-  expect(Object.keys(body.list[0]).sort()).toEqual(['avatar', 'balance', 'currency', 'id', 'joinedAt', 'lastName', 'name', 'seenAt']);
+  expect(Object.keys(body.list[0]).sort()).toEqual(['balance', 'currency', 'id', 'joinedAt', 'lastName', 'name', 'photo', 'seenAt']);
   expect(body.people.newWeek).toBeGreaterThanOrEqual(2);
   expect(body.records.today).toBeGreaterThanOrEqual(1);
-  expect(body.list).toContainEqual(expect.objectContaining({ id: person.id, currency: 'USD', balance: -638 }));
+  expect(body.list).toContainEqual(expect.objectContaining({ id: person.id, currency: 'USD', balance: -638, photo }));
   expect(JSON.stringify(body)).not.toMatch(/@|secret|salt|hash/);
   expect((await owner.call('GET', '/admin?offset=9999')).status).toBe(400);
   expect((await owner.call('GET', '/admin?page=0')).status).toBe(400);

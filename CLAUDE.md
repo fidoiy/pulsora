@@ -19,8 +19,8 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 ## Rules of the product
 
 - Everything stays free: no paid services, no paid plans, no trackers. There is no email service, so for a forgotten password the admin makes a one-time code (`POST /admin/people/:id/recovery`), after comparing the email the person tells them.
-- Nobody sees the data of another person: every query filters by `user_id`. The admin panel shows totals and, of each person, only the name, icon, balance, time of joining and last activity: never emails or single records. There is one admin, the owner: `users.admin`, set only by hand in the database. Emails are not verified, so never grant it by email in code; keep the owner's email out of the repository.
-- A change in what is stored about people also changes the privacy policy (`privacy` in all three files of `src/i18n`).
+- Nobody sees the data of another person: every query filters by `user_id`. The admin panel shows totals and, of each person, only the name, photo, balance, time of joining and last activity: never emails or single records. There is one admin, the owner: `users.admin`, set only by hand in the database. Emails are not verified, so never grant it by email in code; keep the owner's email out of the repository.
+- A change in what is stored about people also changes the privacy policy (`privacy` in all three files of `src/i18n`). The photo is left out of it by the decision of the owner.
 - No demo data in the published version.
 
 ## Code
@@ -34,6 +34,7 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 - A transfer between wallets is a row of `transfers`, with a side for each wallet, never a record: it is not income or an expense. Balances read the view `moves` (records and both sides of transfers); income, expenses and stats read `transactions`. The list on Overview asks for them with `transfers=1`.
 - `categories.need` sorts expenses into must, need and want (`shared/categories.ts`); income has none. An expense may have its own, chosen by hand (`transactions.need`, null follows the category); always read it through `NEED` (`worker/transactions.ts`).
 - `date` is the day the person chose, as `YYYY-MM-DD`, without a time zone. Use `shared/dates.ts`.
+- A photo of a person is a row of `photos`: a square JPEG of 288 px made in the browser (`src/lib/photo.ts`), at most `PHOTO_BYTES`. `User.photo` is its random version and address; only its owner and the admin get it. `users.avatar` is not used any more.
 - Names go through `modernUzbek` (`shared/uzbek.ts`): old Uzbek letters become the new ones, foreign names stay.
 - SQLite lowers only Latin letters, so search uses `note_search`, lowered in JavaScript.
 - Return people only through `USER_COLUMNS` (`worker/security.ts`), so hashes never leave the server.

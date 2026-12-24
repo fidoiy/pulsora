@@ -8,7 +8,7 @@ export function Credits({ inPage, privacy }: { inPage?: boolean; privacy?: boole
   return (
     <footer className="credits" data-in-page={inPage}>
       {privacy && <Link href="/privacy" state={INSIDE}>{t('privacy.title')}</Link>}
-      <p className="credits__maker">{t('app.poweredBy')} <a href="https://fidoiy.uz" target="_blank" rel="noopener">fidoiy</a></p>
+      <p className="credits__maker">{t('app.author')} <a href="https://fidoiy.uz" target="_blank" rel="noopener">fidoiy</a></p>
     </footer>
   );
 }

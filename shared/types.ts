@@ -14,8 +14,8 @@ export interface User {
   name: string;
   /** May be empty */
   lastName: string;
-  /** "icon:color", or empty for the first letter of the name */
-  avatar: string;
+  /** The version of the photo, which is also its address (`/api/photos/…`), or empty */
+  photo: string;
   currency: string;
   locale: string;
   /** 1 for the owner of the service, who may open the monitoring page */
@@ -28,7 +28,7 @@ export interface AdminReport {
   people: { total: number; newWeek: number; active: { day: number; week: number; month: number } };
   /** One page of people, the most recently active first. `first` is how many come before it. Balances are in dollars, or in the person's own currency when there are no rates. */
   first: number;
-  list: (Pick<User, 'id' | 'name' | 'lastName' | 'avatar' | 'currency'> & { balance: number; joinedAt: number; seenAt: number })[];
+  list: (Pick<User, 'id' | 'name' | 'lastName' | 'photo' | 'currency'> & { balance: number; joinedAt: number; seenAt: number })[];
   records: { total: number; today: number };
   currencies: { currency: string; people: number }[];
   sessions: number;

@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { Link } from 'wouter';
 import { useI18n } from '../i18n';
 import { useSession } from '../lib/session';
-import { AccountIcon } from './Avatar';
+import { Avatar } from './Avatar';
 import { GrowingLogo } from './icons';
 
 export interface MenuItem {
@@ -70,7 +70,7 @@ export function Sidebar({ links, at, path, open, onToggle }: { links: MenuItem[]
       </nav>
 
       <Link href="/settings" className="side__user" aria-label={`${t('nav.settings')}: ${name}`} aria-current={path === '/settings' ? 'page' : undefined}>
-        <AccountIcon />
+        <Avatar user={user} />
         {open && <span className="side__name">{user?.name}</span>}
       </Link>
     </header>

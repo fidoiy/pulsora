@@ -6,6 +6,7 @@ import { admin } from './admin';
 import { categories } from './categories';
 import type { AppEnv } from './env';
 import { fail, protectWrites, requireUser, tellCurrency } from './http';
+import { PHOTO_BODY, photos } from './photos';
 import { summary } from './summary';
 import { transactions } from './transactions';
 import { transfers } from './transfers';
@@ -15,7 +16,7 @@ const app = new Hono<AppEnv>().basePath('/api');
 
 app.use('*', async (c, next) => {
   await next();
-  c.header('Cache-Control', 'no-store');
+  if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-store');
   c.header('X-Content-Type-Options', 'nosniff');
 });
 // Nothing private travels in the open. Only this computer itself, where the app is developed, may do without https.
@@ -26,9 +27,12 @@ app.use('*', async (c, next) => {
 });
 app.use('*', protectWrites);
 // Counts what really arrives: a request does not have to state its length.
-app.use('*', bodyLimit({ maxSize: 10_000, onError: (c) => fail(c, 413, 'invalid_request') }));
+const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => fail(c, 413, 'invalid_request') });
+const [usual, photo] = [limit(10_000), limit(PHOTO_BODY)];
+app.use('*', (c, next) => (c.req.path === '/api/me/photo' ? photo : usual)(c, next));
 
 app.route('/', account);
+app.route('/', photos);
 for (const path of ['/transactions', '/categories', '/summary', '/transfers', '/wallets']) {
   app.use(path, requireUser, tellCurrency);
   app.use(`${path}/*`, requireUser, tellCurrency);

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { describeError } from '../shared/errors';
 import { addDays, comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
-import { parseAvatar, randomAvatar } from '../shared/avatars';
 import { amountToInput, commaToPoint, conversionFactor, groupAmountInput, MAX_AMOUNT, parseAmount } from '../shared/money';
 import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
 import { byKind, isWallet, nextId, spreadDifference, type WalletId } from '../shared/wallets';
@@ -128,16 +127,6 @@ describe('validation', () => {
 it('the password key never changes, or nobody could sign in again', async () => {
   // Calculated independently with Python's hashlib.pbkdf2_hmac.
   expect(await passwordKey(' Aziza@Example.com ', 'correct horse 42')).toBe('25f5858222a7c952a686899e282862f16836a93d0dac352c9e84bde74a743c23');
-});
-
-it('a random picture is valid and differs from the one before', () => {
-  for (let i = 0, last = ''; i < 200; i++) {
-    const next = randomAvatar(last);
-    expect(parseAvatar(next)).not.toBeNull();
-    expect(next).not.toBe(last);
-    last = next;
-  }
-  for (const bad of ['', 'flower', 'flower:teal:x', 'x:teal', 'flower:x', null, 5]) expect(parseAvatar(bad)).toBeNull();
 });
 
 it('a recovery code is read the way people type it', () => {

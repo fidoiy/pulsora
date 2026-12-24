@@ -306,6 +306,29 @@ test('settings: name, theme, password, deleting the account', async ({ page }) =
   await expect(page.getByText('Wrong email or password.')).toBeVisible();
 });
 
+test('a photo of the account is chosen, shown and deleted', async ({ page }) => {
+  await register(page);
+  await page.goto('/account');
+  const choose = async (name: string, mimeType: string, buffer: Buffer) => {
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /^(Add|Change) photo$/ }).click()]);
+    await chooser.setFiles({ name, mimeType, buffer });
+  };
+  await choose('letter.jpg', 'image/jpeg', Buffer.from('not a picture'));
+  await expect(page.getByText('This picture could not be opened. Choose a JPG or PNG.')).toBeVisible();
+
+  await choose('wide.png', 'image/png', await page.screenshot());
+  await expect(page.getByRole('button', { name: 'Change photo' })).toBeVisible();
+  const shown = page.locator('.account__icon img');
+  const width = () => shown.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);
+  await expect.poll(width).toEqual([288, 288]);
+  await page.reload();
+  await expect.poll(width).toEqual([288, 288]);
+
+  await page.getByRole('button', { name: 'Delete photo' }).click();
+  await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
+  await expect(shown).toHaveCount(0);
+});
+
 test('the calendar picks a day, by hand and by keyboard', async ({ page }) => {
   const now = toDateString(new Date());
   const lastMonth = shiftPeriod('month', periodOf('month', now), -1);

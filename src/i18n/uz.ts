@@ -2,7 +2,7 @@ import type { Translation } from './en';
 
 /** Uzbek, in the alphabet of the law of 21 October 2026, like the names in shared/uzbek.ts and the word "söm". */
 export const uz: Translation = {
-  app: { poweredBy: 'Muallif:', name: 'Pulsora', tagline: 'Şaxsiy moliya uçun bepul ilova', offline: 'Internet yöq' },
+  app: { author: 'muallif:', name: 'Pulsora', tagline: 'Şaxsiy moliya uçun bepul ilova', offline: 'Internet yöq' },
   site: {
     description: 'Daromad va xarajatlarni yozib boring hamda oy va yilingizni aniq köring. Bepul, reklamasiz, kuzatuvsiz va pullik tariflarsiz.',
     points: 'Kategoriyalar böyiça daromadlar va xarajatlar. Oy, yil yoki istalgan sana uçun statistika.',
@@ -266,6 +266,10 @@ export const uz: Translation = {
     title: 'Sozlamalar',
     manage: 'Akkaunt',
     fullName: 'Töliq ism',
+    photoAdd: 'Rasm qöşiş',
+    photoChange: 'Rasmni özgartiriş',
+    photoDelete: 'Rasmni öçiriş',
+    photoDeleted: 'Rasm öçirildi',
     firstName: 'Ism',
     lastName: 'Familiya',
     language: 'Til',
@@ -439,6 +443,7 @@ export const uz: Translation = {
     password_latin: 'Parol yaroqsiz.',
     password_short: 'Kamida 8 ta belgi kerak.',
     too_long: 'Juda uzun.',
+    photo_unreadable: 'Bu rasmni oçib bölmadi. JPG yoki PNG tanlang.',
     amount_required: 'Noldan katta summa kiriting.',
     sum_required: 'Summani kiriting. Nol ham mumkin.',
     amount_too_big: 'Summa juda katta.',

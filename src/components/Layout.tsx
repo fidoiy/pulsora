@@ -2,7 +2,7 @@ import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, House, Plus } from 'luc
 import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation } from 'wouter';
-import { AccountIcon } from './Avatar';
+import { Avatar } from './Avatar';
 import { useI18n } from '../i18n';
 import { preload, useData } from '../lib/data';
 import { pathsOf } from '../lib/early';
@@ -129,7 +129,7 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
         <div className="header__end">
           {isOther && <BackButton href={path === '/settings' ? links[at]!.href : '/settings'} />}
           <Link href="/settings" className="round-btn header__account" aria-label={t('nav.settings')} aria-current={isCurrent('/settings') ? 'page' : undefined}>
-            <AccountIcon />
+            <Avatar user={user} />
           </Link>
         </div>
       </header>

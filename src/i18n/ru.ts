@@ -2,7 +2,7 @@ import type { Translation } from './en';
 
 /** Russian. The words of a site for search engines stay as in en.ts, because those pages are written in English. */
 export const ru: Translation = {
-  app: { poweredBy: 'Автор', name: 'Pulsora', tagline: 'Бесплатный учёт личных финансов', offline: 'Нет соединения' },
+  app: { author: 'автор:', name: 'Pulsora', tagline: 'Бесплатный учёт личных финансов', offline: 'Нет соединения' },
   site: {
     description: 'Записывайте доходы и расходы и отслеживайте свой месяц и год. Бесплатно, без рекламы, отслеживания и платных планов.',
     points: 'Доходы и расходы с категориями. Статистика за месяц, год или любые даты. Десять валют по официальному курсу.',
@@ -270,6 +270,10 @@ export const ru: Translation = {
     title: 'Настройки',
     manage: 'Аккаунт',
     fullName: 'Полное имя',
+    photoAdd: 'Добавить фото',
+    photoChange: 'Изменить фото',
+    photoDelete: 'Удалить фото',
+    photoDeleted: 'Фото удалено',
     firstName: 'Имя',
     lastName: 'Фамилия',
     language: 'Язык',
@@ -447,6 +451,7 @@ export const ru: Translation = {
     password_latin: 'Недопустимый пароль.',
     password_short: 'Нужно не меньше 8 символов.',
     too_long: 'Слишком длинно.',
+    photo_unreadable: 'Не удалось открыть эту картинку. Выберите JPG или PNG.',
     amount_required: 'Введите сумму больше нуля.',
     sum_required: 'Введите сумму. Можно ноль.',
     amount_too_big: 'Слишком большая сумма.',

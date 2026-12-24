@@ -304,7 +304,7 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
   .side:not([data-open]) .side__name { position: absolute; left: calc(100% + 18px); padding: 8px 12px; border-radius: var(--r-8); background: var(--ink); color: var(--on-ink); font-size: var(--text-14); line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateX(-4px); }
   .side:not([data-open]) .side__link:focus-visible .side__name { opacity: 1; transform: none; transition: none; }
   .side__user { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; height: 48px; margin-top: auto; padding: 0 10px; font-size: var(--text-15); font-weight: 500; color: var(--ink-2); transition: color .15s; }
-  .side__user .avatar { width: 28px; height: 28px; font-size: var(--text-14); }
+  .side__user .avatar { width: 28px; height: 28px; }
   @media (hover: hover) {
     .side :is(.side__link, .side__user):hover { color: var(--ink); }
     .side:not([data-open]) .side__link:hover .side__name { opacity: 1; transform: none; }
@@ -605,7 +605,7 @@ button.wallet:active { transform: scale(.97); }
 .members li + li { border-top: 1px solid var(--line); }
 .members li > button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: var(--h-row); text-align: left; transition: transform .15s var(--ease); }
 .members li > button:active { transform: scale(.98); }
-.members li .avatar { width: 36px; height: 36px; font-size: var(--text-15); }
+.members li .avatar { width: 36px; height: 36px; }
 .members li > button > svg { flex: none; color: var(--ink-2); }
 .members__who { flex: 1; min-width: 0; line-height: 1.35; }
 .members__who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -614,7 +614,7 @@ button.wallet:active { transform: scale(.97); }
 .members__sum { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .members__sum svg { margin-right: 6px; vertical-align: -2px; color: var(--good); }
 .members__sum[data-minus], .members__sum[data-minus] svg { color: var(--danger); }
-.person > .avatar { width: 56px; height: 56px; margin-bottom: 20px; font-size: var(--text-24); }
+.person > .avatar { width: 56px; height: 56px; margin-bottom: 20px; }
 .members__chosen { display: flex; align-items: center; gap: 12px; }
 .person > .btn { width: 100%; margin-top: 20px; }
 .members__chosen .avatar { width: 48px; height: 48px; }
@@ -993,21 +993,19 @@ body:has(.offline) .offline-note { display: none; }
 .settings__arrow { margin-left: auto; }
 .settings__group li > button > .settings__value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--ink-2); }
 .settings__value + .settings__arrow { margin-left: -4px; }
-.settings__group .avatar svg { color: inherit; }
-.avatar.avatar--own { overflow: hidden; background: var(--ink-2); color: var(--soft); }
-[data-theme='dark'] .avatar.avatar--own { background: color-mix(in srgb, var(--ink) 24%, var(--card)); color: color-mix(in srgb, var(--ink) 76%, var(--card)); }
-.avatar.avatar--own svg { width: 100%; height: 100%; color: inherit; }
 .account .page-head { display: flex; align-items: center; gap: 12px; }
 .account__icon { display: grid; justify-items: center; gap: 12px; margin-bottom: 24px; }
-.account__icon .avatar { width: 96px; height: 96px; font-size: var(--text-40); }
+.account__icon .avatar { width: 96px; height: 96px; }
+.account__photo { display: flex; align-items: center; gap: 8px; }
 .account__delete:active { transform: scale(.97); }
 .account__facts li > :is(button, div) { min-height: 72px; }
 .account__facts li span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
 .account__facts small { display: block; font-size: var(--text-14); color: var(--ink-2); }
 .account__delete { width: 100%; min-height: 56px; border: 1px solid var(--line); border-radius: var(--r-20); color: var(--danger); font-weight: 500; transition: transform .15s var(--ease); }
-.avatar[data-color] { background: color-mix(in oklab, var(--c) 18%, var(--card)); color: var(--c); }
-.avatar svg { width: 52%; height: 52%; }
-.avatar { display: grid; flex: none; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--ink); color: var(--on-ink); font-size: var(--text-20); font-weight: 500; }
+.avatar { position: relative; flex: none; width: 56px; height: 56px; border-radius: 50%; overflow: hidden; background: var(--ink-2); color: var(--soft); }
+[data-theme='dark'] .avatar { background: color-mix(in srgb, var(--ink) 24%, var(--card)); color: color-mix(in srgb, var(--ink) 76%, var(--card)); }
+.avatar svg, .settings__group .avatar svg { display: block; width: 100%; height: 100%; color: inherit; }
+.avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .settings__who { display: grid; min-width: 0; line-height: 1.35; text-align: left; }
 .settings__who strong, .settings__who span span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings__who strong { font-size: var(--text-16); font-weight: 500; }

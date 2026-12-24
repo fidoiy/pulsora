@@ -1,12 +1,12 @@
 import {
-  Activity, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Contrast, Globe, LockKeyhole, LogOut, Mail, ShieldCheck, SquarePlus, Trash2,
+  Activity, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Contrast, Globe, ImagePlus, LockKeyhole, LogOut, Mail, ShieldCheck, SquarePlus, Trash2,
 } from 'lucide-react';
 import { Link } from 'wouter';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CURRENCIES } from '../../shared/money';
 import type { Rates, User } from '../../shared/types';
 import { checkLastName, checkName, checkPassword, fullName, isLatin, isShort, LIMITS } from '../../shared/validation';
-import { Button, Field, FormError, PasswordField, Select, Sheet } from '../components/ui';
+import { Button, Field, FormError, PasswordField, Select, Sheet, TrashButton } from '../components/ui';
 import { Flag } from '../components/flags';
 import { LANGUAGES, useI18n } from '../i18n';
 import { currencyName, DIGITS } from '../i18n/intl';
@@ -14,9 +14,10 @@ import { api, ApiError, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
 import { useFormat } from '../lib/format';
 import { passwordKey } from '../lib/password';
+import { squarePhoto } from '../lib/photo';
 import { useSession } from '../lib/session';
 import { modernUzbek } from '../../shared/uzbek';
-import { AccountIcon } from '../components/Avatar';
+import { Avatar } from '../components/Avatar';
 import { INSIDE } from '../components/Back';
 import { Credits } from '../components/Credits';
 import { useInstall, type InstallWhere } from '../lib/install';
@@ -321,7 +322,7 @@ export function Settings() {
       <ul className="settings__group">
         <li>
           <Link href="/account" state={INSIDE} className="settings__profile">
-            <AccountIcon />
+            <Avatar user={user} />
             <span className="settings__who">
               <strong>{fullName(user!)}</strong>
               <span><Mail size={16} aria-hidden="true" /><span>{user!.email}</span></span>
@@ -368,7 +369,50 @@ export function Settings() {
   );
 }
 
-/** Who the person is: the icon, the name and the email, and the way to erase it all. */
+/** The photo of the account, to choose from the device or to take away. */
+function Photo() {
+  const { t, error: errorText } = useI18n();
+  const { user, setUser } = useSession();
+  const { notify } = useData();
+  const input = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function save(file: File | null) {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const data = await api<{ user: User }>('/me/photo', file ? { method: 'PUT', body: { photo: await squarePhoto(file) } } : { method: 'DELETE' });
+      setUser(data.user);
+      notify(t(file ? 'common.saved' : 'settings.photoDeleted'));
+    } catch (reason) {
+      setError(errorCode(reason));
+    }
+    setBusy(false);
+  }
+
+  return (
+    <div className="account__icon">
+      <Avatar user={user} />
+      <div className="account__photo">
+        <Button variant="line" busy={busy} busyLabel={t('common.saving')} onClick={() => input.current!.click()}>
+          <ImagePlus size={20} aria-hidden="true" />{t(user!.photo ? 'settings.photoChange' : 'settings.photoAdd')}
+        </Button>
+        {user!.photo && <TrashButton label={t('settings.photoDelete')} disabled={busy} onClick={() => void save(null)} />}
+      </div>
+      <input ref={input} type="file" accept="image/*" hidden aria-label={t('settings.photoAdd')} onChange={(event) => {
+        const file = event.target.files?.[0];
+        // The same file may be chosen again.
+        event.target.value = '';
+        if (file) void save(file);
+      }} />
+      <FormError>{error ? errorText(error) : null}</FormError>
+    </div>
+  );
+}
+
+/** Who the person is: the photo, the name and the email, and the way to erase it all. */
 export function Account() {
   const { t } = useI18n();
   const { user } = useSession();
@@ -381,9 +425,7 @@ export function Account() {
         <Link href="/settings" className="round-btn account__back" aria-label={t('common.back')}><ChevronLeft size={20} aria-hidden="true" /></Link>
         <h1>{t('settings.manage')}</h1>
       </header>
-      <div className="account__icon">
-        <AccountIcon />
-      </div>
+      <Photo />
       <ul className="settings__group account__facts">
         <li><button type="button" onClick={() => setOpen('name')}><span><small>{t('settings.fullName')}</small>{fullName(user!)}</span>{arrow}</button></li>
         <li><div><span><small>{t('auth.email')}</small>{user!.email}</span></div></li>

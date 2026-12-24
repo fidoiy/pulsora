@@ -1,5 +1,4 @@
 import { Hono, type Context } from 'hono';
-import { parseAvatar, randomAvatar } from '../shared/avatars';
 import { DEFAULT_CATEGORIES } from '../shared/categories';
 import { conversionFactor, CURRENCIES, DEFAULT_CURRENCY, MAX_AMOUNT } from '../shared/money';
 import { readRecoveryCode } from '../shared/recovery';
@@ -41,7 +40,7 @@ account.post('/auth/register', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
 
-  const user: User = { id: crypto.randomUUID(), email, name, lastName, avatar: randomAvatar(), currency: DEFAULT_CURRENCY, locale: isLocale(body.locale) ? body.locale : 'en', admin: 0 };
+  const user: User = { id: crypto.randomUUID(), email, name, lastName, photo: '', currency: DEFAULT_CURRENCY, locale: isLocale(body.locale) ? body.locale : 'en', admin: 0 };
   const salt = randomHex(16);
   const now = Date.now();
   const defaults = DEFAULT_CATEGORIES.map((category, position) => ({ ...category, position, id: crypto.randomUUID() }));
@@ -49,8 +48,8 @@ account.post('/auth/register', async (c) => {
     // One batch is one transaction: an account never exists without its categories.
     await c.env.DB.batch([
       c.env.DB.prepare(
-        'INSERT INTO users (id, email, name, last_name, avatar, salt, password_hash, currency, locale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ).bind(user.id, email, name, lastName, user.avatar, salt, await hashKey(salt, body.key), user.currency, user.locale, now),
+        'INSERT INTO users (id, email, name, last_name, salt, password_hash, currency, locale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ).bind(user.id, email, name, lastName, salt, await hashKey(salt, body.key), user.currency, user.locale, now),
       c.env.DB.prepare(
         `INSERT INTO categories (id, user_id, type, slug, icon, color, position, created_at, need)
          SELECT value ->> 'id', ?1, value ->> 'type', value ->> 'slug', value ->> 'icon', value ->> 'color', value ->> 'position', ?2, value ->> 'need'
@@ -153,7 +152,7 @@ account.patch('/me', async (c) => {
   const body = await readBody(c);
   const { user } = c.var;
   // Only what was sent is written: another device may be changing something else at the same moment.
-  const change: Partial<Record<'name' | 'lastName' | 'avatar' | 'currency' | 'locale', string>> = {};
+  const change: Partial<Record<'name' | 'lastName' | 'currency' | 'locale', string>> = {};
   if (body.name !== undefined) {
     change.name = typeof body.name === 'string' ? body.name.trim() : '';
     const error = checkName(change.name);
@@ -173,10 +172,6 @@ account.patch('/me', async (c) => {
     // New letters can be longer: "ё" becomes "yo".
     for (const field of ['name', 'lastName'] as const) if (checkLastName(modern[field])) return fail(c, 400, 'too_long', field);
   }
-  if (body.avatar !== undefined) {
-    if (body.avatar !== '' && !parseAvatar(body.avatar)) return fail(c, 400, 'invalid_request', 'avatar');
-    change.avatar = body.avatar as string;
-  }
   if (body.currency !== undefined) {
     if (typeof body.currency !== 'string' || !Object.hasOwn(CURRENCIES, body.currency)) return fail(c, 400, 'invalid_request', 'currency');
     if (body.currency !== user.currency) change.currency = body.currency;
@@ -187,9 +182,9 @@ account.patch('/me', async (c) => {
   }
   const changes = [
     c.env.DB.prepare(
-      `UPDATE users SET name = COALESCE(?1, name), last_name = COALESCE(?6, last_name), avatar = COALESCE(?2, avatar), currency = COALESCE(?3, currency), locale = COALESCE(?4, locale)
+      `UPDATE users SET name = COALESCE(?1, name), last_name = COALESCE(?2, last_name), currency = COALESCE(?3, currency), locale = COALESCE(?4, locale)
        WHERE id = ?5 RETURNING ${USER_COLUMNS}`,
-    ).bind(change.name ?? null, change.avatar ?? null, change.currency ?? null, change.locale ?? null, user.id, change.lastName ?? null),
+    ).bind(change.name ?? null, change.lastName ?? null, change.currency ?? null, change.locale ?? null, user.id),
   ];
   if (change.currency) {
     const currency = change.currency;
