@@ -577,6 +577,20 @@ test('a card counts in a currency of its own', async ({ playwright }) => {
   expect((await a.call('GET', '/wallets')).body.wallets).toMatchObject([{ kind: 'cash', balance: 0 }]);
 });
 
+test('a small change of a sum in the currency of the card is kept when the currency of the person changes', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  expect((await a.call('PATCH', '/me', { currency: 'USD' })).status).toBe(200);
+  expect((await a.call('PUT', '/wallets/humo', { balance: 0, from: 0, currency: 'USD', into: 'UZS' })).status).toBe(204);
+  const { transaction } = (await a.call('POST', '/transactions', record({ amount: 100_000, wallet: 'humo', currency: 'UZS' }))).body;
+  // 1000 and 1010 sum are both 8 cents.
+  const changed = await a.call('PUT', `/transactions/${transaction.id}`, record({ amount: 101_000, wallet: 'humo', currency: 'UZS' }));
+  expect(changed.body.transaction).toMatchObject({ amount: transaction.amount, walletAmount: 101_000 });
+
+  await a.call('PATCH', '/me', { currency: 'UZS' });
+  expect((await a.call('GET', '/transactions')).body.items).toMatchObject([{ amount: 101_000, currency: 'UZS', walletAmount: 101_000 }]);
+});
+
 test('a wallet knows the last day money came in', async ({ playwright }) => {
   const a = await client(playwright);
   await a.register();

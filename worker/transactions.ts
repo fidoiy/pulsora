@@ -188,15 +188,17 @@ transactions.put('/:id', async (c) => {
   // The same sum as before keeps both its values: a new rate is no reason to change an old record.
   const untouched = place === old.wallet && old.currency === c.var.user.currency && typed === (card && sum.typedIn === card ? old.walletAmount : old.amount);
   const { amount, walletAmount } = untouched ? old : sum;
+  // Two sums in the currency of the card may be the same one in that of the person, so there an equal `amount` does not mean that nothing new was typed.
+  const keepsOrigin = untouched || sum.typedIn === c.var.user.currency;
   const transaction = await c.env.DB.prepare(
     `UPDATE transactions SET type = ?3, amount = ?5, category_id = ?1, note = ?6, date = ?7, updated_at = ?8, note_search = ?9, wallet = ?11, wallet_amount = ?12,
        need = CASE ?3 WHEN 'expense' THEN COALESCE(?16, need) END,
-       origin_amount = CASE WHEN amount = ?5 THEN origin_amount ELSE ?13 END,
-       origin_currency = CASE WHEN amount = ?5 THEN origin_currency ELSE ?14 END
+       origin_amount = CASE WHEN ?17 AND amount = ?5 THEN origin_amount ELSE ?13 END,
+       origin_currency = CASE WHEN ?17 AND amount = ?5 THEN origin_currency ELSE ?14 END
      WHERE id = ?4 AND user_id = ?2 AND currency = ?10 AND ${CATEGORY_IS_VALID} AND ${walletIsValid('?11')} AND ${cardIsSame('?11', '?15')}
      RETURNING ${COLUMNS}`,
   )
-    .bind(categoryId, c.var.user.id, type, id, amount, note, date, Date.now(), note.toLowerCase(), c.var.user.currency, place, walletAmount, typed, sum.typedIn, card, need)
+    .bind(categoryId, c.var.user.id, type, id, amount, note, date, Date.now(), note.toLowerCase(), c.var.user.currency, place, walletAmount, typed, sum.typedIn, card, need, keepsOrigin ? 1 : 0)
     .first<Transaction>();
   if (transaction) return c.json({ transaction });
   return refusal(c, wallet, old.currency);
