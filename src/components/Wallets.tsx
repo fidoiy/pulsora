@@ -1,5 +1,6 @@
-import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, Pencil, Plus, TriangleAlert } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react';
+import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, PencilLine, Plus, TriangleAlert } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react';
+import { flushSync } from 'react-dom';
 import { amountToInput, conversionFactor, convert, CURRENCIES, currencyDecimals, MAX_AMOUNT, parseAmount } from '../../shared/money';
 import type { Rates, TransactionType, Wallet } from '../../shared/types';
 import { LIMITS } from '../../shared/validation';
@@ -11,7 +12,7 @@ import { api, ApiError, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
 import { today, useFormat } from '../lib/format';
 import { Banknote } from './Banknote';
-import { Cover } from './Cover';
+import { Cover, Fold } from './Cover';
 import { CurrencySign } from './CurrencySign';
 import { DateField } from './DateField';
 import { useEditor } from './Layout';
@@ -190,7 +191,8 @@ export function WalletRow({ wallets, hidden, onOpen }: { wallets: Wallet[]; hidd
     <section className="wallets" aria-label={t('wallet.title')}>
       <ul {...props}>
         {wallets.map(({ id, kind, name, own, currency, date }) => {
-          const { sign = '', word = '' } = CURRENCIES[currency] ?? { word: currency };
+          const sign = CURRENCIES[currency]?.sign ?? '';
+          const word = sign ? '' : format.unitOf(currency);
           return <li key={id}>
             <button type="button" className="wallet" data-wallet={kind} style={{ '--length': text(own).length + sign.length + word.length * 1.3 } as object} onClick={() => onOpen(id)}>
               <Figure kind={kind} />
@@ -202,7 +204,6 @@ export function WalletRow({ wallets, hidden, onOpen }: { wallets: Wallet[]; hidd
                 </span>
               )}
               <strong><Cover hidden={hidden}>{own < 0 && '−'}{sign}<Amount count={`wallet-${id}`} text={text(Math.abs(own))} />{word && `\u00a0${word}`}</Cover></strong>
-              <Pencil className="wallet__pencil" size={16} aria-hidden="true" />
             </button>
           </li>;
         })}
@@ -223,8 +224,12 @@ export function WalletPicker({ type, wallets, value, label, name: group = 'walle
 }) {
   const { t } = useI18n();
   const format = useFormat();
-  /** A tile is small: from a million on, whole units are enough. */
-  const text = (amount: number, currency: string) => format.moneyIn(Math.abs(amount) < 1e8 ? amount : Math.round(amount / 100) * 100, currency);
+  /** A tile is small: from a million on, whole units are enough, and a sum is never cut off, because a cut one looks like another sum. */
+  const text = (amount: number, currency: string) => {
+    const whole = format.moneyIn(Math.abs(amount) < 1e8 ? amount : Math.round(amount / 100) * 100, currency);
+    const large = whole.length > 14 ? format.large(amount) : null;
+    return large ? `${amount < 0 ? '−' : ''}${large.number}\u00a0${large.word}` : whole;
+  };
   return (
     <fieldset className="choices wallet-picker" data-type={type}>
       <legend>{label ?? t(type === 'income' ? 'wallet.received' : 'wallet.paid')}</legend>
@@ -232,7 +237,7 @@ export function WalletPicker({ type, wallets, value, label, name: group = 'walle
         {wallets.map(({ id, kind, name, own, currency }) => (
           <label key={id} className="choice">
             <input type="radio" name={group} value={id} checked={id === value} onChange={() => onChange(id)} />
-            <span className="choice__box"><WalletBadge kind={kind} /><span className="wallet-picker__name">{walletName(t, id, name)}</span><small>{text(own, currency)}</small></span>
+            <span className="choice__box"><WalletBadge kind={kind} /><span className="wallet-picker__name">{walletName(t, id, name)}</span><small data-long={text(own, currency).length > 13 || undefined}><Amount text={text(own, currency)} /></small></span>
           </label>
         ))}
       </div>
@@ -282,6 +287,15 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
   }
   const names = useMemo(() => currencyName(locale), [locale]);
   const [step, setStep] = useState<'form' | 'warning' | 'remove'>('form');
+  // The sum of a card is only shown until its pencil is pressed. The pencil of the balance has been pressed already.
+  const [editing, setEditing] = useState(target === 'total' || target === 'new');
+  /** The pencil comes back when the sum is left for something else: after the press, or the button under it would move away from the finger. */
+  const pressed = useRef(false);
+  function leave() {
+    const close = () => setTimeout(() => { if (document.activeElement?.id !== 'amount') setEditing(false); }, 60);
+    if (pressed.current) addEventListener('pointerup', close, { once: true });
+    else close();
+  }
   const [error, setError] = useState<{ code: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -354,13 +368,13 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
             {step === 'warning' ? (
               <>
                 <div>
-                  <p className="warning__was">{t('wallet.was', { sum: format.moneyIn(held, seen) })}</p>
-                  <p className="warning__sum" style={{ '--length': format.moneyIn(before + difference, currency).length } as object}><span className="sr-only">{t('wallet.to')} </span>{format.moneyIn(before + difference, currency)}</p>
+                  <p className="warning__was"><Amount text={t('wallet.was', { sum: format.moneyIn(held, seen) })} /></p>
+                  <p className="warning__sum" style={{ '--length': format.moneyIn(before + difference, currency).length } as object}><span className="sr-only">{t('wallet.to')} </span><Amount text={format.moneyIn(before + difference, currency)} /></p>
                 </div>
                 {/* The total is made of wallets, so it says which of them change. */}
-                <p>{known.length > 1 && parts.map(({ wallet, own }) => `${t('wallet.becomes', { name: walletName(t, wallet.id, wallet.name), sum: format.moneyIn(own, wallet.currency) })} `)}{t('wallet.warningText')}</p>
+                <p>{known.length > 1 && parts.map(({ wallet, own }) => <Fragment key={wallet.id}><Amount text={t('wallet.becomes', { name: walletName(t, wallet.id, wallet.name), sum: format.moneyIn(own, wallet.currency) })} /> </Fragment>)}{t('wallet.warningText')}</p>
               </>
-            ) : <p>{t('wallet.removeText', { sum: format.moneyIn(held, seen) })}</p>}
+            ) : <p><Amount text={t('wallet.removeText', { sum: format.moneyIn(held, seen) })} /></p>}
             {formError}
           </div>
           <footer className="editor__foot">
@@ -377,7 +391,10 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
 
   return (
     <Sheet key="form" title={title} onClose={onClose} dock action={isCard && <TrashButton label={t('wallet.remove')} disabled={busy} onClick={() => setStep('remove')} />}>
-      <form className="editor" onSubmit={next} noValidate>
+      <form className="editor" onSubmit={next} noValidate onPointerDownCapture={() => {
+        pressed.current = true;
+        for (const end of ['pointerup', 'pointercancel']) addEventListener(end, () => { pressed.current = false; }, { once: true });
+      }}>
         <div className="editor__body">
           {target === 'new' && (
             <fieldset className="wallet-kinds">
@@ -409,10 +426,18 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
           )}
           <div>
             <p className="wallet-label" id="sum-label">{t(target === 'new' ? 'wallet.sumNew' : target === 'total' ? 'wallet.sumTotal' : 'wallet.sum')}</p>
-            <AmountInput label={t(target === 'total' ? 'overview.balance' : 'editor.amount')} describedBy="sum-label" currency={currency} value={amount} error={amountError} autoFocus={target === 'total' || target === 'cash'}
+            {editing || amountError ? <AmountInput label={t(target === 'total' ? 'overview.balance' : 'editor.amount')} describedBy="sum-label" currency={currency} value={amount} error={amountError} autoFocus={target !== 'new'} onLeave={target === 'total' || target === 'new' ? undefined : leave}
               onChange={(value) => { setAmount(value); setError(null); const sum = parseAmount(value, decimals); setTypedIn(sum === null ? null : { value: sum, currency }); }} />
-            {target !== 'new' && <p className="caution"><strong><TriangleAlert size={16} aria-hidden="true" />{t('wallet.caution')}</strong> <span>{t(target === 'total' ? 'wallet.cautionTotal' : 'wallet.cautionOne')}</span> <span>{t('wallet.cautionNext')}</span></p>}
-            {before < 0 && <p className="wallet-label">{t('wallet.now', { sum: format.moneyIn(before, currency) })}</p>}
+              : (
+                // At once, inside the press: only then a phone opens its keyboard.
+                <button type="button" className="amount__line amount__open" style={{ '--length': Math.max(amount.length, 5) + format.unitOf(currency).length * 1.1 + 2 /* the pencil */ } as object} onClick={() => flushSync(() => setEditing(true))}>
+                  <span><Amount text={amount || '0'} /></span> <span className="amount__word">{format.unitOf(currency)}</span>
+                  <span className="sr-only">. {t('wallet.editSum')}</span>
+                  <PencilLine size={16} aria-hidden="true" />
+                </button>
+              )}
+            {target !== 'new' && <Fold hidden={!editing && !difference}><p className="caution"><strong><TriangleAlert size={16} aria-hidden="true" />{t('wallet.caution')}</strong> <span>{t(target === 'total' ? 'wallet.cautionTotal' : 'wallet.cautionOne')}</span> <span>{t('wallet.cautionNext')}</span></p></Fold>}
+            {before < 0 && <p className="wallet-label"><Amount text={t('wallet.now', { sum: format.moneyIn(before, currency) })} /></p>}
           </div>
           {target !== 'total' && (
             <div className="wallet-date">

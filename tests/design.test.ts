@@ -53,8 +53,16 @@ describe('sizes come from the scales', () => {
   it('icons', () => {
     const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.tsx'));
     const sizes = files.flatMap((name) => [...readFileSync(join('src', name), 'utf8').matchAll(/<[A-Z]\w*[^<>]*?\ssize=\{(\d+)\}/g)].map((match) => ({ name, size: Number(match[1]) })));
+    const shared = files.flatMap((name) => [...readFileSync(join('src', name), 'utf8').matchAll(/\{ size: (\d+)/g)].map((match) => ({ name, size: Number(match[1]) })));
+    sizes.push(...shared);
+    expect(shared.length).toBeGreaterThan(2);
     expect(sizes.length).toBeGreaterThan(50);
     expect(sizes.filter(({ size }) => !ICONS.includes(size))).toEqual([]);
+  });
+  it('icons come from Lucide', () => {
+    // An outline drawn by hand is a sign of a currency that Lucide does not have, or a picture: the dunes.
+    const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((name) => name.endsWith('.tsx') && !/CurrencySign|Dunes/.test(name));
+    expect(files.filter((name) => /<svg[^>]*(stroke=|strokeWidth)|<svg[^>]*>\s*<path[^>]*\sstroke=/.test(readFileSync(join('src', name), 'utf8')))).toEqual([]);
   });
 });
 
@@ -64,4 +72,34 @@ it('buttons, fields and lists to pick from are equally tall', () => {
   for (const selector of ['.btn', '.field input', '.search input', '.select select', '.field .select select', '.picker__open', '.wallet-date__move', '.filters__save']) {
     expect(height(selector), selector).toBe('var(--h-control)');
   }
+});
+
+describe('the fraction of a sum', () => {
+  const light = Object.fromEntries([...css.match(/^:root \{([^}]*)\}/m)![1]!.matchAll(/--([\w-]+): (#[\da-f]{3,6});/g)].map(([, name, value]) => [name, value]));
+  const dark = { ...light, ...Object.fromEntries([...css.match(/^:root\[data-theme='dark'\] \{([^}]*color-scheme[^}]*)\}/m)![1]!.matchAll(/--([\w-]+): (#[\da-f]{3,6});/g)].map(([, name, value]) => [name, value])) };
+  const channels = (hex: string) => (hex.length === 4 ? [...hex.slice(1)].map((c) => c + c) : hex.slice(1).match(/../g)!).map((part) => parseInt(part, 16));
+  const luminance = (rgb: number[]) => rgb.map((v) => v / 255).map((v) => (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i]!, 0);
+  const contrast = (ink: string, paper: string, share: number) => {
+    const [front, back] = [channels(ink), channels(paper)];
+    const [a, b] = [luminance(front.map((v, i) => v * share + back[i]! * (1 - share))), luminance(back)];
+    return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+  };
+  const share = (pattern: RegExp) => Number(css.match(pattern)![1]) / 100;
+  const [usual, usualDark, plain] = [share(/\.cents \{[^}]*var\(--cents, (\d+)%\)/), share(/:root\[data-theme='dark'\] \{ --cents: (\d+)%/), share(/\.warning__sum\) \{ --cents: (\d+)%/)];
+
+  it.each([['light', light, usual], ['dark', dark, usualDark]] as const)('is dimmer than the sum and still readable: %s', (_, colors, dim) => {
+    for (const [ink, paper, part] of [['ink-2', 'bg', dim], ['ink-2', 'card', dim], ['good', 'card', dim], ['bad', 'card', dim], ['ink', 'card', plain], ['ink', 'bg', plain]] as const) {
+      expect(part).toBeLessThan(1);
+      expect(contrast(colors[ink]!, colors[paper]!, part), `${ink} on ${paper}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('is never caught by a rule for the small text around a sum', () => {
+    expect(rules.map((rule) => rule.selector).filter((selector) => /\.(wallet-picker|total__wallets) small(?!:not\(\.cents\)|\[)/.test(selector))).toEqual([]);
+  });
+});
+
+it('a black button answers to the pointer: its colour is not mixed with itself', () => {
+  const hover = rules.find(({ selector }) => selector.endsWith('.btn--solid:hover:not(:disabled)') && !/editor|verify/.test(selector))!;
+  expect(hover.declarations.find(([name]) => name === 'background')![1]).toContain('var(--on-accent)');
 });

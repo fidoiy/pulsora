@@ -1,12 +1,12 @@
 import {
-  Activity, BadgeCheck, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Contrast, Globe, ImagePlus, LockKeyhole, LogOut, Mail, ShieldCheck, SquarePlus, Trash2,
+  Camera, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Languages, LockKeyhole, LogOut, Mail, MonitorSmartphone, ShieldCheck, ShieldUser, Moon, Trash2, TriangleAlert, UserRound,
 } from 'lucide-react';
 import { Link } from 'wouter';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CURRENCIES } from '../../shared/money';
 import type { Rates, User } from '../../shared/types';
 import { checkLastName, checkName, checkPassword, isLatin, isShort, LIMITS } from '../../shared/validation';
-import { Button, Field, FormError, PasswordField, Select, Sheet, TrashButton } from '../components/ui';
+import { Button, Field, FormError, PasswordField, Select, Sheet } from '../components/ui';
 import { Flag } from '../components/flags';
 import { LANGUAGES, useI18n } from '../i18n';
 import { currencyName, DIGITS } from '../i18n/intl';
@@ -292,7 +292,7 @@ function PickRow({ icon, label, value, onChange, children }: {
   );
 }
 
-const arrow = <ChevronRight className="settings__arrow" size={20} aria-hidden="true" />;
+const arrow = <ChevronRight className="settings__arrow" size={16} aria-hidden="true" />;
 
 /** Cards of rows. Whatever needs typing opens in its own window. */
 export function Settings() {
@@ -300,7 +300,7 @@ export function Settings() {
   const { user } = useSession();
   const { choice } = useTheme();
   const update = useProfile();
-  const [open, setOpen] = useState<'verify' | 'currency' | 'password' | 'install' | 'clear' | null>(null);
+  const [open, setOpen] = useState<'currency' | 'password' | 'install' | 'clear' | null>(null);
   const install = useInstall();
   const out = useSignOut();
   const [saveError, setError] = useState<string | null>(null);
@@ -328,10 +328,10 @@ export function Settings() {
               <strong><FullName person={user!} /></strong>
               <span><Mail size={16} aria-hidden="true" /><span>{user!.email}</span></span>
             </span>
+            {!user!.verified && <TriangleAlert className="unverified" size={20} role="img" aria-label={t('admin.unverified')} />}
             {arrow}
           </Link>
         </li>
-        {!user!.verified && <li><button type="button" onClick={() => setOpen('verify')}><BadgeCheck size={20} data-color="sky" aria-hidden="true" /><span>{t('verify.title')}</span>{arrow}</button></li>}
         <li><button type="button" onClick={() => setOpen('currency')}><CircleDollarSign size={20} data-color="green" aria-hidden="true" /><span>{t('settings.currency')}</span><span className="settings__value">{user!.currency}</span>{arrow}</button></li>
       </ul>
       <ul className="settings__group">
@@ -339,23 +339,23 @@ export function Settings() {
       </ul>
       <ul className="settings__group">
         <li>
-          <PickRow icon={<Contrast size={20} data-color="violet" aria-hidden="true" />} label={t('settings.theme')} value={choice} onChange={(value) => setTheme(value as Theme)}>
+          <PickRow icon={<Moon size={20} data-color="violet" aria-hidden="true" />} label={t('settings.theme')} value={choice} onChange={(value) => setTheme(value as Theme)}>
             <option value="system">{t('settings.system')}</option>
             <option value="light">{t('settings.light')}</option>
             <option value="dark">{t('settings.dark')}</option>
           </PickRow>
         </li>
         <li>
-          <PickRow icon={<Globe size={20} data-color="sky" aria-hidden="true" />} label={t('settings.language')} value={locale} onChange={(value) => void change({ locale: value })}>
+          <PickRow icon={<Languages size={20} data-color="sky" aria-hidden="true" />} label={t('settings.language')} value={locale} onChange={(value) => void change({ locale: value })}>
             {Object.entries(LANGUAGES).map(([code, { label }]) => <option key={code} value={code}>{label}</option>)}
           </PickRow>
         </li>
         <li><Link href="/privacy" state={INSIDE}><ShieldCheck size={20} data-color="teal" aria-hidden="true" /><span>{t('privacy.title')}</span>{arrow}</Link></li>
-        {user!.admin === 1 && <li><Link href="/admin"><Activity size={20} data-color="pink" aria-hidden="true" /><span>{t('admin.title')}</span>{arrow}</Link></li>}
+        {user!.admin === 1 && <li><Link href="/admin"><ShieldUser size={20} data-color="pink" aria-hidden="true" /><span>{t('admin.title')}</span>{arrow}</Link></li>}
       </ul>
       {install.offered && (
         <ul className="settings__group">
-          <li><button type="button" onClick={async () => { if (!(await install.ask())) setOpen('install'); }}><SquarePlus size={20} data-color="sky" aria-hidden="true" /><span>{t(installLabel(install.where))}</span>{arrow}</button></li>
+          <li><button type="button" onClick={async () => { if (!(await install.ask())) setOpen('install'); }}><MonitorSmartphone size={20} data-color="sky" aria-hidden="true" /><span>{t(installLabel(install.where))}</span>{arrow}</button></li>
         </ul>
       )}
       <ul className="settings__group">
@@ -363,7 +363,6 @@ export function Settings() {
         <li className="settings__out"><button type="button" disabled={out.busy} onClick={out.signOut}><LogOut size={20} aria-hidden="true" /><span>{t('settings.signOut')}</span>{arrow}</button></li>
       </ul>
       <Credits inPage />
-      {open === 'verify' && <VerifyEmail onClose={close} />}
       {open === 'currency' && <EditCurrency onClose={close} />}
       {open === 'password' && <ChangePassword onClose={close} />}
       {open === 'clear' && <ClearData onClose={close} />}
@@ -372,12 +371,11 @@ export function Settings() {
   );
 }
 
-/** The photo of the account, to choose from the device or to take away. */
-function Photo() {
-  const { t, error: errorText } = useI18n();
-  const { user, setUser } = useSession();
+/** Changes the photo of the account, or takes it away. */
+function usePhoto() {
+  const { t } = useI18n();
+  const { setUser } = useSession();
   const { notify } = useData();
-  const input = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -395,31 +393,17 @@ function Photo() {
     setBusy(false);
   }
 
-  return (
-    <div className="account__icon">
-      <Avatar user={user} />
-      <div className="account__photo">
-        <Button variant="line" busy={busy} busyLabel={t('common.saving')} onClick={() => input.current!.click()}>
-          <ImagePlus size={20} aria-hidden="true" />{t(user!.photo ? 'settings.photoChange' : 'settings.photoAdd')}
-        </Button>
-        {user!.photo && <TrashButton label={t('settings.photoDelete')} disabled={busy} onClick={() => void save(null)} />}
-      </div>
-      <input ref={input} type="file" accept="image/*" hidden aria-label={t('settings.photoAdd')} onChange={(event) => {
-        const file = event.target.files?.[0];
-        // The same file may be chosen again.
-        event.target.value = '';
-        if (file) void save(file);
-      }} />
-      <FormError>{error ? errorText(error) : null}</FormError>
-    </div>
-  );
+  return { save, busy, error };
 }
 
-/** Who the person is: the photo, the name and the email, and the way to erase it all. */
+/** Who the person is: the photo, and under it the name, which a press changes, and the email. */
 export function Account() {
-  const { t } = useI18n();
+  const { t, error: errorText } = useI18n();
   const { user } = useSession();
-  const [open, setOpen] = useState<'name' | 'delete' | null>(null);
+  const { notify } = useData();
+  const [open, setOpen] = useState<'name' | 'verify' | 'delete' | null>(null);
+  const photo = usePhoto();
+  const input = useRef<HTMLInputElement>(null);
   const close = () => setOpen(null);
 
   return (
@@ -428,13 +412,28 @@ export function Account() {
         <Link href="/settings" className="round-btn account__back" aria-label={t('common.back')}><ChevronLeft size={20} aria-hidden="true" /></Link>
         <h1>{t('settings.manage')}</h1>
       </header>
-      <Photo />
+      <div className="account__icon">
+        <button type="button" className="account__photo" aria-label={t(user!.photo ? 'settings.photoChange' : 'settings.photoAdd')} disabled={photo.busy} aria-busy={photo.busy || undefined} onClick={() => input.current!.click()}>
+          <Avatar user={user} />
+          <span><Camera size={16} aria-hidden="true" /></span>
+        </button>
+        <input ref={input} type="file" accept="image/*" hidden aria-label={t('settings.photoAdd')} onChange={(event) => {
+          const file = event.target.files?.[0];
+          // The same file may be chosen again.
+          event.target.value = '';
+          if (file) void photo.save(file);
+        }} />
+        <FormError>{photo.error ? errorText(photo.error) : null}</FormError>
+      </div>
       <ul className="settings__group account__facts">
-        <li><button type="button" onClick={() => setOpen('name')}><span><small>{t('settings.fullName')}</small><FullName person={user!} /></span>{arrow}</button></li>
-        <li><div><span><small>{t('auth.email')}</small>{user!.email}</span></div></li>
+        <li><button type="button" onClick={() => setOpen('name')}><UserRound size={20} data-color="violet" aria-hidden="true" /><span><span className="sr-only">{t('settings.fullName')} </span><FullName person={user!} /></span>{arrow}</button></li>
+        <li><div><Mail size={20} data-color="sky" aria-hidden="true" /><span><span className="sr-only">{t('auth.email')} </span>{user!.email}</span></div></li>
+        {!user!.verified && <li><button type="button" onClick={() => setOpen('verify')}><TriangleAlert className="unverified" size={20} aria-hidden="true" /><span>{t('verify.title')}</span>{arrow}</button></li>}
       </ul>
+      {user!.photo && <ul className="settings__group"><li><button type="button" disabled={photo.busy} onClick={() => void photo.save(null)}><Trash2 size={20} data-color="coral" aria-hidden="true" /><span>{t('settings.photoDelete')}</span></button></li></ul>}
       <button type="button" className="account__delete" onClick={() => setOpen('delete')}>{t('settings.deleteAccount')}</button>
       {open === 'name' && <EditName onClose={close} />}
+      {open === 'verify' && <VerifyEmail onDone={() => notify(t('verify.done'))} onClose={close} />}
       {open === 'delete' && <DeleteAccount onClose={close} />}
     </div>
   );

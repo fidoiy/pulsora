@@ -49,3 +49,16 @@ export function Cover({ hidden, children }: { hidden: boolean; children: ReactNo
     </span>
   );
 }
+
+/** Something that comes and goes, such as the exact sum under a covered one: it fades, and what is below closes up. */
+export function Fold({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+  const [state, setState] = useState({ hidden, moving: false });
+  if (state.hidden !== hidden) setState({ hidden, moving: true });
+  useEffect(() => {
+    if (!state.moving) return;
+    const timer = window.setTimeout(() => setState((now) => ({ ...now, moving: false })), TIME);
+    return () => window.clearTimeout(timer);
+  }, [state]);
+  if (hidden && !state.moving) return null;
+  return <div className="fold" data-moving={state.moving ? (hidden ? 'out' : 'in') : undefined} aria-hidden={hidden || undefined}><div>{children}</div></div>;
+}

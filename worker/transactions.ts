@@ -13,7 +13,7 @@ import { cardCurrency, factorBetween } from './wallets';
 /** How much an expense is needed: as chosen for it by hand, or as its category says */
 export const NEED = 'COALESCE(transactions.need, (SELECT categories.need FROM categories WHERE categories.id = transactions.category_id))';
 
-const COLUMNS = 'id, type, amount, currency, category_id AS categoryId, note, date, wallet, wallet_amount AS walletAmount, need';
+export const COLUMNS = 'id, type, amount, currency, category_id AS categoryId, note, date, wallet, wallet_amount AS walletAmount, need';
 const PAGE = 40;
 
 export const transactions = new Hono<AppEnv>();
@@ -43,7 +43,9 @@ transactions.get('/', async (c) => {
     if (!(NEEDS as readonly string[]).includes(query.need)) return fail(c, 400, 'invalid_request');
     add(`${NEED} = ?`, query.need);
   }
-  if (query.wallet) {
+  // All the cards together, or one place alone
+  if (query.wallet === 'card') add("wallet <> 'cash'");
+  else if (query.wallet) {
     if (!isWallet(query.wallet)) return fail(c, 400, 'invalid_request');
     add('wallet = ?', query.wallet);
   }

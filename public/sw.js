@@ -1,13 +1,31 @@
-// Only for the app on the home screen (src/lib/install.ts): keeps the files of the app, so it opens without the internet.
-// Answers of the server (/api) are never kept: they are somebody's data.
+// For the app on the home screen (src/lib/install.ts) and for confirmed people (src/lib/device.ts): keeps the files of the app, so it opens without the internet.
+// Answers of the server (/api) are never kept here: they are somebody's data, which src/lib/device.ts looks after.
 const CACHE = 'pulsora-files';
 const PATIENCE = 500;
+
+/** The files a script or a style may ask for later: fonts, pictures, and pages that load only when they are opened. */
+const partsOf = (text) => [...text.matchAll(/(?:\.\/|\/?assets\/)([\w.-]+\.(?:js|css|woff2|ttf|png))\b/g)].map((match) => `/assets/${match[1]}`);
+
+async function keepParts(cache, files) {
+  const known = new Set(files);
+  for (const file of known) {
+    let answer = await cache.match(file);
+    if (!answer) {
+      answer = await fetch(file);
+      // A name in a script that is not a file
+      if (!answer.ok) continue;
+      await cache.put(file, answer.clone());
+    }
+    if (/\.(js|css)$/.test(file)) for (const part of partsOf(await answer.text())) known.add(part);
+  }
+  return known;
+}
 
 /** Keeps a new version of the page together with its files, all or nothing, and drops the files of the old one. */
 async function keepPage(response) {
   const cache = await caches.open(CACHE);
   const html = await response.clone().text();
-  const files = [...new Set([...html.matchAll(/(?:src|href)="(\/(?:assets\/[^"]+|theme\.js))"/g)].map((match) => match[1]))];
+  const files = ['/dots.woff2', ...new Set([...html.matchAll(/(?:src|href)="(\/(?:assets\/[^"]+|theme\.js))"/g)].map((match) => match[1]))];
   await Promise.all(files.map(async (file) => {
     if (file.startsWith('/assets/') && (await cache.match(file))) return;
     const answer = await fetch(file);
@@ -15,9 +33,10 @@ async function keepPage(response) {
     await cache.put(file, answer);
   }));
   await cache.put('/', response);
+  const known = await keepParts(cache, files);
   for (const { url } of await cache.keys()) {
     const { pathname } = new URL(url);
-    if (/^\/assets\/.+\.(js|css)$/.test(pathname) && !files.includes(pathname)) await cache.delete(url);
+    if (pathname.startsWith('/assets/') && !known.has(pathname)) await cache.delete(url);
   }
 }
 

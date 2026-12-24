@@ -5,7 +5,6 @@ import type { AdminReport } from '../../shared/types';
 import { checkEmail, fullName, LIMITS, normalizeEmail, PEOPLE_PAGE } from '../../shared/validation';
 import { Avatar } from '../components/Avatar';
 import { RecoveryCode } from '../components/RecoveryCode';
-import { FullName } from '../components/Verified';
 import { Button, Field, LoadError, PasswordField, Sheet, Skeleton, TrashButton } from '../components/ui';
 import { useI18n } from '../i18n';
 import { compactNumber, dateFormat, DIGITS } from '../i18n/intl';
@@ -21,6 +20,12 @@ const OLD_RATES = 10;
 const CLOCK = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
 
 const ratesAreOld = (date: string | null) => !date || daysBetween(date, today()) > OLD_RATES;
+
+/** Whether the email of a person is confirmed, in words. */
+function Status({ person }: { person: Pick<AdminReport['list'][number], 'verified'> }) {
+  const { t } = useI18n();
+  return <span className="status" data-verified={person.verified ? '' : undefined}>{t(person.verified ? 'admin.verified' : 'admin.unverified')}</span>;
+}
 
 /** One number about the whole service. */
 function Fact({ icon, color, label, value, children }: { icon: ReactNode; color: string; label: string; value: string; children: ReactNode }) {
@@ -71,8 +76,8 @@ function PersonSheet({ person, balance, moment, onClose, onDone }: { person: Per
         <div className="details person">
           <Avatar user={person} />
           <dl>
-            <div><dt>{t('admin.name')}</dt><dd><FullName person={person} /></dd></div>
-            <div><dt>{t('auth.email')}</dt><dd>{t(person.verified ? 'admin.verified' : 'admin.unverified')}</dd></div>
+            <div><dt>{t('admin.name')}</dt><dd>{fullName(person)}</dd></div>
+            <div><dt>{t('admin.status')}</dt><dd><Status person={person} /></dd></div>
             <div><dt>{t('admin.balance')}</dt><dd className="members__sum" data-minus={person.balance < 0 || undefined}><DollarSign currency={person.currency} />{balance}</dd></div>
             <div><dt>{t('admin.seen')}</dt><dd>{moment(person.seenAt || person.joinedAt)}</dd></div>
             <div><dt>{t('admin.joined')}</dt><dd>{moment(person.joinedAt)}</dd></div>
@@ -234,7 +239,7 @@ function Report({ data, page, turned, stale, onChange, onPage }: {
   const units = (value: number, unit: string, digits = 0) =>
     new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: digits }).format(value);
   const ratesOld = ratesAreOld(ratesDate);
-  const icon = { size: 18, 'aria-hidden': true } as const;
+  const icon = { size: 20, 'aria-hidden': true } as const;
 
   return (
     <div className="admin" data-stale={stale || undefined}>
@@ -245,7 +250,7 @@ function Report({ data, page, turned, stale, onChange, onPage }: {
       </ul>
 
       <section ref={card} className="card members">
-        <h2>{t('admin.members')}</h2>
+        <h2>{t('admin.members')}<span className="members__status" aria-hidden="true">{t('admin.status')}</span></h2>
         <ul key={first} data-turned={turned || undefined}>
           {list.map((person, i) => {
             const at = person.seenAt || person.joinedAt;
@@ -253,8 +258,11 @@ function Report({ data, page, turned, stale, onChange, onPage }: {
               <li key={person.id} style={{ '--i': i } as object}>
                 <button type="button" onClick={() => setChosen(person)}>
                   <Avatar user={person} />
-                  <span className="members__who"><strong><FullName person={person} /></strong> <span><Clock size={16} aria-hidden="true" /><span className="sr-only">{t('admin.seen')} </span>{moment(at)}</span></span>
-                  <span className="members__sum" data-minus={person.balance < 0 || undefined}><DollarSign currency={person.currency} /><span className="sr-only">{t('admin.balance')} </span>{balance(person.balance, person.currency)}</span>
+                  <span className="members__who"><strong>{fullName(person)}</strong> <span><Clock size={16} aria-hidden="true" /><span className="sr-only">{t('admin.seen')} </span>{moment(at)}</span></span>
+                  <span className="members__side">
+                    <Status person={person} />
+                    <span className="members__sum" data-minus={person.balance < 0 || undefined}><DollarSign currency={person.currency} /><span className="sr-only">{t('admin.balance')} </span>{balance(person.balance, person.currency)}</span>
+                  </span>
                   <ChevronRight size={16} aria-hidden="true" />
                 </button>
               </li>

@@ -33,7 +33,7 @@ function scrollsTo(side: 1 | -1, target: Element, page: Element) {
 }
 
 /** What is already on the screen must not come in once more. */
-function arrive(element: Element) {
+export function arrive(element: Element) {
   for (const animation of element.getAnimations({ subtree: true })) {
     if (animation.effect?.getComputedTiming().endTime !== Infinity) animation.finish();
   }
@@ -73,6 +73,17 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
     };
     /** Lights the icon of a page in the bar before that page is open; without one the open page has the light. */
     const light = (at = -1) => document.querySelectorAll('.dock__link').forEach((link, index) => link.toggleAttribute('data-over', index === at));
+    /** The capsule of the bar goes along with the page, as far as the page has come. Without a page it is free and glides to its place. */
+    const pull = (next?: string) => {
+      const dock = document.querySelector<HTMLElement>('.dock');
+      if (!dock) return;
+      const { pages, path } = latest.current;
+      // The plus takes the third of the five places.
+      const slot = (page: string) => pages.indexOf(page) + (pages.indexOf(page) > 1 ? 1 : 0);
+      dock.toggleAttribute('data-pulled', Boolean(next));
+      if (next) dock.style.setProperty('--at', String(slot(path) + (slot(next) - slot(path)) * Math.min(Math.abs(x) / width, 1)));
+      else dock.style.removeProperty('--at');
+    };
     const pageAt = (side: 1 | -1) => {
       const { pages, path } = latest.current;
       return pages[pages.indexOf(path) + side];
@@ -151,7 +162,7 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
         latest.current.show(beside, false);
       }
       // Without a page at that side it only gives in a little.
-      if (!calm.matches) place(next ? x : x * 0.2);
+      if (!calm.matches) { place(next ? x : x * 0.2); pull(next); }
     };
 
     const release = (open: boolean, speed = 0) => {
@@ -175,6 +186,7 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
         if (!next) beside = null;
       }
       // The icon and the title change together with the page.
+      pull();
       if (next) {
         light(latest.current.pages.indexOf(next));
         latest.current.coming(next);

@@ -22,3 +22,8 @@ END;
 CREATE TRIGGER IF NOT EXISTS test_slow_verify AFTER UPDATE OF verify_until ON users WHEN NEW.email LIKE 'slow-%' AND NEW.verify_until > 1 BEGIN
   UPDATE users SET verify_until = 1 WHERE id = NEW.id;
 END;
+
+-- Most tests are not about confirming, so their accounts are confirmed as soon as they are made. "new-" is a real new account, "old-" one made before codes.
+CREATE TRIGGER IF NOT EXISTS test_trusted AFTER INSERT ON users WHEN NEW.email NOT LIKE 'new-%' BEGIN
+  UPDATE users SET must_verify = 0, verified_at = CASE WHEN NEW.email LIKE 'old-%' OR NEW.email LIKE 'slow-%' OR NEW.email LIKE 'bounce-%' THEN 0 ELSE 1 END WHERE id = NEW.id;
+END;

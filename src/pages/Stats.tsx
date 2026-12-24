@@ -1,5 +1,6 @@
-import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, Download, Wallet } from 'lucide-react';
+import { FileDown, Wallet } from 'lucide-react';
 import { useState } from 'react';
+import { ExpenseIcon, IncomeIcon, StatsIcon } from '../components/icons';
 import { NEEDS } from '../../shared/categories';
 import { addDays, dayGridRange, daysBetween, periodOf, periodRange, rangeKey, shiftPeriod } from '../../shared/dates';
 import type { PeriodView, Summary, TransactionType } from '../../shared/types';
@@ -167,7 +168,7 @@ function Pace({ data, now, onOpen }: { data: Summary; now: string; onOpen: (mont
           <p className="pace__sum" style={{ '--length': format.money(spent).length } as object}><Count id="pace" text={format.number(spent)} /> <small>{format.unit}</small></p>
           {view !== 'range' && answer}
           {chart ? <Columns key={view === 'month' ? chart.columns[0]!.label : period} label={t('overview.pace')} name={t('nav.expenses')} columns={chart.columns} lit={chart.lit} format={format} onOpen={onOpen} /> : <div className="chart" />}
-          <p className="pace__average">{t(view === 'year' ? 'overview.averageMonth' : 'overview.averageDay', { sum: `${format.rounded(lastSlot ? spent / lastSlot : 0)}\u00a0${format.unit}` })}</p>
+          <p className="pace__average"><Amount text={t(view === 'year' ? 'overview.averageMonth' : 'overview.averageDay', { sum: `${format.rounded(lastSlot ? spent / lastSlot : 0)}\u00a0${format.unit}` })} /></p>
         </>
       )}
     </section>
@@ -204,7 +205,7 @@ function SaveStats({ data }: { data: Summary }) {
   return (
     <>
       <button type="button" className="filters__save" aria-label={t('export.open')} title={t('export.open')} onClick={() => setOpen(true)}>
-        <Download size={20} aria-hidden="true" />
+        <FileDown size={20} aria-hidden="true" />
       </button>
       {open && <ExportSheet title={t('export.stats')} about={format.period(view, period)} make={make} onClose={() => setOpen(false)} />}
     </>
@@ -238,7 +239,7 @@ export function Stats() {
   return (
     <>
       <header className="page-head page-head--icon">
-        <ChartNoAxesColumn className="stat__icon" data-tone="stats" size={40} aria-hidden="true" />
+        <StatsIcon className="stat__icon" data-tone="stats" size={40} aria-hidden="true" />
         <h1>{t('nav.stats')}</h1>
       </header>
       <div className="period">
@@ -273,7 +274,7 @@ function Report({ data, stale, now, onOpen }: { data: Summary; stale: boolean; n
     <div className="grid" data-stale={stale || undefined}>
       <div className="stats">
         {(['income', 'expense'] as const).map((type) => {
-          const Icon = type === 'income' ? ArrowDownLeft : ArrowUpRight;
+          const Icon = type === 'income' ? IncomeIcon : ExpenseIcon;
           const difference = change(type);
           return (
             <Stat key={type} label={t(type === 'income' ? 'nav.income' : 'nav.expenses')} value={data.current[type]} tone={type}

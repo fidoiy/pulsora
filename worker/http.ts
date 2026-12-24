@@ -25,6 +25,8 @@ export const requireUser: MiddlewareHandler<AppEnv> = async (c, next) => {
     clearCookie(c);
     return fail(c, 401, 'signed_out');
   }
+  // A new account can only confirm its email.
+  if (session.user.locked && !c.req.path.startsWith('/api/me/verify')) return fail(c, 403, 'unverified');
   c.set('user', session.user);
   c.set('tokenHash', session.tokenHash);
   await next();

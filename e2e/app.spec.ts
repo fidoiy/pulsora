@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { periodOf, shiftPeriod, toDateString } from '../shared/dates';
-import { codeOf, freshEmail, newPage, PASSWORD, register, signIn } from './helpers';
+import { codeOf, freshEmail, newPage, ORIGIN, PASSWORD, register, signIn } from './helpers';
 
 const problems = new WeakMap<Page, string[]>();
 test.beforeEach(({ page }) => {
@@ -72,13 +72,14 @@ test('a full life of an account', async ({ page, browser }) => {
   await noSideScroll(page);
 
   await add(page, 'Income', '8500000', 'Salary', 'December salary');
-  await expect(page.getByText('8,500,000 söm').first()).toBeVisible();
+  await expect(page.getByText('8,500,000 sum').first()).toBeVisible();
   await add(page, 'Expense', '1250000', 'Groceries', 'Bazaar');
   await add(page, 'Expense', '45000', 'Cafes');
-  await expect(page.locator('.balance__value')).toHaveText('7,205,000söm');
-  await expect(page.locator('.balance__month strong')).toHaveText(['+8,500,000', '−1,295,000']);
+  await expect(page.locator('.balance__value')).toHaveText('7.2Mln');
+  await expect(page.locator('.balance__exact')).toHaveText('7,205,000\u00a0sum');
+  await expect(page.locator('.balance__month strong')).toHaveText(['+8.5\u00a0Mln', '−1.29\u00a0Mln']);
   await go(page, 'Stats');
-  await expect(page.locator('.stat .figure')).toHaveText(['8,500,000 söm', '1,295,000 söm', '7,205,000 söm']);
+  await expect(page.locator('.stat .figure')).toHaveText(['8,500,000 sum', '1,295,000 sum', '7,205,000 sum']);
   await expect(page.getByText('85% of your income')).toBeVisible();
   await expect(page.locator('.split__names')).toHaveText('Groceries 15%Cafes <1%');
   await noSideScroll(page);
@@ -87,14 +88,14 @@ test('a full life of an account', async ({ page, browser }) => {
   await go(page, 'Expenses');
   await expect(page.getByText('2 records')).toBeVisible();
   await page.getByRole('button', { name: /Details: .*Bazaar/ }).click();
-  await expect(sheet(page).getByText('−1,250,000 söm')).toBeVisible();
+  await expect(sheet(page).getByText('−1,250,000 sum')).toBeVisible();
   await expect(sheet(page).getByRole('definition').filter({ hasText: 'Groceries' })).toBeVisible();
   await expect(sheet(page).getByLabel('Amount')).toHaveCount(0);
   await sheet(page).getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(sheet(page).getByLabel('Amount')).toHaveValue('1,250,000');
   await sheet(page).getByLabel('Amount').fill('1000000');
   await sheet(page).getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('.page-head__total')).toContainText('1,045,000 söm');
+  await expect(page.locator('.page-head__total')).toContainText('1,045,000 sum');
   await noSideScroll(page);
 
   // Delete, after thinking twice
@@ -109,16 +110,17 @@ test('a full life of an account', async ({ page, browser }) => {
   await edit(page, /Details: .*December salary/);
   await sheet(page).getByLabel('Amount').fill('9000000');
   await sheet(page).getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('.page-head__total')).toContainText('9,000,000 söm');
+  await expect(page.locator('.page-head__total')).toContainText('9,000,000 sum');
+  await expect(page.locator('.page-head__total .figure')).toHaveText('9 Mln');
   await go(page, 'Overview');
-  await expect(page.locator('.balance__value')).toHaveText('8,000,000söm');
+  await expect(page.locator('.balance__exact')).toHaveText('8,000,000\u00a0sum');
 
   // Survives a reload, and is there on another device
   await page.reload();
-  await expect(page.locator('.balance__value')).toHaveText('8,000,000söm');
+  await expect(page.locator('.balance__exact')).toHaveText('8,000,000\u00a0sum');
   const other = await newPage(browser);
   await signIn(other, email);
-  await expect(other.locator('.balance__value')).toHaveText('8,000,000söm');
+  await expect(other.locator('.balance__exact')).toHaveText('8,000,000\u00a0sum');
   await other.context().close();
 
   // Sign out: the data is gone from the screen, also after going back
@@ -131,7 +133,7 @@ test('a full life of an account', async ({ page, browser }) => {
 
   // Somebody else on the same device starts from zero
   await register(page);
-  await expect(page.locator('.balance__value')).toHaveText('0söm');
+  await expect(page.locator('.balance__value')).toHaveText('0sum');
 });
 
 test('month and year switch, the chart and the grid of days', async ({ page }) => {
@@ -143,20 +145,20 @@ test('month and year switch, the chart and the grid of days', async ({ page }) =
   await add(page, 'Expense', '300000', 'Transport');
   await go(page, 'Stats');
   const figures = page.locator('.stat .figure');
-  await expect(figures).toHaveText(['0 söm', '300,000 söm', '300,000 söm']);
+  await expect(figures).toHaveText(['0 sum', '300,000 sum', '300,000 sum']);
   await expect(page.getByText('Overspent')).toBeVisible();
 
   await page.getByRole('button', { name: /^Pick a month/ }).click();
   if (lastMonth.slice(0, 4) !== now.slice(0, 4)) await page.getByRole('button', { name: 'Previous year' }).click();
   const name = new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric' }).format(new Date(`${lastMonth}-01T12:00:00`));
   await page.getByRole('dialog').getByRole('button', { name }).click();
-  await expect(figures).toHaveText(['5,000,000 söm', '700,000 söm', '4,300,000 söm']);
+  await expect(figures).toHaveText(['5,000,000 sum', '700,000 sum', '4,300,000 sum']);
   await page.getByRole('button', { name: 'Back to now' }).click();
-  await expect(figures.nth(1)).toHaveText('300,000 söm');
+  await expect(figures.nth(1)).toHaveText('300,000 sum');
 
   await page.getByRole('radio', { name: 'Year' }).check();
   const sameYear = lastMonth.slice(0, 4) === now.slice(0, 4);
-  await expect(figures.nth(1)).toHaveText(sameYear ? '1,000,000 söm' : '300,000 söm');
+  await expect(figures.nth(1)).toHaveText(sameYear ? '1,000,000 sum' : '300,000 sum');
 
   // The keyboard reads the chart and the grid of days
   const chart = page.getByRole('group', { name: 'Spending pace' });
@@ -165,7 +167,7 @@ test('month and year switch, the chart and the grid of days', async ({ page }) =
   await expect(chart.getByText('January')).toBeVisible();
   await page.getByRole('group', { name: /Spending day by day/ }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.locator('.daygrid__foot')).toContainText('Today: 300,000 söm');
+  await expect(page.locator('.daygrid__foot')).toContainText('Today: 300,000 sum');
 });
 
 test('own categories, filters and search', async ({ page }) => {
@@ -215,7 +217,7 @@ test('own categories, filters and search', async ({ page }) => {
   await go(page, 'Expenses');
   await page.getByLabel('Search notes and categories').fill('pet');
   await expect(page.locator('.record')).toHaveCount(1);
-  await expect(page.locator('.page-head__total')).toContainText('90,000 söm');
+  await expect(page.locator('.page-head__total')).toContainText('90,000 sum');
   await page.getByLabel('Search notes and categories').fill('nothing like this');
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page.locator('.record')).toHaveCount(2);
@@ -241,7 +243,8 @@ test('forms explain mistakes', async ({ page }) => {
   await expect(page.getByText('Enter a name.')).toBeVisible();
   await expect(page.getByText('Enter an email like name@example.com.')).toBeVisible();
   await expect(page.getByText('Use at least 8 characters.')).toBeVisible();
-  const email = await register(page);
+  // Not confirmed: a confirmed account has a copy on the device and would keep the record there instead of explaining.
+  const email = await register(page, `old-${freshEmail()}`);
 
   await openAdd(page);
   await sheet(page).getByRole('button', { name: 'Add expense' }).click();
@@ -258,7 +261,7 @@ test('forms explain mistakes', async ({ page }) => {
   await sheet(page).getByRole('button', { name: 'Add expense' }).click();
   await expect(sheet(page)).toBeHidden();
 
-  await expect(page.locator('.balance__value')).toHaveText('−1,250,000söm');
+  await expect(page.locator('.balance__exact')).toHaveText('−1,250,000\u00a0sum');
   await expect(page.locator('.record')).toHaveCount(1);
   await openAdd(page);
   await sheet(page).getByLabel('Amount').fill('5000');
@@ -400,14 +403,20 @@ test('the balance can be covered', async ({ page }) => {
   await register(page);
   await add(page, 'Income', '750000', 'Salary');
   const value = page.locator('.balance__value');
-  await expect(value).toHaveText('750,000söm');
+  await expect(value).toHaveText('750,000sum');
   await page.getByRole('button', { name: 'Hide balance' }).click();
   await expect(value).toHaveText('hidden');
   await expect(page.locator('.balance')).not.toContainText('750,000');
   await page.reload();
   await expect(value).toHaveText('hidden');
   await page.getByRole('button', { name: 'Show balance' }).click();
-  await expect(value).toHaveText('750,000söm');
+  await expect(value).toHaveText('750,000sum');
+  // From a million on there is an exact sum below, and it goes away completely.
+  await add(page, 'Income', '750000', 'Salary');
+  const exact = page.locator('.balance__exact');
+  await expect(exact).toContainText('1,500,000');
+  await page.getByRole('button', { name: 'Hide balance' }).click();
+  await expect(exact).toHaveCount(0);
 });
 
 test('an unknown address leads back', async ({ page }) => {
@@ -427,10 +436,10 @@ test('another currency: the rate, every sum, the way back, and a second device',
   await add(page, 'Income', '12000000', 'Salary');
   await add(page, 'Expense', '50000.33', 'Groceries', 'Bazaar');
   const value = page.locator('.balance__value');
-  await expect(value).toHaveText('11,949,999.67söm');
+  await expect(page.locator('.balance__exact')).toHaveText('11,949,999.67\u00a0sum');
   const other = await newPage(browser);
   await signIn(other, email);
-  await expect(other.locator('.balance__value')).toHaveText('11,949,999.67söm');
+  await expect(other.locator('.balance__exact')).toHaveText('11,949,999.67\u00a0sum');
 
   const choose = async (code: string) => {
     await go(page, 'Settings');
@@ -458,7 +467,7 @@ test('another currency: the rate, every sum, the way back, and a second device',
   await sheet(page).getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Now in UZS')).toBeVisible();
   await go(page, 'Overview');
-  await expect(value).toHaveText('11,949,999.67söm');
+  await expect(page.locator('.balance__exact')).toHaveText('11,949,999.67\u00a0sum');
 });
 
 test('without exchange rates nothing changes', async ({ page }) => {
@@ -526,10 +535,10 @@ test('the balance changes only after a warning, and a card gets a place of its o
   await expect(sheet(page).getByRole('heading', { name: 'Change the balance?' })).toBeVisible();
   await noSideScroll(page);
   await sheet(page).getByRole('button', { name: 'Cancel' }).click();
-  await expect(value).toHaveText('0söm');
+  await expect(value).toHaveText('0sum');
   await sheet(page).getByRole('button', { name: 'Continue' }).click();
   await sheet(page).getByRole('button', { name: 'Confirm change' }).click();
-  await expect(value).toHaveText('2,000,000söm');
+  await expect(page.locator('.balance__exact')).toHaveText('2,000,000\u00a0sum');
 
   await page.getByRole('button', { name: 'Add card' }).click();
   await sheet(page).getByRole('radio', { name: 'Uzum Visa' }).check({ force: true });
@@ -537,18 +546,35 @@ test('the balance changes only after a warning, and a card gets a place of its o
   await sheet(page).getByRole('button', { name: 'Add card' }).click();
   // A new card changes nothing that was there: no warning.
   await expect(sheet(page)).toHaveCount(0);
-  await expect(value).toHaveText('2,500,000söm');
+  await expect(page.locator('.balance__exact')).toHaveText('2,500,000\u00a0sum');
   await expect(page.locator('.wallets [data-wallet="uzum"]')).toContainText('500,000');
 
   await page.locator('.wallets [data-wallet="uzum"]').click();
   // Which card it is cannot be changed here.
   await expect(sheet(page).getByRole('radio')).toHaveCount(0);
+  // The sum is only shown, and the warning comes with the pencil.
+  await expect(sheet(page)).not.toContainText('Warning!');
+  await expect(sheet(page).getByLabel('Amount')).toHaveCount(0);
+  await sheet(page).getByRole('button', { name: 'Change the sum' }).click();
   await expect(sheet(page)).toContainText('Warning!');
+  await expect(sheet(page).getByLabel('Amount')).toBeFocused();
+  await expect(sheet(page).getByLabel('Amount')).toHaveValue('500,000');
+  // Left alone, the sum is only shown again. A changed one keeps the warning.
+  await sheet(page).getByLabel('Name').click();
+  await expect(sheet(page).getByLabel('Amount')).toHaveCount(0);
+  await expect(sheet(page)).not.toContainText('Warning!');
+  await sheet(page).getByRole('button', { name: 'Change the sum' }).click();
+  await sheet(page).getByLabel('Amount').fill('700000');
+  await sheet(page).getByLabel('Name').click();
+  await expect(sheet(page).getByRole('button', { name: '700,000' })).toBeVisible();
+  await expect(sheet(page)).toContainText('Warning!');
+  await sheet(page).getByRole('button', { name: 'Change the sum' }).click();
+  await sheet(page).getByLabel('Amount').fill('500000');
   await sheet(page).getByLabel('Name').fill('Salary');
   await sheet(page).getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.wallets [data-wallet="uzum"]')).toContainText('Salary');
-  await expect(page.locator('.wallets [data-wallet="uzum"]')).toContainText('söm');
-  await expect(value).toHaveText('2,500,000söm');
+  await expect(page.locator('.wallets [data-wallet="uzum"]')).toContainText('sum');
+  await expect(page.locator('.balance__exact')).toHaveText('2,500,000\u00a0sum');
   await noSideScroll(page);
 });
 
@@ -659,16 +685,34 @@ test('many cards: a row that moves by whole cards, and the parts of a total', as
   const parts = page.locator('.total__wallets li');
   await expect(parts).toHaveCount(5);
   await expect(parts.first()).toContainText('20%');
-  const more = page.getByRole('button', { name: 'Show 3 more' });
-  if (await more.isVisible()) {
+  if (page.viewportSize()!.width <= 600) {
     await expect(parts.filter({ visible: true })).toHaveCount(2);
-    await more.click();
+    await page.getByRole('button', { name: 'Show 3 more' }).click();
     await expect(parts.filter({ visible: true })).toHaveCount(5);
     await page.getByRole('button', { name: 'Show less' }).click();
     await expect(parts.filter({ visible: true })).toHaveCount(2);
-  } else expect(page.viewportSize()!.width).toBeGreaterThan(600);
-  await page.getByRole('combobox', { name: 'Cards' }).selectOption({ label: 'Humo 2' });
+  } else {
+    const arrow = (side: string) => page.locator(`.total .row-arrow[data-side="${side}"]`);
+    await expect(page.locator('.total__more')).toBeHidden();
+    // As many columns of two as there is room for, and the last card is behind the arrow.
+    await expect(parts.nth(large ? 3 : 1)).toBeInViewport({ ratio: .9 });
+    await expect(parts.nth(4)).not.toBeInViewport();
+    for (let press = large ? 1 : 2; press; press--) { await arrow('on').click(); await page.waitForTimeout(500); }
+    await expect(parts.nth(4)).toBeInViewport({ ratio: .9 });
+    await expect(arrow('on')).not.toHaveAttribute('data-shown');
+    for (let press = large ? 1 : 2; press; press--) { await arrow('back').click(); await page.waitForTimeout(500); }
+    await expect(parts.nth(1)).toBeInViewport({ ratio: .9 });
+    await expect(arrow('back')).not.toHaveAttribute('data-shown');
+  }
+  await send(page, 'POST', '/transactions', { type: 'expense', amount: 100_000, categoryId: null, note: '', date, currency: 'UZS', wallet: 'cash' });
+  await page.reload();
+  const which = page.getByRole('combobox', { name: 'Cards' });
+  await expect(which.locator('option')).toHaveText(['All', 'Cash', 'Card']);
+  await expect(page.locator('.record')).toHaveCount(6);
+  await which.selectOption({ label: 'Cash' });
   await expect(page.locator('.record')).toHaveCount(1);
+  await which.selectOption({ label: 'Card' });
+  await expect(page.locator('.record')).toHaveCount(5);
   await noSideScroll(page);
 });
 
@@ -712,7 +756,6 @@ test('the language: picked before signing in, kept after a reload and in the acc
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Parol', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Akkaunt oçiş' }).click();
-  await page.getByRole('button', { name: 'Yopiş' }).click();
   await expect(page.getByRole('heading', { name: 'Bitta qayddan boşlang' })).toBeVisible();
 
   // Every page speaks it, without words of the other languages
@@ -747,15 +790,15 @@ test('a press on a column of the spending pace opens its month', async ({ page }
   await add(page, 'Expense', '700000', 'Groceries', '', `${lastMonth}-01`);
   await go(page, 'Stats');
   const sum = page.locator('.pace__sum');
-  await expect(sum).toHaveText('300,000 söm');
+  await expect(sum).toHaveText('300,000 sum');
   const columns = page.locator('.chart__columns > span');
   await expect(columns).toHaveCount(7);
   await columns.nth(5).click();
-  await expect(sum).toHaveText('700,000 söm');
+  await expect(sum).toHaveText('700,000 sum');
   await expect(columns.nth(5)).toHaveAttribute('data-on');
   // An empty month has nothing to open
   await columns.nth(2).click();
-  await expect(sum).toHaveText('700,000 söm');
+  await expect(sum).toHaveText('700,000 sum');
   // The same with the keyboard, back to this month
   const chart = page.getByRole('group', { name: 'Spending pace' });
   await page.mouse.move(0, 0);
@@ -763,11 +806,12 @@ test('a press on a column of the spending pace opens its month', async ({ page }
   await chart.focus();
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Enter');
-  await expect(sum).toHaveText('300,000 söm');
+  await expect(sum).toHaveText('300,000 sum');
 });
 
 test('two quick presses save one record, and a lost connection keeps what was typed', async ({ page, context }) => {
-  await register(page);
+  // Without a confirmed email nothing is kept on the device, so the form waits for the internet.
+  await register(page, `old-${freshEmail()}`);
   await openAdd(page);
   const form = sheet(page);
   await form.getByRole('radio', { name: 'Expense' }).check();
@@ -796,6 +840,18 @@ test('the settings come in without making the page longer', async ({ page }) => 
   });
   await expect(page).toHaveURL('/settings');
   expect(longer).toBeLessThanOrEqual(0);
+
+  // They leave the way they came: to the right, while the page before them comes from the left.
+  if (page.viewportSize()!.width > 860) return;
+  const [settings, first] = await page.evaluate(async () => {
+    document.querySelector<HTMLElement>('.header__back')!.click();
+    await new Promise((resolve) => setTimeout(resolve, 120));
+    return ['.main > .leaving', '.main > [data-pushed]'].map((one) => document.querySelector(one)?.getBoundingClientRect().left ?? 0);
+  });
+  expect(settings).toBeGreaterThan(20);
+  expect(first).toBeLessThan(settings!);
+  await expect(page.locator('.main > .page')).toHaveCount(1);
+  await expect(page).toHaveURL('/');
 });
 
 test('the kinds of debt stand behind one tile', async ({ page }) => {
@@ -817,8 +873,7 @@ test('money moves between cash and a card, is changed and taken back', async ({ 
   expect(await post('/wallets/cash', { balance: 100_000_000, from: 0, currency: 'UZS' })).toBe(204);
   expect(await post('/wallets/visa', { balance: 10_000, from: 0, currency: 'UZS', into: 'USD' })).toBe(204);
   await page.reload();
-  const value = page.locator('.balance__value');
-  await expect(value).toHaveText('2,200,000söm');
+  await expect(page.locator('.balance__exact')).toHaveText('2,200,000\u00a0sum');
 
   await page.locator('.wallets [data-wallet="cash"]').click();
   await sheet(page).getByRole('button', { name: 'Transfer money' }).click();
@@ -834,7 +889,7 @@ test('money moves between cash and a card, is changed and taken back', async ({ 
   await expect(page.locator('.wallets [data-wallet="cash"]')).toContainText('880,000');
   await expect(page.locator('.wallets [data-wallet="visa"]')).toContainText('$110');
   // Neither income nor an expense
-  await expect(value).toHaveText('2,200,000söm');
+  await expect(page.locator('.balance__exact')).toHaveText('2,200,000\u00a0sum');
   await expect(page.locator('.balance__month strong')).toHaveText(['+0', '−0']);
 
   const row = page.locator('.record').filter({ hasText: 'Transfer' });
@@ -852,7 +907,32 @@ test('money moves between cash and a card, is changed and taken back', async ({ 
   await expect(page.locator('.wallets [data-wallet="visa"]')).toContainText('$100');
 });
 
-test('after a failure of the server one press loads everything, and categories come back by themselves', async ({ page }) => {
+test('a page that was out of sight for long shows what has changed meanwhile, also the day', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-12-23T10:00:00') });
+  await register(page, `old-${freshEmail()}`);
+  await add(page, 'Expense', '90000', 'Groceries');
+  await expect(page.locator('.record')).toContainText('Today');
+  const look = (state: string) => page.evaluate((now) => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => now });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }, state);
+  // Another device adds one
+  await page.request.post('/api/transactions', { headers: { Origin: ORIGIN }, data: { type: 'income', amount: 500_000, categoryId: null, note: 'From the phone', date: '2026-12-23' } });
+  await look('hidden');
+  await page.clock.fastForward('01:00');
+  await look('visible');
+  await expect(page.locator('.record')).toHaveCount(1);
+  await look('hidden');
+  await page.clock.fastForward('06:00');
+  await look('visible');
+  await expect(page.locator('.record')).toHaveCount(2);
+  await look('hidden');
+  await page.clock.setSystemTime(new Date('2026-12-24T00:01:00'));
+  await look('visible');
+  await expect(page.locator('.record').first()).toContainText('Yesterday');
+});
+
+test('after a failure of the server everything comes back by itself', async ({ page }) => {
   await register(page);
   await add(page, 'Expense', '90000', 'Groceries');
   const broken = (route: import('@playwright/test').Route) => route.fulfill({ status: 500, json: { error: 'server_error' } });
@@ -861,8 +941,8 @@ test('after a failure of the server one press loads everything, and categories c
   await page.reload();
   await expect(page.getByText('Something broke on our side')).toBeVisible();
   await page.unroute(data);
-  await page.getByRole('button', { name: 'Try again' }).click();
-  await expect(page.locator('.balance__value')).toHaveText('−90,000söm');
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
+  await expect(page.locator('.balance__value')).toHaveText('−90,000sum', { timeout: 15_000 });
   await expect(page.locator('.record')).toContainText('Groceries');
 
   // The page itself has loaded, so nothing on it asks for a press
@@ -873,15 +953,22 @@ test('after a failure of the server one press loads everything, and categories c
   await expect(page.locator('.record')).toContainText('Groceries');
 });
 
-test('the email is confirmed from the settings, and a badge stands by the name', async ({ page }) => {
-  const email = await register(page);
-  await go(page, 'Settings');
+test('the email is confirmed from the account, and a badge stands by the name', async ({ page }) => {
+  const email = await register(page, `old-${freshEmail()}`);
+  // It is asked for from above each time the app opens
+  const card = page.getByRole('complementary', { name: 'Confirm your account' });
+  await card.getByRole('button').focus();
+  await page.keyboard.press('Escape');
+  await expect(card).toHaveCount(0);
+  await page.goto('/account');
+  await card.getByRole('button', { name: 'Confirm your account' }).click();
+  await sheet(page).getByRole('button', { name: 'Later' }).click();
   await expect(page.getByRole('img', { name: 'Account confirmed' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Confirm your account' }).click();
   await sheet(page).getByRole('button', { name: 'Send the code' }).click();
   const field = sheet(page).getByLabel('Code from the email');
   await field.fill('12');
-  await sheet(page).getByRole('button', { name: 'Confirm', exact: true }).click();
+  await field.press('Enter');
   await expect(sheet(page).getByText('Enter the 6 numbers from the email.')).toBeVisible();
   await noSideScroll(page);
   const code = await codeOf(email);
@@ -889,6 +976,151 @@ test('the email is confirmed from the settings, and a badge stands by the name',
   await expect(sheet(page)).toBeHidden();
   await expect(page.locator('main').getByRole('img', { name: 'Account confirmed' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirm your account' })).toHaveCount(0);
-  await page.goto('/account');
+  await page.goto('/settings');
   await expect(page.locator('main').getByRole('img', { name: 'Account confirmed' })).toBeVisible();
+});
+
+test('a new account opens only with the code, and a wrong email can be corrected', async ({ page }) => {
+  const [wrong, email] = [`new-${freshEmail()}`, `new-${freshEmail()}`];
+  await page.goto('/register');
+  await page.getByLabel('First name').fill('Aziza');
+  await page.getByLabel('Email').fill(wrong);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(sheet(page).getByText(wrong)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await sheet(page).getByRole('button', { name: 'Other email' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await page.getByRole('textbox', { name: 'Email', exact: true }).fill(email);
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(sheet(page).getByLabel('Code from the email')).toBeVisible();
+  // No address gets around it
+  await page.goto('/income');
+  await sheet(page).getByRole('button', { name: 'Send the code' }).click();
+  await expect(sheet(page).getByLabel('Code from the email')).toBeVisible();
+  await sheet(page).getByLabel('Code from the email').fill(await codeOf(email));
+  await expect(page.locator('main h1').first()).toHaveText('Income');
+  await expect(page.getByRole('complementary', { name: 'Confirm your account' })).toHaveCount(0);
+});
+
+test('on a phone the window for a record grows out of the plus', async ({ page }) => {
+  await register(page);
+  const plus = page.locator('.dock__add');
+  test.skip(!(await plus.isVisible()), 'the bar is only on phones and tablets');
+  await plus.click();
+  await expect(sheet(page)).toHaveAttribute('data-from', '');
+  await sheet(page).getByRole('button', { name: 'Close' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(plus).toBeFocused();
+});
+
+/** Whether there is a copy on the device, and how many changes wait there */
+const onDevice = (page: Page) => page.evaluate(() => new Promise<[boolean, number] | null>((resolve) => {
+  const open = indexedDB.open('pulsora');
+  // The app makes it, not the test.
+  open.onupgradeneeded = () => open.transaction!.abort();
+  open.onerror = () => resolve(null);
+  open.onsuccess = () => {
+    const stores = open.result.transaction(['kept', 'queue']);
+    const [kept, queue] = [stores.objectStore('kept').count('copy'), stores.objectStore('queue').count()];
+    stores.oncomplete = () => { open.result.close(); resolve([kept.result > 0, queue.result]); };
+  };
+}));
+
+test.describe(() => {
+  test.use({ serviceWorkers: 'allow' });
+  test('without the internet a confirmed person sees everything and adds records, which are sent later', async ({ page, context, browserName }) => {
+    await register(page);
+    await add(page, 'Income', '500000', 'Salary');
+    await expect.poll(() => onDevice(page)).toEqual([true, 0]);
+    await add(page, 'Expense', '20000', 'Groceries');
+    await expect(page.locator('.balance__value')).toHaveText('480,000sum');
+    await page.evaluate(() => navigator.serviceWorker.ready);
+
+    await context.setOffline(true);
+    const note = page.locator('.offline-note');
+    await expect(note).toContainText('No connection');
+    // The driver of Safari cannot open a page without the network, not even one kept by a service worker.
+    if (browserName !== 'webkit') {
+      await page.goto('/');
+      await expect(page.locator('.record')).toHaveCount(2);
+    }
+    await openAdd(page);
+    const form = sheet(page);
+    await form.getByRole('radio', { name: 'Expense' }).check();
+    await form.getByLabel('Amount').fill('30000');
+    await form.getByRole('radio', { name: 'Transport' }).check();
+    await form.getByRole('button', { name: 'Add expense' }).click();
+    await expect(form).toBeHidden();
+    await expect(page.locator('.balance__value')).toHaveText('450,000sum');
+    await expect(note).toContainText('Waiting to be sent: 1');
+    await edit(page, /Groceries/);
+    await form.getByLabel('Amount').fill('50000');
+    await form.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('.balance__value')).toHaveText('420,000sum');
+    await expect(note).toContainText('Waiting to be sent: 2');
+    // Other pages count too, also those never opened before. The bar went away while the page was scrolled to the record.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await go(page, 'Expenses');
+    await expect(page.locator('.record')).toHaveCount(2);
+    await go(page, 'Stats');
+    await expect(page.getByText('No connection. Check')).toHaveCount(0);
+
+    await context.setOffline(false);
+    // Firefox does not say here that the internet is back, so the app finds out itself.
+    await expect(note).toBeEmpty({ timeout: 15_000 });
+    const { items } = await page.evaluate(() => fetch('/api/transactions').then((response) => response.json()));
+    expect(items.map(({ amount }: { amount: number }) => amount).sort()).toEqual([3000000, 5000000, 50000000]);
+    await page.goto('/');
+    await expect(page.locator('.balance__value')).toHaveText('420,000sum');
+  });
+});
+
+test('a record made without the internet survives a card deleted elsewhere, and what cannot be saved is shown', async ({ page, context }) => {
+  // The copy is made only when the card is there.
+  await page.route('**/api/copy', (route) => route.abort());
+  await register(page);
+  const call = (method: string, path: string, body?: object) => context.request.fetch(`/api${path}`, { method, data: method === 'GET' ? undefined : body ?? {}, headers: { Origin: new URL(page.url()).origin } });
+  expect((await call('PUT', '/wallets/humo', { balance: 10000000, from: 0, currency: 'UZS' })).ok()).toBe(true);
+  await page.unroute('**/api/copy');
+  await page.reload();
+  await add(page, 'Expense', '1000', 'Groceries', 'old one');
+  await expect.poll(() => onDevice(page)).toEqual([true, 0]);
+  const { items: [old] } = await (await call('GET', '/transactions')).json();
+
+  // The page loses the server, the other device does not.
+  await page.route('**/api/**', (route) => route.abort());
+  await openAdd(page);
+  const form = sheet(page);
+  await form.getByRole('radio', { name: 'Expense' }).check();
+  await form.getByLabel('Amount').fill('7000');
+  await form.getByRole('radio', { name: 'Humo' }).check();
+  await form.getByRole('button', { name: 'Add expense' }).click();
+  await expect(form).toBeHidden();
+  await edit(page, /old one/);
+  await form.getByLabel('Amount').fill('2000');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.offline-note')).toContainText('Waiting to be sent: 2');
+  expect((await call('DELETE', '/wallets/humo')).ok()).toBe(true);
+  expect((await call('DELETE', `/transactions/${old.id}`)).ok()).toBe(true);
+
+  await page.unroute('**/api/**');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(sheet(page)).toContainText('Not saved');
+  await expect(sheet(page)).toContainText('2,000 sum');
+  await sheet(page).getByRole('button', { name: 'Got it' }).click();
+  await expect(sheet(page)).toBeHidden();
+  const { items } = await (await call('GET', '/transactions')).json();
+  expect(items).toMatchObject([{ amount: 700000, wallet: 'cash' }]);
+});
+
+test('signing out leaves nothing of the person on the device', async ({ page }) => {
+  await register(page);
+  await expect.poll(() => onDevice(page)).toEqual([true, 0]);
+  await go(page, 'Settings');
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
+  await expect.poll(() => onDevice(page)).toEqual([false, 0]);
+  expect(await page.evaluate(() => localStorage.getItem('kept-for'))).toBeNull();
 });

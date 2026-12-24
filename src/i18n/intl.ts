@@ -16,6 +16,9 @@ const RU_MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', '
 /** How a thousand, a million, a billion and a trillion are shortened; English does it by itself. */
 const SHORT: Record<string, string[]> = { ru: ['тыс.', 'млн', 'млрд', 'трлн'], uz: ['ming', 'mln', 'mlrd', 'trln'] };
 
+/** The same from a million on, for the balance in large type */
+const LARGE: Record<string, string[]> = { en: ['Mln', 'Bln', 'Trln'], ru: ['Млн', 'Млрд', 'Трлн'], uz: ['Mln', 'Mlrd', 'Trln'] };
+
 /** The way digits are written in every language */
 export const DIGITS = 'en';
 
@@ -82,6 +85,18 @@ export function compactNumber(locale: string): (value: number) => string {
     // 999,960 is already a million once it is rounded.
     while (step < words.length && Math.round(size * 10) / 10 >= 1000) { size /= 1000; step++; }
     return `${digits.format(value < 0 ? -size : size)}${step ? `\u00a0${words[step - 1]}` : ''}`;
+  };
+}
+
+/** A million and more as "1.25" and "Mln". What does not fit is cut off, not rounded, so it never shows more than there is. Smaller sums have no short form. */
+export function largeNumber(locale: string): (value: number) => { number: string; word: string } | null {
+  const words = LARGE[locale] ?? LARGE.en!;
+  const digits = new Intl.NumberFormat(DIGITS, { maximumFractionDigits: 2 });
+  return (value) => {
+    const size = Math.abs(value);
+    if (size < 1e6) return null;
+    const step = size < 1e9 ? 0 : size < 1e12 ? 1 : 2;
+    return { number: digits.format(Math.floor(size / 10 ** (step * 3 + 4)) / 100), word: words[step]! };
   };
 }
 

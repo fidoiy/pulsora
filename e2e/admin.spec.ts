@@ -153,7 +153,7 @@ test('the admin panel in the browser: a person, a code for a forgotten password,
   await other.getByLabel('One-time code').fill(code.toLowerCase());
   await other.getByLabel('New password', { exact: true }).fill('a new password 9');
   await other.getByRole('button', { name: 'Save and sign in' }).click();
-  await expect(other.locator('.balance__value')).toHaveText('0söm');
+  await expect(other.locator('.balance__value')).toHaveText('0sum');
   await other.context().close();
 
   await row.click();

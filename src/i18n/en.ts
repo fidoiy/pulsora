@@ -11,6 +11,12 @@ export const en = {
     points: 'Income and expenses with categories. Statistics by month, year or any dates. Ten currencies at official rates.',
     registerDescription: 'Create a free account and start. All you need is a name, an email and a password.',
   },
+  offline: {
+    waiting: 'Waiting to be sent: {count}',
+    refused: 'Not saved',
+    refusedText: 'These changes were made without the internet, but could not be saved: the record or its card was changed on another device. Enter them again if you need them.',
+    understood: 'Got it',
+  },
   nav: {
     main: 'Main',
     menu: 'Names in the menu',
@@ -117,6 +123,7 @@ export const en = {
     onCard: 'On the card',
     saved: 'Card saved',
     changeTotal: 'Change balance',
+    editSum: 'Change the sum',
     sum: 'How much is there now?',
     sumTotal: 'How much do you have in total?',
     sumNew: 'How much is on it now?',
@@ -241,6 +248,8 @@ export const en = {
     title: 'Categories',
     lead: 'Rename, recolour or remove any of them, and add your own.',
     new: 'New category',
+    // On a small tile under a plus
+    newShort: 'New category',
     editTitle: 'Edit category',
     name: 'Name',
     icon: 'Icon',
@@ -259,11 +268,11 @@ export const en = {
     sky: 'Sky', blue: 'Blue', violet: 'Violet', pink: 'Pink', slate: 'Slate',
   },
   icons: {
-    utensils: 'cutlery', coffee: 'coffee', basket: 'basket', bag: 'bag', shirt: 'shirt', car: 'car', bus: 'bus',
-    fuel: 'fuel', plane: 'plane', home: 'home', bolt: 'lightning', phone: 'phone', wifi: 'Wi-Fi', heart: 'heart',
+    utensils: 'cutlery', coffee: 'coffee', basket: 'cart', bag: 'bag', shirt: 'shirt', car: 'car', bus: 'bus',
+    fuel: 'fuel', plane: 'plane', home: 'home', bolt: 'plug', phone: 'phone', wifi: 'Wi-Fi', heart: 'stethoscope',
     pill: 'pill', dumbbell: 'dumbbell', book: 'book', gamepad: 'gamepad', film: 'film', music: 'music', gift: 'gift',
     baby: 'baby', paw: 'paw', wrench: 'wrench', briefcase: 'briefcase', laptop: 'laptop', store: 'store', coins: 'coins',
-    bank: 'bank', chart: 'chart', receipt: 'receipt', users: 'people', handshake: 'handshake', handcoins: 'coins in a hand', dots: 'dots',
+    bank: 'bank', chart: 'chart', receipt: 'receipt', users: 'people', handshake: 'handshake', handcoins: 'coins in a hand', dots: 'shapes',
   },
   settings: {
     title: 'Settings',
@@ -322,20 +331,25 @@ export const en = {
   },
   verify: {
     title: 'Confirm your account',
-    lead: 'We will send a code to',
-    sent: 'We sent a code to',
+    please: 'Please confirm your account',
+    lead: 'The code will go to',
+    enter: 'Enter the code',
+    sent: 'The code was sent to',
     code: 'Code from the email',
-    spam: 'No email? Look in spam.',
-    again: 'Send again',
-    send: 'Send the code',
+    spam: 'No email? Check spam.',
+    again: 'New code',
+    wait: 'New code in {time}',
     confirm: 'Confirm',
+    later: 'Later',
+    other: 'Other email',
+    send: 'Send the code',
     done: 'Account confirmed',
   },
   /** The letter with the code (worker/mail.ts) */
   mail: {
     subject: '{code} is your Pulsora code',
     text: 'Your code to confirm your account:',
-    note: 'It works for 15 minutes. If you did not ask for it, ignore this email.',
+    note: 'The code works for 15 minutes. If you did not ask for it, ignore this email.',
   },
   admin: {
     title: 'Admin panel',
@@ -379,6 +393,7 @@ export const en = {
     note: 'Emails and single records are never shown here.',
     removeTitle: 'Delete this account?',
     removeText: 'The account and all its records will be erased for good.',
+    status: 'Status',
     verified: 'Confirmed',
     unverified: 'Not confirmed',
     yourPassword: 'Your password',
@@ -396,9 +411,9 @@ export const en = {
   // Words between two stars stand out; every line of a list is a point of its own.
   privacy: {
     title: 'Privacy Policy',
-    updated: 'Last updated: December 24, 2026',
+    updated: 'Last updated: December 25, 2026',
     lead: 'No ads, no trackers, and your data is **never sold**.',
-    store: 'What we keep?',
+    store: 'What do we keep?',
     storeList: [
       'Your **name, email, currency and language**.',
       'The time you joined and last used the app, and when you confirmed your email.',
@@ -407,7 +422,7 @@ export const en = {
       '**One cookie** that keeps you signed in for up to 60 days after your last visit.',
       'Your **IP address** when you sign in or register, to stop password guessing. It expires within an hour and is then cleaned up.',
     ].join('\n'),
-    storeText: 'We never ask for **card numbers or bank details**. Your theme, menu and hidden balance are remembered only in your browser. The language you picked is kept there too, and whether you are signed in, so the app opens faster.',
+    storeText: 'We never ask for **card numbers or bank details**. Your theme, menu and hidden balance are remembered only in your browser. The language you picked is kept there too, and whether you are signed in, so the app opens faster. Once your account is confirmed, **a copy of your data** and the changes not sent yet are kept on your device, so the app works without the internet. **Signing out deletes them**.',
     use: 'Who sees it?',
     useList: [
       '**Other users see nothing** of yours.',
@@ -444,7 +459,7 @@ export const en = {
   errors: {
     crashed: 'This page stopped working. Your records are safe.',
     network: 'No connection. Check the internet and try again.',
-    server_error: 'Something broke on our side. Try again in a minute.',
+    server_error: 'Something broke on our side. Try again later.',
     invalid_request: 'This could not be saved. Refresh the page and try again.',
     rates_unavailable: 'Exchange rates are not available right now. Nothing was changed. Try again later.',
     conversion_too_big: 'Some amounts are too large for this currency. Nothing was changed.',
@@ -455,6 +470,7 @@ export const en = {
     wallet_not_found: 'This card is no longer on your list. Close this window and open it again.',
     balance_changed: 'This sum was changed on another device. Close this window and open it again.',
     verify_code_shape: 'Enter the 6 numbers from the email.',
+    unverified: 'Confirm your email first.',
     wrong_verify_code: 'The code is wrong or too old.',
     mail_unavailable: 'The email could not be sent. Try again later.',
     wrong_credentials: 'Wrong email or password.',

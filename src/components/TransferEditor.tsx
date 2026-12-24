@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, NotebookPen, Pencil } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calendar, NotebookText, PencilLine } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { latestToday } from '../../shared/dates';
 import { amountToInput, convert, currencyDecimals, currencyWord, groupAmountInput, parseAmount } from '../../shared/money';
@@ -19,7 +19,7 @@ const lastDay = () => (today() > latestToday(Date.now()) ? latestToday(Date.now(
 
 /** From where, to where, how much, and what arrives in another currency. */
 function Form({ existing, start, onClose }: { existing?: Transfer; start: WalletId; onClose: () => void }) {
-  const { t, error: errorText } = useI18n();
+  const { t, locale, error: errorText } = useI18n();
   const { user } = useSession();
   const { wallets, changed, notify } = useData();
   const purses = wallets.data?.wallets ?? [];
@@ -88,7 +88,7 @@ function Form({ existing, start, onClose }: { existing?: Transfer; start: Wallet
         <WalletPicker type="expense" name="from" label={t('transfer.from')} wallets={purses} value={from} onChange={pickFrom} />
         <WalletPicker type="income" name="to" label={t('transfer.to')} wallets={purses.filter(({ id }) => id !== from)} value={to} onChange={pickTo} />
         {exchange && (
-          <Field label={t('transfer.arrives', { currency: currencyWord(into) })} name="received" value={received} inputMode="decimal" autoComplete="off" placeholder="0"
+          <Field label={t('transfer.arrives', { currency: currencyWord(into, locale) })} name="received" value={received} inputMode="decimal" autoComplete="off" placeholder="0"
             hint={t('transfer.rateHint')} error={fieldError('received')} onChange={(event) => setTyped(groupAmountInput(event.target.value, currencyDecimals(into)))} />
         )}
         <div className="editor__pair">
@@ -114,19 +114,19 @@ function Details({ transfer }: { transfer: Transfer }) {
   const end = ({ wallet, amount, currency }: TransferSide) => (
     <>
       {wallet ? walletName(t, wallet, wallets.data?.wallets.find(({ id }) => id === wallet)?.name) : t('transfer.gone')}
-      {transfer.from.currency !== transfer.to.currency && <><br />{format.moneyIn(amount, currency)}</>}
+      {transfer.from.currency !== transfer.to.currency && <><br /><Amount text={format.moneyIn(amount, currency)} /></>}
     </>
   );
   const parts: { name: string; value: ReactNode; icon: ReactNode; color: string; wide?: boolean }[] = [
     { name: t('transfer.from'), value: end(transfer.from), icon: <ArrowUpRight {...icon} />, color: 'coral' },
     { name: t('transfer.to'), value: end(transfer.to), icon: <ArrowDownLeft {...icon} />, color: 'green' },
-    { name: t('editor.date'), value: format.day(transfer.date), icon: <CalendarDays {...icon} viewBox="0 -.5 24 24" />, color: 'sky', wide: true },
+    { name: t('editor.date'), value: format.day(transfer.date), icon: <Calendar {...icon} viewBox="0 -.8 24 24" />, color: 'sky', wide: true },
   ];
-  if (transfer.note) parts.push({ name: t('editor.note'), value: transfer.note, icon: <NotebookPen {...icon} />, color: 'pink', wide: true });
+  if (transfer.note) parts.push({ name: t('editor.note'), value: transfer.note, icon: <NotebookText {...icon} />, color: 'pink', wide: true });
   return (
     <div className="details">
       <span className="details__icon" data-color="blue"><span className="tile" aria-hidden="true"><ArrowLeftRight size={24} /></span></span>
-      <p className="details__amount" style={{ '--length': amount.length } as object}><Amount text={amount} /> <span>{currencyWord(transfer.from.currency)}</span></p>
+      <p className="details__amount" style={{ '--length': amount.length } as object}><Amount text={amount} /> <span>{format.unitOf(transfer.from.currency)}</span></p>
       <dl className="parts">
         {parts.map(({ name, value, icon, color, wide }) => <div key={name} data-color={color} data-wide={wide}><dt>{icon}{name}</dt><dd>{value}</dd></div>)}
       </dl>
@@ -171,7 +171,7 @@ function Saved({ transfer, onClose }: { transfer: Transfer; onClose: () => void 
       <TrashButton label={t('common.delete')} onClick={() => setConfirming(true)} />
       {/* Without one of its cards there is nothing to change it to. */}
       {transfer.from.wallet && transfer.to.wallet && (
-        <button type="button" className="round-btn" aria-label={t('common.edit')} onClick={() => setReading(false)}><Pencil size={20} aria-hidden="true" /></button>
+        <button type="button" className="round-btn" aria-label={t('common.edit')} onClick={() => setReading(false)}><PencilLine size={20} aria-hidden="true" /></button>
       )}
     </>}>
       {reading ? <>

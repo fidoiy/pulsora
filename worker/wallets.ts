@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { isDate, latestToday } from '../shared/dates';
 import { conversionFactor, convert, CURRENCIES, MAX_AMOUNT } from '../shared/money';
-import type { Wallet } from '../shared/types';
+import type { User, Wallet } from '../shared/types';
 import { LIMITS, text } from '../shared/validation';
 import { byKind, isWallet, kindOf, type WalletId } from '../shared/wallets';
 import type { AppEnv } from './env';
@@ -23,18 +23,17 @@ export async function factorBetween(db: D1Database, from: string, to: string) {
 export const cardCurrency = async (db: D1Database, userId: string, id: WalletId) =>
   (await db.prepare('SELECT currency FROM wallets WHERE user_id = ? AND id = ?').bind(userId, id).first<{ currency: string | null }>())?.currency ?? null;
 
-wallets.get('/', async (c) => {
-  const { user } = c.var;
+export async function listWallets(db: D1Database, user: Pick<User, 'id' | 'currency'>) {
   type Own = { id: string; name: string; amount: number; originAmount: number; currency: string | null; date: string | null };
   type Used = { id: string; amount: number; count: number; usedAt: number; incomeDate: string | null; transfers: number };
-  const [own, used, cards] = await c.env.DB.batch([
-    c.env.DB.prepare('SELECT id, name, amount, origin_amount AS originAmount, currency, date FROM wallets WHERE user_id = ?').bind(user.id),
-    c.env.DB.prepare(
+  const [own, used, cards] = await db.batch([
+    db.prepare('SELECT id, name, amount, origin_amount AS originAmount, currency, date FROM wallets WHERE user_id = ?').bind(user.id),
+    db.prepare(
       `SELECT wallet AS id, SUM(${signed('amount')}) AS amount, SUM(is_record) AS count, SUM(1 - is_record) AS transfers, MAX(created_at * is_record) AS usedAt, MAX(CASE WHEN type = 'income' AND created_at > COALESCE(
          (SELECT date_set_at FROM wallets WHERE wallets.user_id = ?1 AND wallets.id = moves.wallet), 0) THEN date END) AS incomeDate
        FROM moves WHERE user_id = ?1 AND currency = ?2 GROUP BY wallet`,
     ).bind(user.id, user.currency),
-    c.env.DB.prepare(
+    db.prepare(
       `SELECT wallet AS id, SUM(${signed('wallet_amount')}) AS amount FROM moves
        WHERE user_id = ?1 AND currency = ?2 AND wallet IN (SELECT id FROM wallets WHERE user_id = ?1 AND currency IS NOT NULL) GROUP BY wallet`,
     ).bind(user.id, user.currency),
@@ -42,7 +41,7 @@ wallets.get('/', async (c) => {
   const set = new Map((own!.results as Own[]).map((row) => [row.id, row]));
   const records = new Map((used!.results as Used[]).map((row) => [row.id, row]));
   const inCard = new Map((cards!.results as { id: string; amount: number }[]).map((row) => [row.id, row.amount]));
-  const rates = [...set.values()].some(({ currency }) => currency && currency !== user.currency) ? await readRates(c.env.DB) : null;
+  const rates = [...set.values()].some(({ currency }) => currency && currency !== user.currency) ? await readRates(db) : null;
   const list: Wallet[] = [...new Set<string>(['cash', ...set.keys(), ...records.keys()])].filter(isWallet).sort(byKind).map((id) => {
     const row = set.get(id);
     const sum = (row?.amount ?? 0) + (records.get(id)?.amount ?? 0);
@@ -59,8 +58,9 @@ wallets.get('/', async (c) => {
     };
   });
   // Whether there is any transfer: somebody without records still sees them in the list.
-  return c.json({ wallets: list, transfers: [...records.values()].some((row) => row.transfers > 0) });
-});
+  return { wallets: list, transfers: [...records.values()].some((row) => row.transfers > 0) };
+}
+wallets.get('/', async (c) => c.json(await listWallets(c.env.DB, c.var.user)));
 
 /**
  * Says how much a wallet holds now, and adds the card if it is new. A card may also get a name and a currency (`into`).

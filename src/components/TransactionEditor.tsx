@@ -1,8 +1,8 @@
-import { ArrowDownLeft, ArrowUpRight, CalendarDays, Coins, NotebookPen, Pencil, Plus, Tag, WalletCards } from 'lucide-react';
+import { Calendar, Coins, NotebookText, PencilLine, Plus, Tag, WalletCards } from 'lucide-react';
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { latestToday } from '../../shared/dates';
 import { DEBTS, type Need } from '../../shared/categories';
-import { amountToInput, convert, currencyDecimals, currencyWord, parseAmount } from '../../shared/money';
+import { amountToInput, convert, currencyDecimals, parseAmount } from '../../shared/money';
 import type { Category, Transaction, TransactionType, Transfer } from '../../shared/types';
 import { checkTransaction, LIMITS } from '../../shared/validation';
 import type { WalletId } from '../../shared/wallets';
@@ -13,7 +13,7 @@ import { today, useFormat } from '../lib/format';
 import { useSession } from '../lib/session';
 import { CategoryEditor } from './CategoryEditor';
 import { DateField } from './DateField';
-import { CategoryGlyph, CategoryIcon } from './icons';
+import { CategoryGlyph, CategoryIcon, ExpenseIcon, IncomeIcon } from './icons';
 import { NEED_COLORS, NeedIcon, NeedPicker } from './NeedPicker';
 import { Amount, AmountInput, Button, Field, FormError, LoadError, Segmented, Sheet, Skeleton, TrashButton } from './ui';
 import { walletName, WalletPicker } from './Wallets';
@@ -35,23 +35,23 @@ function Details({ record }: { record: Transaction }) {
   const purse = wallets.data?.wallets.find((one) => one.id === record.wallet);
   const need = record.type === 'expense' ? record.need ?? category?.need : null;
   const icon = { size: 16, 'aria-hidden': true } as const;
-  const parts: { name: string; value: string; icon: ReactNode; color: string; wide?: boolean }[] = [
+  const parts: { name: string; value: ReactNode; icon: ReactNode; color: string; wide?: boolean }[] = [
     { name: t('editor.category'), value: category ? categoryName(category) : t('common.uncategorized'), icon: <Tag {...icon} />, color: category?.color ?? 'slate' },
-    { name: t('editor.date'), value: format.day(record.date), icon: <CalendarDays {...icon} viewBox="0 -.5 24 24" />, color: 'sky' },
+    { name: t('editor.date'), value: format.day(record.date), icon: <Calendar {...icon} viewBox="0 -.8 24 24" />, color: 'sky' },
   ];
   // Says nothing new to someone who has only cash.
   if (record.wallet !== 'cash' || (wallets.data?.wallets.length ?? 0) > 1) {
     parts.push({ name: t(record.type === 'income' ? 'wallet.received' : 'wallet.paid'), value: walletName(t, record.wallet, purse?.name), icon: <WalletCards {...icon} />, color: 'violet' });
   }
   if (purse && purse.currency !== record.currency && record.walletAmount !== null) {
-    parts.push({ name: t('wallet.onCard'), value: format.moneyIn(record.walletAmount, purse.currency), icon: <Coins {...icon} />, color: 'green' });
+    parts.push({ name: t('wallet.onCard'), value: <Amount text={format.moneyIn(record.walletAmount, purse.currency)} />, icon: <Coins {...icon} />, color: 'green' });
   }
   if (need) parts.push({ name: t('needs.short'), value: t(`needs.${need}`), icon: <NeedIcon need={need} />, color: NEED_COLORS[need] });
-  if (record.note) parts.push({ name: t('editor.note'), value: record.note, icon: <NotebookPen {...icon} />, color: 'pink', wide: true });
+  if (record.note) parts.push({ name: t('editor.note'), value: record.note, icon: <NotebookText {...icon} />, color: 'pink', wide: true });
   return (
     <div className="details">
-      <span className="details__icon" data-color={category?.color ?? 'slate'}><CategoryIcon category={category} /></span>
-      <p className="details__amount" data-type={record.type} style={{ '--length': amount.length } as object}><Amount text={amount} /> <span>{currencyWord(record.currency)}</span></p>
+      <span className="details__icon" data-color={category?.color ?? 'slate'}><CategoryIcon category={category} size={24} /></span>
+      <p className="details__amount" data-type={record.type} style={{ '--length': amount.length } as object}><Amount text={amount} /> <span>{format.unitOf(record.currency)}</span></p>
       <dl className="parts">
         {parts.map(({ name, value, icon, color, wide }) => <div key={name} data-color={color} data-wide={wide}><dt>{icon}{name}</dt><dd>{value}</dd></div>)}
       </dl>
@@ -215,7 +215,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
         <TrashButton label={t('common.delete')} disabled={busy !== null} onClick={() => setConfirming(true)} />
         {reading && (
           <button type="button" className="round-btn" aria-label={t('common.edit')} onClick={() => setReading(false)}>
-            <Pencil size={20} aria-hidden="true" />
+            <PencilLine size={20} aria-hidden="true" />
           </button>
         )}
       </>}>
@@ -232,8 +232,8 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
               value={type}
               onChange={changeType}
               options={[
-                { value: 'income', label: t('common.income'), icon: <ArrowDownLeft className="stat__icon" data-tone="income" size={16} aria-hidden="true" /> },
-                { value: 'expense', label: t('common.expense'), icon: <ArrowUpRight className="stat__icon" data-tone="expense" size={16} aria-hidden="true" /> },
+                { value: 'income', label: t('common.income'), icon: <IncomeIcon className="stat__icon" data-tone="income" size={16} aria-hidden="true" /> },
+                { value: 'expense', label: t('common.expense'), icon: <ExpenseIcon className="stat__icon" data-tone="expense" size={16} aria-hidden="true" /> },
               ]}
             />
 
@@ -248,7 +248,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
                       <button key={category.id} type="button" className="choice__box choice__edit" onClick={() => setCategoryForm({ category })}>
                         <CategoryIcon category={category} small />
                         <span className="choice__name"><span className="sr-only">{t('common.edit')}: </span>{categoryName(category)}</span>
-                        <Pencil size={16} aria-hidden="true" />
+                        <PencilLine size={16} aria-hidden="true" />
                       </button>
                     ) : (
                       <label key={category.id} className="choice">
@@ -260,9 +260,9 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
                         </span>
                       </label>
                     ))}
-                    <button type="button" className="choice__box choice__add" onClick={() => setCategoryForm({})}>
+                    <button type="button" className="choice__box choice__add" aria-label={t('categoryPage.new')} onClick={() => setCategoryForm({})}>
                       <Plus size={16} aria-hidden="true" />
-                      <span className="choice__name">{t('categoryPage.new')}</span>
+                      <span className="choice__name">{t('categoryPage.newShort')}</span>
                     </button>
                     {debts && debt && !managing && (
                       <div className="debt-pick">

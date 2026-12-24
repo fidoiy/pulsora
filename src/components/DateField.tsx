@@ -1,4 +1,4 @@
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarIcon, Check, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject, type ToggleEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { addDays, daysInMonth, isDate, periodRange, rangeKey, shiftPeriod } from '../../shared/dates';
@@ -138,7 +138,7 @@ export function PeriodPicker({ mode, value, since, max, onChange }: {
               <p aria-live="polite">{shownYear}</p>
               {years.length > 1 && ([['calendar.previousYear', 1, ChevronLeft], ['calendar.nextYear', -1, ChevronRight]] as const).map(([label, by, Icon]) => {
                 const next = years[years.indexOf(shownYear) + by];
-                return <button key={label} type="button" aria-label={t(label)} disabled={!next} onClick={() => setYear(next!)}><Icon size={16} aria-hidden="true" /></button>;
+                return <button key={label} type="button" aria-label={t(label)} disabled={!next} onClick={() => setYear(next!)}><Icon size={20} aria-hidden="true" /></button>;
               })}
             </div>
             {Array.from({ length: 12 }, (_, i) => 12 - i).map((slot) => ({ slot, key: `${shownYear}-${String(slot).padStart(2, '0')}` })).filter(({ key }) => key >= start && key <= max.slice(0, 7)).map(({ slot, key }) => (
@@ -169,7 +169,7 @@ export function PeriodPicker({ mode, value, since, max, onChange }: {
             ))}
             <button type="button" className="lengths__custom" onClick={() => setCustom(true)}>
               {t('calendar.custom')}
-              <ChevronRight size={20} aria-hidden="true" />
+              <ChevronRight size={16} aria-hidden="true" />
             </button>
           </div>
         ) : <Calendar mode={mode} value={value} min="1970-01-01" max={max} onPick={pick} />}
@@ -200,7 +200,7 @@ export function DateField({ label, value, min, max, error, onChange }: {
         trailing={supported && (
           <>
             <button type="button" className="field__action date-field__open" popoverTarget={id} aria-label={t('calendar.open')}>
-              <CalendarDays size={20} aria-hidden="true" />
+              <CalendarIcon size={20} viewBox="0 -.8 24 24" aria-hidden="true" />
             </button>
             <Popup id={id} popover={popover}>
               <Calendar mode="day" value={value} min={min} max={max} onPick={(date) => {

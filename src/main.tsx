@@ -4,6 +4,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { LINE } from './components/icons';
+import { watchDevice } from './lib/device';
 import './lib/install';
 import './styles/app.css';
 
@@ -24,6 +25,7 @@ const root = document.documentElement;
 window.addEventListener('pointerdown', () => root.setAttribute('data-pointer', ''), true);
 window.addEventListener('keydown', (event) => /^(Tab|Arrow)/.test(event.key) && root.removeAttribute('data-pointer'), true);
 
+watchDevice();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <LucideProvider strokeWidth={LINE} absoluteStrokeWidth>

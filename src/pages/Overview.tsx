@@ -1,11 +1,11 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Eye, EyeOff, Pencil, Plus, Search, X } from 'lucide-react';
+import { ArrowLeftRight, Eye, EyeOff, PencilLine, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { periodOf } from '../../shared/dates';
 import { CURRENCIES } from '../../shared/money';
 import type { Summary } from '../../shared/types';
-import { Cover } from '../components/Cover';
-import { CategoryIcon } from '../components/icons';
+import { Cover, Fold } from '../components/Cover';
+import { CategoryIcon, ExpenseIcon, IncomeIcon } from '../components/icons';
 import { useEditor } from '../components/Layout';
 import { TransactionTiles } from '../components/TransactionTiles';
 import { WalletEditor, WalletRow, type WalletTarget } from '../components/Wallets';
@@ -74,11 +74,11 @@ function Latest({ month }: { month: { period: string; income: number } }) {
           <ul className="chips" aria-label={t('nav.categories')}>
             {named.map(([name, category]) => (
               <li key={name}>
-                <button type="button" aria-pressed={text === name} onClick={() => pick(text === name ? '' : name)}><CategoryIcon category={category} />{name}</button>
+                <button type="button" aria-pressed={text === name} onClick={() => pick(text === name ? '' : name)}><CategoryIcon category={category} size={16} />{name}</button>
               </li>
             ))}
             {wallets.data?.transfers && (
-              <li><button type="button" aria-pressed={text === word} onClick={() => pick(text === word ? '' : word)}><span className="tile" data-color="blue"><ArrowLeftRight size={20} aria-hidden="true" /></span>{word}</button></li>
+              <li><button type="button" aria-pressed={text === word} onClick={() => pick(text === word ? '' : word)}><span className="tile" data-color="blue"><ArrowLeftRight size={16} aria-hidden="true" /></span>{word}</button></li>
             )}
           </ul>
         </div>
@@ -115,16 +115,24 @@ export function Overview() {
   const noRecords = !data.allTime.income && !data.allTime.expense;
   const isNew = noRecords && !balance && purses.length === 1;
   // The sign of the currency, the fraction and the word look the same.
-  const [whole = '', fraction] = format.number(Math.abs(balance)).split('.');
+  // From a million on the large sum is short, "1.25 Mln", and the exact one stands under it.
+  const large = format.large(balance);
+  const exact = format.number(Math.abs(balance));
+  const [whole = '', fraction] = large ? [large.number] : exact.split('.');
   const minus = balance < 0 ? '−' : '';
-  const { sign, word } = CURRENCIES[format.currency] ?? { word: format.currency };
+  const sign = CURRENCIES[format.currency]?.sign;
+  const unit = sign ? undefined : format.unit;
+  const word = large?.word ?? unit;
   const digits = whole.replace(/\D/g, '').length;
   // A comma takes about half the room of a digit. Covered and shown sums share one size, so nothing jumps.
   const length = Math.max(digits + (whole.length - digits) * 0.5 + (fraction ? 2.5 : 0) + (minus ? 1 : 0) + (sign ? 1.2 : 0) + (word ? word.length * 1.15 + 0.5 : 0), 7);
-  // Exact sums while both fit on one line of a phone, short ones ("+1.2B") after that.
-  const sums = [data.current.income, data.current.expense].map((sum) => format.number(sum));
-  const sum = (amount: number) => (sums.join('').length > 26 ? format.compact(amount) : format.number(amount));
-  const month = { income: `+${sum(data.current.income)}`, expense: `−${sum(data.current.expense)}` };
+  // The sums of the month are written like the balance: "+19.66 Mln".
+  const month = (type: 'income' | 'expense') => {
+    const amount = data.current[type];
+    const large = format.large(amount);
+    const signed = `${type === 'income' ? '+' : '−'}${large ? `${large.number}\u00a0${large.word}` : format.number(amount)}`;
+    return large ? <Count id={`month-${type}`} text={signed} /> : <Amount count={`month-${type}`} text={signed} />;
+  };
   const value = (
     <>
       {minus && minus}
@@ -140,11 +148,12 @@ export function Overview() {
       <section className="balance">
         <div className="balance__name">
           <h2>{t('overview.balance')}</h2>
-          <button type="button" className="balance__edit" aria-label={t('wallet.edit')} onClick={() => setWallet('total')}><Pencil size={16} aria-hidden="true" /></button>
+          <button type="button" className="balance__edit" aria-label={t('wallet.edit')} onClick={() => setWallet('total')}><PencilLine size={16} aria-hidden="true" /></button>
         </div>
         <p className="balance__value" data-hidden={hidden || undefined} style={{ '--length': length } as object}>
           <Cover hidden={hidden}>{value}</Cover>
         </p>
+        {large && <Fold hidden={hidden}><p className="balance__exact">{minus}{sign}<Amount count="balance-exact" text={exact} />{unit && `\u00a0${unit}`}</p></Fold>}
         {!isNew && (
           <div className="balance__row">
             <div className="balance__month">
@@ -152,8 +161,8 @@ export function Overview() {
               {(['income', 'expense'] as const).map((type) => (
                 <Link key={type} href={type === 'income' ? '/income' : '/expenses'}>
                   <span className="sr-only">{t(type === 'income' ? 'overview.incomeMonth' : 'overview.expenseMonth')}: </span>
-                  {type === 'income' ? <ArrowDownLeft size={16} data-type={type} aria-hidden="true" /> : <ArrowUpRight size={16} data-type={type} aria-hidden="true" />}
-                  <strong><Cover hidden={hidden}><Amount count={`month-${type}`} text={month[type]} /></Cover></strong>
+                  {type === 'income' ? <IncomeIcon size={16} data-type={type} aria-hidden="true" /> : <ExpenseIcon size={16} data-type={type} aria-hidden="true" />}
+                  <strong><Cover hidden={hidden}>{month(type)}</Cover></strong>
                 </Link>
               ))}
               <button type="button" className="balance__eye" aria-label={t(hidden ? 'overview.show' : 'overview.hide')} onClick={() => setHidden(!hidden)}>
@@ -176,8 +185,8 @@ export function Overview() {
           <h2><Words text={t('overview.welcome')} /></h2>
           <p>{t('overview.welcomeText')}</p>
           <div className="btns">
-            <Button data-type="income" onClick={() => openEditor({ type: 'income' })}><ArrowDownLeft size={16} aria-hidden="true" />{t('overview.addIncome')}</Button>
-            <Button data-type="expense" onClick={() => openEditor({ type: 'expense' })}><ArrowUpRight size={16} aria-hidden="true" />{t('overview.addExpense')}</Button>
+            <Button data-type="income" onClick={() => openEditor({ type: 'income' })}><IncomeIcon size={20} aria-hidden="true" />{t('overview.addIncome')}</Button>
+            <Button data-type="expense" onClick={() => openEditor({ type: 'expense' })}><ExpenseIcon size={20} aria-hidden="true" />{t('overview.addExpense')}</Button>
           </div>
         </section>
       ) : (

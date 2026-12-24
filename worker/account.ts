@@ -41,27 +41,30 @@ account.post('/auth/register', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
 
-  const user: User = { id: crypto.randomUUID(), email, name, lastName, photo: '', currency: DEFAULT_CURRENCY, locale: isLocale(body.locale) ? body.locale : 'en', admin: 0, verified: 0 };
+  const id = crypto.randomUUID();
   const salt = randomHex(16);
   const now = Date.now();
   const defaults = DEFAULT_CATEGORIES.map((category, position) => ({ ...category, position, id: crypto.randomUUID() }));
+  let user: User;
   try {
     // One batch is one transaction: an account never exists without its categories.
-    await c.env.DB.batch([
+    const done = await c.env.DB.batch<User>([
       c.env.DB.prepare(
-        'INSERT INTO users (id, email, name, last_name, salt, password_hash, currency, locale, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      ).bind(user.id, email, name, lastName, salt, await hashKey(salt, body.key), user.currency, user.locale, now),
+        'INSERT INTO users (id, email, name, last_name, salt, password_hash, currency, locale, created_at, must_verify) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
+      ).bind(id, email, name, lastName, salt, await hashKey(salt, body.key), DEFAULT_CURRENCY, isLocale(body.locale) ? body.locale : 'en', now),
       c.env.DB.prepare(
         `INSERT INTO categories (id, user_id, type, slug, icon, color, position, created_at, need)
          SELECT value ->> 'id', ?1, value ->> 'type', value ->> 'slug', value ->> 'icon', value ->> 'color', value ->> 'position', ?2, value ->> 'need'
          FROM json_each(?3)`,
-      ).bind(user.id, now, JSON.stringify(defaults)),
+      ).bind(id, now, JSON.stringify(defaults)),
+      c.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).bind(id),
     ]);
+    user = done[2]!.results[0]!;
   } catch (error) {
     if (isUnique(error)) return fail(c, 409, 'email_taken', 'email');
     throw error;
   }
-  await startSession(c, user.id);
+  await startSession(c, id);
   return c.json({ user }, 201);
 });
 
@@ -255,29 +258,36 @@ account.post('/me/password', async (c) => {
 /** Letters the free plan of the mail service allows in a day, with some left over. */
 const LETTERS = 90;
 
+/** The app on the computer of a developer, with no mail service: nothing is sent, so nothing is limited, and the code is always the same.
+ * An account that is open anyway stays unconfirmed, so the window can be tried again and again. Never true on the site. */
+const isWorkshop = (c: Context<AppEnv>) => !c.env.RESEND_KEY && ['localhost', '127.0.0.1'].includes(new URL(c.req.url).hostname);
+const WORKSHOP_CODE = '123456';
+
 /** Sends a code to the email of the account. A new one replaces the one before. */
 account.post('/me/verify/send', async (c) => {
   const { user } = c.var;
   if (user.verified) return c.body(null, 204);
   const db = c.env.DB;
+  const local = isWorkshop(c);
   // Somebody could register with the email of another person: that person must not get letter after letter.
-  if (!(await allowAttempt(db, `verify-send:${user.id}`, 3, 60 * MINUTE)) || !(await allowAttempt(db, `verify-send:${clientIp(c)}`, Number(c.env.REGISTER_LIMIT), 60 * MINUTE))) {
+  if (!local && (!(await allowAttempt(db, `verify-send:${user.id}`, 3, 60 * MINUTE)) || !(await allowAttempt(db, `verify-send:${clientIp(c)}`, Number(c.env.REGISTER_LIMIT), 60 * MINUTE)))) {
     return fail(c, 429, 'too_many_attempts');
   }
-  if (!(await allowAttempt(db, 'verify-letters', LETTERS, 24 * 60 * MINUTE))) return fail(c, 503, 'mail_unavailable');
-  const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0');
+  if (!local && !(await allowAttempt(db, 'verify-letters', LETTERS, 24 * 60 * MINUTE))) return fail(c, 503, 'mail_unavailable');
+  const code = local ? WORKSHOP_CODE : String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0');
   await db.prepare('UPDATE users SET verify_hash = ?, verify_until = ? WHERE id = ? AND verified_at = 0')
     .bind(await hashVerify(user.id, code), Date.now() + 15 * MINUTE, user.id).run();
-  const isLocal = ['localhost', '127.0.0.1'].includes(new URL(c.req.url).hostname);
-  return (await mailCode(c.env, user.email, code, user.locale, isLocal)) ? c.body(null, 204) : fail(c, 503, 'mail_unavailable');
+  return local || (await mailCode(c.env, user.email, code, user.locale)) ? c.body(null, 204) : fail(c, 503, 'mail_unavailable');
 });
 
 account.post('/me/verify', async (c) => {
   const { code } = await readBody(c);
-  const { id, verified } = c.var.user;
+  const { id, verified, locked } = c.var.user;
   if (verified) return c.json({ user: c.var.user });
   if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return fail(c, 400, 'verify_code_shape', 'code');
-  if (!(await allowAttempt(c.env.DB, `verify:${id}`, 5, 15 * MINUTE))) return fail(c, 429, 'too_many_attempts');
+  const local = isWorkshop(c);
+  if (local && !locked) return code === WORKSHOP_CODE ? c.json({ user: c.var.user }) : fail(c, 400, 'wrong_verify_code', 'code');
+  if (!local && !(await allowAttempt(c.env.DB, `verify:${id}`, 5, 15 * MINUTE))) return fail(c, 429, 'too_many_attempts');
   // One statement checks and takes away the code, so it works once.
   const user = await c.env.DB
     .prepare(`UPDATE users SET verified_at = ?1, verify_hash = '', verify_until = 0 WHERE id = ?2 AND verify_hash = ?3 AND verify_until > ?1 RETURNING ${USER_COLUMNS}`)

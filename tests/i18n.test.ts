@@ -6,7 +6,7 @@ import { LOCALES } from '../shared/locales';
 import { CURRENCIES } from '../shared/money';
 import { checkCategory, checkName, checkPassword } from '../shared/validation';
 import { en } from '../src/i18n/en';
-import { compactNumber, currencyName, dateFormat } from '../src/i18n/intl';
+import { compactNumber, currencyName, dateFormat, largeNumber } from '../src/i18n/intl';
 import { ru } from '../src/i18n/ru';
 import { uz } from '../src/i18n/uz';
 import { createFormat } from '../src/lib/format';
@@ -88,6 +88,10 @@ describe('dates and sums in every language', () => {
   it('shorten large numbers, and step over to the next word after rounding', () => {
     expect([950, 1_250, 999_960, 2_500_000_000].map(compactNumber('ru'))).toEqual(['950', '1.3\u00a0тыс.', '1\u00a0млн', '2.5\u00a0млрд']);
     expect(compactNumber('uz')(-1_200_000)).toBe('-1.2\u00a0mln');
+    const large = (value: number, locale = 'uz') => Object.values(largeNumber(locale)(value) ?? {}).join(' ');
+    expect([999_999.99, 1_000_000, 1_250_000, 1_020_000, 1_999_999, 25_025_500, -1_250_000, 125_048_000_000].map((value) => large(value)))
+      .toEqual(['', '1 Mln', '1.25 Mln', '1.02 Mln', '1.99 Mln', '25.02 Mln', '1.25 Mln', '125.04 Mlrd']);
+    expect([large(1e9, 'ru'), large(2.5e12, 'en')]).toEqual(['1 Млрд', '2.5 Trln']);
   });
   it('name every currency', () => {
     for (const locale of LOCALES) for (const currency of Object.keys(CURRENCIES)) expect(currencyName(locale)(currency)).not.toBe(currency);

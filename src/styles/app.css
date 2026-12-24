@@ -31,6 +31,7 @@
   /* ---- Sizes. Every size below comes from these scales; tests/design.test.ts keeps it so. ----
      Space (padding, margin, gap): 2 4 6 8 12 16 20 24 32 40 48. Beside an icon: 6 in small text, 8 in buttons and titles, 12 in rows.
      Icons (`size`): 12 in a mark, 16 beside small text, 20 in buttons, fields and rows, 24 in the bar and on a round plate, 40 on an empty page.
+     The icons that only a style can draw (lists of the browser, clearing a search) are the same Lucide drawings, --icon-* below.
      Screens: 359 the narrowest phones, 600 phones, 760 the sign-in, 860 tablets (bar below, no menu), 1000 and 1100 one or two columns. */
   --text-12: .75rem; --text-14: .875rem; --text-15: .9375rem; --text-16: 1rem; --text-18: 1.125rem; --text-20: 1.25rem;
   --text-24: 1.5rem; --text-28: 1.75rem; --text-32: 2rem; --text-40: 2.5rem; --text-48: 3rem;
@@ -48,6 +49,9 @@
   --pace: 1;
   /* San Francisco where the device has it (Apple does not let a site serve it), and Geist everywhere else. Both have Russian and Uzbek letters. */
   --font: -apple-system, 'SF Pro Display', 'Geist Variable', system-ui, sans-serif;
+  --icon-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='%23888' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='16' height='16' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --icon-x: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' width='20' height='20' fill='none' stroke='%23000' stroke-width='1.92' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18 6 6 18M6 6l12 12'/%3E%3C/svg%3E");
   color-scheme: light;
 }
 :root[data-theme='dark'] {
@@ -124,6 +128,8 @@ main:focus-visible { outline: none; }
 .btn--line { border: 1px solid var(--line); }
 /* Adding income is green and adding an expense is red, like their sums. */
 .btn[data-type] { --tone: var(--good); background: color-mix(in oklab, var(--tone) 16%, var(--card)); color: var(--tone); } .btn[data-type='expense'] { --tone: var(--bad); }
+/* A little nearer to the ink, so the words stand out from their tinted plate (AA). */
+.btn[data-type='expense'] { color: color-mix(in oklab, var(--tone) 86%, var(--ink)); }
 /* The arrow has empty room around it inside its square; without this the left side looks wider than the right. */
 .btn[data-type] svg { flex: none; margin-inline: -4px -2px; }
 .btn--quiet { color: var(--danger); padding: 0 16px; }
@@ -135,7 +141,7 @@ main:focus-visible { outline: none; }
 .round-btn:disabled { opacity: .35; } .round-btn--danger { color: var(--danger); }
 .link { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: var(--text-15); font-weight: 500; color: var(--ink-2); transition: color .15s; white-space: nowrap; }
 @media (hover: hover) {
-  .btn--solid:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, #1b1b1b); }
+  .btn--solid:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 88%, var(--on-accent)); }
   .btn[data-type]:hover:not(:disabled) { background: color-mix(in oklab, var(--tone) 22%, var(--card)); }
   .btn--line:hover:not(:disabled), .round-btn:hover:not(:disabled) { border-color: var(--ink); }
   .btn--quiet:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -174,12 +180,12 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
 .segmented input:checked + span { color: var(--ink); }
 .segmented input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: var(--r-full); }
 
-.select select { appearance: none; width: 100%; height: var(--h-control); padding: 0 40px 0 16px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E") no-repeat right 16px center; text-overflow: ellipsis; cursor: pointer; }
+.select select { appearance: none; width: 100%; height: var(--h-control); padding: 0 40px 0 16px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--card) var(--icon-down) no-repeat right 14px center; text-overflow: ellipsis; cursor: pointer; }
 .search { position: relative; display: block; }
 .search svg { position: absolute; left: 16px; top: 14px; color: var(--ink-2); pointer-events: none; }
 .search input { width: 100%; height: var(--h-control); padding: 0 16px 0 48px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--card); appearance: none; }
-/* The button of the browser that clears the text, in our own look: a thin grey cross instead of a blue one. */
-.search input::-webkit-search-cancel-button { appearance: none; width: 32px; height: 32px; margin-right: -8px; cursor: pointer; background: linear-gradient(45deg, transparent calc(50% - .8px), var(--ink-2) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .8px)) center / 11px 11px no-repeat, linear-gradient(-45deg, transparent calc(50% - .8px), var(--ink-2) calc(50% - .7px) calc(50% + .7px), transparent calc(50% + .8px)) center / 11px 11px no-repeat; }
+/* The button of the browser that clears the text, in our own look: a thin grey cross (--icon-x) instead of a blue one. */
+.search input::-webkit-search-cancel-button { appearance: none; width: 32px; height: 32px; margin-right: -8px; cursor: pointer; background: var(--ink-2); mask: var(--icon-x) center / 20px no-repeat; }
 .search input::placeholder { color: var(--ink-2); }
 
 /* Where the browser allows it, the open list is ours too. Elsewhere it stays the system one. */
@@ -187,18 +193,18 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
   .select select { display: flex; align-items: center; padding-right: 16px; background-image: none; transition: border-color .15s; }
   .select select { appearance: base-select; }
   .select select:open { border-color: var(--focus); }
-  .select select::picker-icon { content: ''; width: 8px; height: 8px; margin: -4px 3px 0 auto; border: solid var(--ink-2); border-width: 0 1.75px 1.75px 0; transform: rotate(45deg); transition: transform .2s var(--ease); }
-  .select select:open::picker-icon { transform: translateY(4px) rotate(225deg); }
+  .select select::picker-icon { content: ''; width: 16px; height: 16px; margin: 0 -2px 0 auto; background: var(--icon-down) center / 16px no-repeat; transition: transform .2s var(--ease); }
+  .select select:open::picker-icon { transform: scaleY(-1); }
   .select select::picker(select) { appearance: base-select; max-height: 360px; margin-block: 8px; padding: 4px; scrollbar-width: thin; border: 1px solid var(--line); border-radius: var(--r-16); background: var(--card); color: var(--ink); box-shadow: var(--shadow); opacity: 0; transform: translateY(-6px) scale(.98); transform-origin: top; transition: opacity .16s, transform .16s var(--ease), display .16s allow-discrete, overlay .16s allow-discrete; }
   .select select:open::picker(select) { opacity: 1; transform: none; }
   @starting-style { .select select:open::picker(select) { opacity: 0; transform: translateY(-6px) scale(.98); } }
   .select option { display: flex; align-items: center; gap: 12px; min-height: var(--h-small); padding: 0 12px; border-radius: var(--r-12); font-size: var(--text-15); outline: 0; }
   .select option:checked { font-weight: 500; }
   .select option:hover, .select option:focus-visible { background: var(--soft); }
-  .select option::checkmark { content: ''; order: 1; width: 6px; height: 11px; margin: -3px 4px 0 auto; border: solid; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  .select option::checkmark { content: ''; order: 1; width: 16px; height: 16px; margin: 0 0 0 auto; background: currentColor; mask: var(--icon-check) center / 16px no-repeat; }
   /* The arrow stands over the end of the text, so a long name of a card fades out under it. */
   .filters .select select { position: relative; overflow: hidden; white-space: nowrap; }
-  .filters .select select::picker-icon { position: absolute; inset: 0 0 0 auto; width: 44px; height: auto; margin: 0; border: 0; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5'/%3E%3C/svg%3E") no-repeat right 16px center, linear-gradient(to right, transparent, var(--under, var(--card)) 6px); transform: none; }
+  .filters .select select::picker-icon { position: absolute; inset: 0 0 0 auto; width: 44px; height: auto; margin: 0; border: 0; background: var(--icon-down) no-repeat right 14px center, linear-gradient(to right, transparent, var(--under, var(--card)) 6px); transform: none; }
   .filters .select select:open::picker-icon { transform: scaleY(-1); }
 }
 
@@ -264,8 +270,6 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
 /* Holding a finger on the logo neither marks it nor opens a menu. */
 .logo, a:has(> .logo), .header__logo { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .header__title { display: flex; align-items: center; gap: 8px; font-size: var(--text-24); font-weight: 500; line-height: 1.2; letter-spacing: -.03em; white-space: nowrap; }
-/* The arrows are drawn small in their box; in the menus they grow to the size of the other icons, with lines as thick as theirs. */
-:is(.dock__link, .side__link) .lucide-arrow-down-left path, :is(.dock__link, .side__link) .lucide-arrow-up-right path { transform: scale(1.5); transform-origin: 12px 12px; stroke-width: calc(1.6 * 24 / var(--icon, 22) / 1.5); } .side__link { --icon: 20; }
 /* In the menu beside the page only the open one has its colour; in the bar at the bottom every icon has its own. */
 .side__link[aria-current] svg, .dock__link svg { color: var(--c); }
 [data-color='income'] { --c: var(--income); } [data-color='expense'] { --c: var(--expense); }
@@ -298,7 +302,7 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
   .side:not([data-open]) .growing svg:not(.growing__sign) { opacity: 0; transform: translateX(-15px) rotateY(-90deg); }
   .side__nav { position: relative; display: grid; width: 100%; }
   .side__link { position: relative; display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 14px; font-size: var(--text-15); font-weight: 500; color: var(--ink-2); transition: color .15s; }
-  .side__link svg { flex: none; transition: color .2s; }
+  .side__link svg { flex: none; stroke-width: 2.4px; transition: color .2s; }
   /* One mark for the whole menu: it moves to the open page and takes its colour. */
   .side__mark { position: absolute; left: 0; top: 14px; width: 3px; height: 16px; border-radius: var(--r-full); background: var(--c); transform: translateY(calc(44px * var(--at))); transition: transform .25s var(--spring), background-color .25s, opacity .15s; }
   :is(.side__link, .side__user)[aria-current] { color: var(--ink); }
@@ -322,6 +326,9 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
 /* The picture is smaller than the button, which stays easy to press; its edge keeps to the line of the page. */
 .header .header__account { margin-right: -4px; border: 0; background: none; }
 .header__account .avatar { width: 36px; height: 36px; }
+/* Apart from `transform`, which answers to a press. */
+.header .header__account { transition: scale .2s var(--ease), opacity .15s, visibility 0s, transform .15s var(--ease); } .header .header__back { transition: translate .2s var(--ease), transform .15s var(--ease); }
+[data-alone] > .header__account { visibility: hidden; opacity: 0; scale: .5; transition: scale .2s var(--ease), opacity .15s, visibility 0s .2s; } [data-alone] > .header__back { translate: calc(var(--h-touch) + 4px) 0; }
 /* As large as the picture beside it, and as easy to press. */
 .header .header__back { position: relative; align-self: center; width: 36px; height: 36px; } .header .header__back::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
 .header__account[aria-current] .avatar { box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--ink); }
@@ -334,35 +341,47 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
 .page-head--icon { display: flex; align-items: center; gap: 12px; }
 .page-head > p { margin-top: 12px; color: var(--ink-2); }
 
-/* A sum is written in one hand: the fraction and the word of the currency are as large, bold and bright as the rest. */
-.cents { font-size: inherit; }
-.total { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: 24px 40px; margin-bottom: 16px; }
+/* A sum is written in one hand: the fraction is as large and bold as the rest, only a little dimmer. */
+.cents { font-size: inherit; color: color-mix(in srgb, currentColor var(--cents, 92%), transparent); }
+/* How much dimmer depends on what the sum itself is written with: grey and coloured text has little contrast to spare,
+   the main ink has plenty. Each share keeps the fraction above 4.5 to 1, as WCAG AA asks. */
+:root[data-theme='dark'] { --cents: 86%; }
+:root .cover__in { --cents: 75%; }
+:root :is(.figure:not([data-type]), .total__wallets, .warning__sum) { --cents: 65%; }
+/* Whoever asks the system for more contrast gets the whole colour. */
+@media (prefers-contrast: more) { .cents { color: inherit; } }
+.total { container: total / inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 24px 40px; margin-bottom: 16px; }
 .total:not(:has(.total__wallets)) { grid-template-columns: minmax(0, 1fr); }
-.total__text { container-type: inline-size; color: var(--ink-2); }
+.total__text { container-type: inline-size; display: grid; grid-template-columns: auto minmax(0, 1fr); color: var(--ink-2); }
+.total__text > :is(.figure, .total__exact) { grid-column: 1 / -1; }
+.total__count::before { content: '·'; margin: 0 6px; }
 /* 18px from the digits themselves to the text above and below: the em parts are the empty space this font has over and under a digit. */
 .total .figure { margin: calc(13.5px - .205em) 0 calc(10px - .176em); color: var(--ink); font-size: min(var(--text-48), calc(100cqi / (var(--length) * .5 + 2.4))); line-height: 1.1; white-space: nowrap; }
+.total__exact { font-size: var(--text-16); line-height: 1.35; font-variant-numeric: tabular-nums; }
 /* Where the money was: cash and each card. */
 .total__wallets { display: grid; gap: 8px; line-height: 1.2; }
-/* Even tiles in two columns; an odd one closes the block over both. */
-@media (min-width: 1100px) {
-  .total__wallets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .total__wallets li:last-child:nth-child(odd):not(:only-child) { grid-column: 1 / -1; }
-  .total__wallets li:only-child { grid-column: 2; }
-}
 .total__side { position: relative; min-width: 0; }
 .total__more { display: none; }
+/* Two in sight, one under the other, and the next two beside them. */
 @media (min-width: 601px) {
-  .total__wallets[data-many] { grid-template: repeat(2, auto) / none; grid-auto-flow: column; grid-auto-columns: 100%; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none; }
-  .total__wallets[data-many] li { grid-column: auto !important; scroll-snap-align: start; }
+  /* The 4px around keep the edge of a tile whole when the row stops at a part of a pixel. */
+  .total__wallets { margin: -4px; padding: 4px; scroll-padding-inline: 4px; grid-template-rows: repeat(2, auto); grid-auto-flow: column; grid-auto-columns: 268px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .total__wallets:not(:has(> :nth-child(2))) { grid-template-rows: auto; }
+  .total__wallets li { scroll-snap-align: start; }
+  /* All the cards while they fit, a column of two after another. The rest is behind the arrow, which has its room inside the block. */
+  .total__side { --fit: 1; width: calc(min(var(--columns), var(--fit)) * 276px - 8px); margin-right: calc(min(var(--columns) - min(var(--columns), var(--fit)), 1) * 12px); }
 }
-@media (min-width: 1100px) { .total__wallets[data-many] { grid-auto-columns: calc((100% - 8px) / 2); } }
-.total__wallets li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 12px; min-width: 0; min-height: var(--h-row); padding: 8px 16px 8px 8px; border-radius: var(--r-16); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge); }
+@container total (min-width: 880px) { .total__side { --fit: 2; } }
+@container total (min-width: 1150px) { .total__side { --fit: 3; } }
+.total__wallets li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0 12px; min-width: 0; min-height: var(--h-row); padding: 8px 12px 8px 8px; border-radius: var(--r-16); background: var(--card); box-shadow: inset 0 0 0 1px var(--edge); }
 .total__wallets .wallet-badge { grid-row: span 2; width: 60px; height: 40px; border-radius: var(--r-8); }
 .total__wallets [data-wallet='uzum'].wallet-badge .wallet__mark { height: 9px; } .total__wallets [data-wallet='humo'].wallet-badge .wallet__mark { height: 11px; } .total__wallets [data-wallet='uzcard'].wallet-badge .wallet__mark { height: 22px; }
 .total__wallets [data-wallet='visa'].wallet-badge .wallet__mark { height: 13px; } .total__wallets [data-wallet='mastercard'].wallet-badge .wallet__mark { height: 20px; }
 .total__wallets .wallet-badge .wallet__mark { max-width: 46px; }
-.total__wallet { display: flex; gap: 6px; min-width: 0; font-size: var(--text-14); color: var(--ink-2); }
-.total__wallet > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .total__wallet small { font-size: inherit; }
+.total__wallet { overflow: hidden; font-size: var(--text-14); color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+/* The part of the total stands alone at the end; a very long sum takes the whole lower line. */
+.total__wallets small:not(.cents) { grid-area: 1 / 3 / span 2; font-size: var(--text-15); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.total__wallets b { grid-area: 2 / 2; } .total__wallets [data-long] small { grid-row: 1; } .total__wallets [data-long] b { grid-column: 2 / -1; }
 .total__wallets b { font-size: var(--text-16); font-weight: 400; color: var(--ink); white-space: nowrap; } .total__wallets b span { color: var(--ink-2); }
 
 /* ---------- Overview ---------- */
@@ -385,8 +404,8 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
 .balance__name h2 { padding-left: 40px; font-size: var(--text-15); font-weight: 400; letter-spacing: .015em; color: var(--ink-2); }
 .balance__value { display: flex; justify-content: center; align-items: baseline; height: 1em; font-size: min(7.5rem, calc((100cqi - 8px) / (var(--length) * .52))); font-weight: 400; line-height: 1; letter-spacing: -.05em; white-space: nowrap; }
 .balance__sign { margin-right: .04em; }
-.balance__value .cents { color: var(--ink-2); }
 .balance__word { margin-left: .22em; font-size: inherit; }
+.balance__exact { padding-top: 12px; font-size: var(--text-18); line-height: 1.35; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 /* Sums under the eye: the old and the new one lie over each other for a moment. */
 .cover { position: relative; display: inline-flex; white-space: nowrap; }
 .balance__month .cover[data-moving] { overflow-x: clip; }
@@ -397,6 +416,12 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
 .stars { display: inline-flex; align-items: center; gap: .16em; height: 1lh; }
 .stars svg { width: .56em; height: .56em; fill: currentColor; }
 .balance__value .stars { gap: .08em; } .balance__value .stars svg { width: .27em; height: .27em; }
+/* The exact sum only fades away, and the page closes up after it. */
+.fold { display: grid; } .fold > div { min-height: 0; } .fold[data-moving] > div { overflow: hidden; }
+.fold[data-moving='in'] { animation: unfold calc(.26s * var(--pace)) var(--ease); }
+.fold[data-moving='out'] { grid-template-rows: 0fr; opacity: 0; animation: fold calc(.26s * var(--pace)) var(--ease); }
+@keyframes unfold { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; } }
+@keyframes fold { from { grid-template-rows: 1fr; opacity: 1; } to { grid-template-rows: 0fr; opacity: 0; } }
 /* Showing and covering: the old look slips up and away, a sum rises into its place, stars come one by one. */
 .cover .count { animation: none; }
 .cover__out { animation: slip calc(.14s * var(--pace)) var(--ease) forwards; }
@@ -430,15 +455,18 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
 .row-arrow[data-shown] { opacity: 1; visibility: visible; }
 .row-arrow[data-side='back'] { left: -28px; } .row-arrow[data-side='on'] { right: -28px; }
 @media (hover: hover) { .row-arrow:hover { color: var(--ink); } }
-@media (min-width: 861px) {
-  :is(.wallets ul, .total__wallets[data-many]) { mask-image: linear-gradient(90deg, transparent calc(var(--fade, 0px) - 28px), #000 var(--fade, 0px) calc(100% - var(--fade, 0px)), transparent calc(100% + 28px - var(--fade, 0px))); }
+/* No room beside the row, and a finger needs no sign. */
+@media (max-width: 760px) { .wallets .row-arrow { display: none; } }
+@media (max-width: 600px) { .total .row-arrow { display: none; } }
+@media (min-width: 761px) {
+  :is(.wallets ul, .total__wallets) { mask-image: linear-gradient(90deg, transparent calc(var(--fade, 0px) - 28px), #000 var(--fade, 0px) calc(100% - var(--fade, 0px)), transparent calc(100% + 28px - var(--fade, 0px))); }
 }
 .wallet { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; width: 168px; height: 104px; padding: 16px; overflow: hidden; border-radius: var(--r-16); background: var(--card); color: var(--ink); text-align: left; white-space: nowrap; box-shadow: inset 0 0 0 1px var(--edge), var(--lift); }
 button.wallet { transition: transform .15s var(--ease); }
 button.wallet:active { transform: scale(.97); }
 .wallet { container-type: inline-size; }
 /* A long sum with its currency gets smaller, so it stays clear of the pencil. */
-.wallet strong { font-size: min(var(--text-18), calc((100cqi - 24px) / (var(--length, 1) * .53))); font-weight: 400; line-height: 1.2; letter-spacing: 0; }
+.wallet strong { font-size: min(var(--text-18), calc(100cqi / (var(--length, 1) * .53))); font-weight: 400; line-height: 1.2; letter-spacing: 0; }
 .wallet__name { display: flex; width: 100%; align-items: center; gap: 8px; height: 24px; font-size: var(--text-15); }
 .wallet__figure { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; fill: #fff; opacity: .07; }
 [data-wallet='cash'] { --wallet: #a6dbd7; }
@@ -460,13 +488,13 @@ button.wallet:active { transform: scale(.97); }
 [data-wallet='humo'].wallet-badge .wallet__mark { height: 8px; } [data-wallet='uzcard'].wallet-badge .wallet__mark { height: 16px; }
 [data-wallet='uzum'].wallet-badge .wallet__mark { height: 6px; }
 [data-wallet='visa'].wallet-badge .wallet__mark { height: 9px; } [data-wallet='mastercard'].wallet-badge .wallet__mark { height: 14px; }
-/* Three in sight, the others a swipe away. */
-@media (min-width: 861px) { .wallets li { width: calc((100% - 16px) / 3); } .wallets .wallet { width: 100%; height: 112px; } }
+/* The cards look the same on every screen: three in sight and the others a swipe away; a phone has room for fewer of the same size. */
+.wallets li { width: calc((100% - 16px) / 3); } .wallets .wallet { width: 100%; height: 112px; }
 /* One text that breaks where the window ends, in lines of about the same length. */
-.caution { margin-top: 16px; font-size: var(--text-15); line-height: 1.5; text-align: center; text-wrap: balance; color: var(--ink-2); }
+.caution { padding-top: 16px; font-size: var(--text-15); line-height: 1.5; text-align: center; text-wrap: balance; color: var(--ink-2); }
 .caution strong { font-weight: 500; color: var(--danger); white-space: nowrap; }
-.caution svg { display: inline-block; margin-right: 4px; vertical-align: -.15em; }
-.caution + .wallet-label { margin: 8px 0 0; }
+.caution svg { display: inline-block; margin-right: 6px; vertical-align: -.15em; }
+.fold + .wallet-label { margin: 8px 0 0; }
 .field .select { display: block; }
 .currency-select { position: relative; }
 .currency-sign { flex: none; color: var(--ink-2); }
@@ -483,7 +511,8 @@ button.wallet:active { transform: scale(.97); }
 .wallet-picker .choice__box { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: center; gap: 0 8px; min-height: var(--h-row); padding: 8px; border-radius: var(--r-16); line-height: 1.2; }
 .wallet-picker .wallet-badge { grid-row: span 2; width: 44px; height: 31px; border-radius: var(--r-8); }
 .wallet-picker .choice__box > :not(.wallet-badge) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wallet-picker small { font-size: var(--text-14); color: var(--ink-2); }
+.wallet-picker small:not(.cents) { font-size: var(--text-14); color: var(--ink-2); }
+@media (max-width: 600px) { .wallet-picker small[data-long] { font-size: var(--text-12); } }
 .wallet-label { margin-bottom: 8px; font-size: var(--text-15); text-align: center; color: var(--ink-2); }
 .wallet-date { display: flex; align-items: flex-start; gap: 8px; } .wallet-date > div { flex: 1; min-width: 0; }
 /* As tall as the field beside it, below the line of its label. */
@@ -498,7 +527,6 @@ button.wallet:active { transform: scale(.97); }
 .wallet-kinds .wallet > svg:last-child { position: absolute; right: 16px; bottom: 16px; opacity: 0; }
 .wallet-kinds :checked + .wallet { outline: 2px solid var(--ink); outline-offset: 2px; } .wallet-kinds :checked + .wallet > svg:last-child { opacity: 1; }
 .wallet-kinds :focus-visible + .wallet { outline: 2px solid var(--focus); outline-offset: 4px; }
-.wallet__pencil { position: absolute; right: 16px; bottom: 18px; opacity: .6; }
 .wallet__own { display: flex; max-width: 100%; margin: auto 0 2px; font-size: var(--text-14); line-height: 1.2; opacity: .8; }
 /* A long name gives way to the date. */
 .wallet__own > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -522,7 +550,7 @@ button.wallet:active { transform: scale(.97); }
 .latest div > .btn { display: flex; width: fit-content; margin: 16px auto 0; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { display: flex; align-items: center; gap: 6px; height: var(--h-small); padding: 0 16px 0 12px; border: 1px solid var(--line); border-radius: var(--r-full); background: var(--card); font-size: var(--text-14); white-space: nowrap; }
-.chips .tile { width: 18px; height: 18px; } .chips svg { width: 16px; height: 16px; }
+.chips .tile { width: 18px; height: 18px; }
 .chips [aria-pressed='true'] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .latest h2 { margin: 0 4px; letter-spacing: .015em; font-size: var(--text-15); font-weight: 400; color: var(--ink-2); }
 .period { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-bottom: 20px; }
@@ -613,7 +641,14 @@ button.wallet:active { transform: scale(.97); }
 .members__who { flex: 1; min-width: 0; line-height: 1.35; }
 .members__who > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .members__who strong { font-weight: 500; } .members__who > span { font-size: var(--text-14); color: var(--ink-2); }
-.members__who svg { margin-right: 4px; vertical-align: -2px; }
+.members__who svg { margin-right: 6px; vertical-align: -2px; }
+/* The name of the status column: as wide as this column and everything after it. */
+.members__status { width: 348px; margin-left: auto; }
+@media (max-width: 600px) { .members__status { display: none; } }
+/* The status and the sum are columns; on a phone one stands over the other. */
+.members__side { display: flex; flex: none; align-items: center; } .members__side .status { width: 160px; } .members__side .members__sum { min-width: 160px; text-align: right; }
+@media (max-width: 600px) { .members__side { flex-direction: column-reverse; align-items: flex-end; line-height: 1.35; } .members__side :is(.status, .members__sum) { width: auto; min-width: 0; } }
+.status { font-size: var(--text-14); white-space: nowrap; color: var(--danger); } .status[data-verified] { color: var(--good); }
 .members__sum { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .members__sum svg { margin-right: 6px; vertical-align: -2px; color: var(--good); }
 .members__sum[data-minus], .members__sum[data-minus] svg { color: var(--danger); }
@@ -715,11 +750,11 @@ button.wallet:active { transform: scale(.97); }
 .stat:not([data-wide]) { grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 12px; }
 .stat:not([data-wide]) h2 { margin: 0; }
 .stat:not([data-wide]) .figure { grid-area: 1 / 2 / span 2; font-size: min(var(--text-24), calc(62cqi / (var(--length) * .5 + 2.2))); }
-.stat:not([data-wide]) .stat__note { padding-left: 24px; }
+.stat:not([data-wide]) .stat__note { padding-left: calc(20px + 8px); }
 /* Where the card is too narrow for that, the change goes under the name, and the icon stands in the middle beside both. */
 @media (max-width: 359px), (min-width: 601px) and (width < 1100px) {
   .stat:not([data-wide]) { position: relative; }
-  .stat:not([data-wide]) h2 { padding-left: 24px; }
+  .stat:not([data-wide]) h2 { padding-left: calc(20px + 8px); }
   .stat:not([data-wide]) .stat__icon { position: absolute; top: calc(50% - 10px); left: 20px; }
 }
 @media (min-width: 360px) and (max-width: 600px), (min-width: 1100px) {
@@ -759,8 +794,13 @@ button.wallet:active { transform: scale(.97); }
 /* On a phone the balance, the cards and what follows stand closer together. */
 @media (max-width: 600px) {
   .balance { padding: clamp(8px, 2vh, 20px) 0 clamp(20px, 3vh, 24px); }
-  .balance__row { margin-top: 16px; }
-  .wallets { margin-bottom: 20px; }
+  .balance__row { margin-top: 16px; } .balance__exact { padding-top: 8px; font-size: var(--text-16); }
+  /* From edge to edge; the cards that do not fit look out from the side. */
+  .wallets { margin: 0 -20px 20px; }
+  .wallets ul { margin-inline: 0; padding-inline: 20px; scroll-padding-inline: 20px; }
+  .wallets li { width: 194px; }
+  /* Only two, such as cash and the button for a card, fit side by side. */
+  .wallets li:nth-last-child(2):first-child, .wallets li:nth-last-child(2):first-child + li { width: min(194px, (100% - 8px) / 2); }
   .card.welcome { padding: 20px 16px 16px; }
 }
 @media (max-width: 359px) {
@@ -799,6 +839,11 @@ button.wallet:active { transform: scale(.97); }
 .empty { display: grid; justify-items: center; gap: 12px; padding: 72px 24px; text-align: center; }
 .empty p { color: var(--ink-2); }
 .empty .btn { margin-top: 12px; }
+.failed { max-width: 384px; margin-inline: auto; text-wrap: balance; }
+.failed > svg { color: var(--ink-2); }
+/* Alone on the page it stands in the middle of the screen, beside the menu of a computer. */
+#root > .failed, .page:not(:has(.filters)) > .failed:last-child { position: fixed; inset: 0; align-content: center; pointer-events: none; }
+.failed > .btn { pointer-events: auto; }
 .empty-line { padding: 24px 0; color: var(--ink-2); }
 
 .records { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
@@ -843,7 +888,7 @@ button.wallet:active { transform: scale(.97); }
 /* One record to read */
 .details { display: grid; justify-items: center; padding: 12px 24px max(24px, env(safe-area-inset-bottom)); overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain; container-type: inline-size; }
 .details__icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: color-mix(in oklab, var(--c) 18%, var(--card)); }
-.details__icon :is(.tile, svg) { width: 24px; height: 24px; }
+.details__icon .tile { width: 24px; height: 24px; }
 .details__amount { margin: 16px 0 24px; font-size: min(var(--text-40), calc(100cqi / (var(--length) * .54 + 2.4))); font-weight: 400; line-height: 1.2; letter-spacing: -.03em; white-space: nowrap; }
 .details__amount[data-type='income'] { color: var(--good); } .details__amount[data-type='expense'] { color: var(--bad); }
 .details dl { width: 100%; margin: 0; }
@@ -882,6 +927,10 @@ button.wallet:active { transform: scale(.97); }
 .amount__line input { width: 0; min-width: 100%; padding: 0; border: 0; border-radius: 0; background: none; outline: none; font-weight: 400; line-height: inherit; }
 .amount__line input::placeholder { color: var(--faint); opacity: 1; }
 .amount__line > [aria-hidden] { color: var(--ink-2); }
+.amount__open { position: relative; width: 100%; cursor: pointer; }
+.amount__open .amount__word { color: var(--ink-2); }
+.amount__open svg { position: absolute; right: 16px; top: 50%; translate: 0 -50%; color: var(--ink-2); transition: color .15s; }
+@media (hover: hover) { .amount__open:hover svg { color: var(--ink); } }
 .amount .field__error { margin-top: 8px; }
 .choices legend { margin-bottom: 8px; }
 .choices__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
@@ -966,18 +1015,24 @@ html:has(> body .splash) { scrollbar-color: transparent transparent; }
 .splash__logo path[data-sign] { animation: assemble .3s var(--ease) calc(var(--i) * 25ms) backwards, turn .36s linear .22s, turn 1.4s linear 1.2s infinite; }
 @keyframes assemble { from { opacity: 0; transform: translateY(60%); } }
 @keyframes turn { 25% { transform: scaleX(0); } 50% { transform: scaleX(-1); } 75% { transform: scaleX(0); } }
-/* No internet: the waves of the signal go out one after another. */
-.signal path { animation: signal 1.8s ease-in-out calc(var(--i) * .18s) infinite; }
+/* No internet: the waves of the signal go out one after another, from the dot outwards. */
+.signal path { --i: 0; animation: signal 1.8s ease-in-out calc(var(--i) * .18s) infinite; }
+.signal path:nth-child(4) { --i: 1; } .signal path:nth-child(3) { --i: 2; } .signal path:nth-child(2) { --i: 3; }
 @keyframes signal { 0%, 60%, 100% { opacity: 1; } 30% { opacity: .2; } }
-.offline .signal { color: var(--ink-2); }
-#root > .offline { position: fixed; inset: 0; align-content: center; }
 .offline-note { position: fixed; inset: calc(14px + env(safe-area-inset-top)) 0 auto; z-index: 39; display: grid; justify-items: center; pointer-events: none; }
 .offline-note > span { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: var(--r-full); background: var(--ink); color: var(--on-ink); font-size: var(--text-14); box-shadow: var(--shadow); animation: note-in .3s var(--ease); }
+.offline-note > [data-short] { gap: 4px; padding: 8px; animation-name: note-short; }
+.offline-note b { min-width: 12px; padding-right: 4px; text-align: center; font-weight: 500; }
+@keyframes note-short { from { opacity: 0; transform: scale(.9); } }
 @keyframes note-in { from { opacity: 0; transform: translateY(-100%); } }
+/* What was made without the internet and then refused */
+.refused li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); }
+.refused span { color: var(--ink-2); font-size: var(--text-14); }
 /* The page says it already. */
 body:has(.offline) .offline-note { display: none; }
 .toast-area { position: fixed; inset: calc(14px + env(safe-area-inset-top)) 0 auto; z-index: 40; display: grid; justify-items: center; padding: 0 16px; pointer-events: none; }
-.toast { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: var(--r-full); background: var(--ink); color: var(--on-ink); font-size: var(--text-15); box-shadow: var(--shadow); transition: opacity .4s ease, transform .4s ease; }
+/* Green, as the card that asks to confirm the account is red: both the same in either theme. */
+.toast { display: flex; align-items: center; gap: 8px; padding: 12px 20px; border-radius: var(--r-full); background: #177a4b; color: #fff; font-size: var(--text-15); box-shadow: var(--shadow); transition: opacity .4s ease, transform .4s ease; }
 /* Transitions, so a second message in a row goes on from where the first one is. */
 @starting-style { .toast { opacity: 0; transform: translateY(-100%); } }
 .skeleton { display: grid; gap: 12px; width: 100%; }
@@ -999,37 +1054,66 @@ body:has(.offline) .offline-note { display: none; }
 .settings__group li > button > .settings__value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; color: var(--ink-2); }
 .settings__value + .settings__arrow { margin-left: -4px; }
 .account .page-head { display: flex; align-items: center; gap: 12px; }
-.account__icon { display: grid; justify-items: center; gap: 12px; margin-bottom: 24px; }
-.account__icon .avatar { width: 96px; height: 96px; }
-.account__photo { display: flex; align-items: center; gap: 8px; }
+.account__icon { display: grid; justify-items: center; margin-bottom: 24px; text-align: center; }
+.account__photo { position: relative; border-radius: 50%; transition: transform .15s var(--ease), opacity .15s; } .account__photo:active { transform: scale(.97); } .account__photo:disabled { opacity: .5; }
+.account__photo .avatar { display: block; width: 96px; height: 96px; }
+.account__photo > :last-child { position: absolute; right: -2px; bottom: -2px; display: grid; place-items: center; width: 32px; height: 32px; border: 2px solid var(--bg); border-radius: 50%; background: var(--raised); }
+.account__facts li span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; } .account__facts li > div { font-weight: 500; }
 .account__delete:active { transform: scale(.97); }
 .named { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; vertical-align: top; }
 .named > span { overflow: hidden; text-overflow: ellipsis; }
-/* The badge of a confirmed account: the only filled icon, as people know it from other apps. */
+/* The badge of a confirmed account beside the name */
 .named > .verified { display: block; flex: none; margin: 0; }
-.verified > :first-child { fill: var(--c); stroke: var(--c); } .verified > :last-child { stroke: #fff; }
-.verify p { line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; } .verify strong { display: block; font-weight: 500; color: var(--ink); }
-/* The title and everything under it stand in the middle: an empty place on the left is as wide as the close button. */
-.sheet:has(.verify) .sheet__head { text-align: center; } .sheet:has(.verify) .sheet__head::before { content: ''; flex: none; width: var(--h-touch); }
-.verify { justify-items: center; text-align: center; } .verify ~ .editor__foot { --tone: var(--c); }
-.verify .link, .verify .link:hover { color: var(--c); }
-.code { display: grid; gap: 12px; width: 100%; } .code .field__error { color: var(--danger); }
-.code__boxes { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 48px)); justify-content: center; gap: 8px; }
+.settings__group .unverified { color: var(--danger); } .settings__profile > .unverified { margin-left: auto; } .unverified + .settings__arrow { margin-left: -4px; }
+.verified { color: var(--c); }
+.verify p { line-height: 1.5; overflow-wrap: anywhere; }
+/* Asks to confirm the account: comes from above over every page. */
+.remind { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 50%; z-index: 30; display: flex; width: max-content; max-width: calc(100vw - 32px); translate: -50% 0; border-radius: var(--r-20); background: #c5281f; color: #fff; box-shadow: var(--shadow); touch-action: none; user-select: none; -webkit-user-select: none; transition: transform .3s var(--ease); animation: remind .45s var(--ease) .5s backwards; }
+@keyframes remind { from { opacity: 0; transform: translateY(-120%); } }
+.remind[data-leaving] { pointer-events: none; animation: remind-out .3s ease-in forwards; }
+@keyframes remind-out { to { opacity: 0; transform: translateY(-120%); } }
+.remind button { display: flex; align-items: center; min-height: var(--h-row); border-radius: var(--r-20); }
+.remind__open { flex: 1; gap: 12px; min-width: 0; padding-inline: 16px; touch-action: none; text-align: left; font-weight: 500; }
+.remind__open span { flex: 1; min-width: 0; } .remind button:focus-visible { outline-color: #fff; outline-offset: -4px; }
+/* A small window: the way back in the corner, an icon, a title and the email in the middle, the boxes, one wide button. */
+@media (min-width: 601px) { .sheet:has(.verify) { width: 384px; } }
+.sheet:has(.verify) .sheet__head { position: relative; display: grid; justify-items: center; gap: 4px; padding-block: 24px 20px; text-align: center; }
+.sheet:has(.verify) .sheet__head p { font-size: var(--text-15); line-height: 1.35; color: var(--ink-2); overflow-wrap: anywhere; } .sheet:has(.verify) .sheet__head strong { display: block; width: fit-content; margin: 8px auto 0; padding: 6px 16px; border-radius: var(--r-20); background: color-mix(in srgb, var(--soft) 50%, var(--card)); font-size: var(--text-16); color: var(--ink); }
+/* As far from the edge on every side: 24, on a phone 16 */
+.verify__out { position: absolute; top: 24px; left: 24px; border-color: transparent; background: color-mix(in srgb, var(--soft) 50%, var(--card)); }
+@media (max-width: 600px) { .verify__out { top: 16px; left: 16px; } .sheet:has(.verify) .sheet__head { padding-top: 16px; } }
+.verify__icon { display: grid; place-items: center; width: var(--h-row); height: var(--h-row); margin-bottom: 12px; border-radius: var(--r-20); background: color-mix(in oklab, var(--c) 14%, var(--card)); color: var(--c); animation: pop .3s var(--ease); }
+/* Over the keyboard of a phone there is room only for what is needed. */
+.sheet[data-keyboard] .verify__icon { display: none; } .sheet[data-keyboard]:has(.verify) .sheet__head { gap: 0; padding-block: 12px 8px; } .sheet[data-keyboard] .verify__out { top: 12px; } .sheet[data-keyboard]:has(.verify) .sheet__head strong { margin-top: 0; padding: 0; background: none; }
+/* The boxes do not scroll, so a finger does not pull them and what jumps out of its place is not cut off; on a phone held sideways the whole card does. */
+.sheet:has(.verify) .sheet__panel { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; } .sheet:has(.verify) .editor { flex: none; }
+.editor .editor__body.verify { flex: none; gap: 12px; padding-block: 0; overflow: visible; text-align: center; } .editor .editor__body.verify:has(p) { padding-block: 4px 16px; } .sheet[data-keyboard] .editor .editor__body.verify { padding-bottom: 4px; }
+.editor .verify + .editor__foot { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; } .editor .verify + .editor__foot:has(.verify__again) { padding-bottom: 8px; }
+.verify + .editor__foot > .btn--solid, .verify + .editor__foot > .btn--solid:hover:not(:disabled) { background: var(--ink); color: var(--on-ink); }
+.verify + .editor__foot > .btn--solid[aria-disabled='true'], .verify + .editor__foot > .btn--solid[aria-disabled='true']:hover:not(:disabled) { background: var(--soft); color: var(--ink-2); }
+.verify__again { display: flex; align-items: center; justify-content: center; justify-self: center; min-height: var(--h-touch); padding: 0 16px; font-size: var(--text-14); font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; } p.verify__again { font-weight: 400; color: var(--ink-2); } .verify__again strong { color: var(--ink); }
+/* The boxes are of one size on every screen; only the narrowest phones set them closer. */
+@media (max-width: 359px) { .code .code__boxes { gap: 4px; } }
+.code { display: grid; gap: 12px; width: 100%; } .code p { font-size: var(--text-14); color: var(--ink-2); } .code .field__error { color: var(--danger); }
+.code__boxes { position: relative; display: grid; grid-template-columns: repeat(6, 40px); justify-content: center; justify-self: center; gap: 8px; }
 /* The real field lies over the boxes, unseen: neither its caret nor the colour of autofill shows. */
 .code input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; font-size: var(--text-16); cursor: text; }
-.code span { display: grid; place-items: center; height: var(--h-row); border-radius: var(--r-12); background: var(--soft); font-size: var(--text-24); font-weight: 500; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.code span { display: grid; place-items: center; height: var(--h-row); border-radius: var(--r-12); background: color-mix(in srgb, var(--soft) 30%, var(--card)); box-shadow: inset 0 0 0 1px var(--line); font-size: var(--text-20); font-weight: 500; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; transition: box-shadow .2s var(--ease); }
+.code b { font-weight: 500; animation: pop .2s var(--ease); }
 .code[data-invalid] span { box-shadow: inset 0 0 0 1px var(--danger); }
-.code input:focus ~ [data-active] { box-shadow: inset 0 0 0 2px var(--c); }
-.code input:focus ~ [data-active]:empty::before { content: ''; width: 2px; height: 24px; border-radius: var(--r-full); background: var(--c); animation: caret 1s steps(1) infinite; }
+.code input:focus ~ [data-active] { background: var(--card); box-shadow: inset 0 0 0 2px var(--c), 0 0 0 4px color-mix(in srgb, var(--c) 18%, transparent); }
+.code input:focus ~ [data-active]:empty::before { content: ''; width: 2px; height: 20px; border-radius: var(--r-full); background: var(--c); animation: caret 1s steps(1) infinite; }
+/* A wrong code shakes the boxes; after the right one they hop one by one. The times are in Verified.tsx. */
+.code[data-invalid] .code__boxes { animation: shake .42s ease-in-out; }
+.code[data-right] span { box-shadow: inset 0 0 0 2px var(--good); transition-delay: calc(var(--i) * 60ms); animation: hop-up .42s ease-in-out calc(var(--i) * 60ms); }
+@keyframes shake { 15% { transform: translateX(-8px); } 32% { transform: translateX(7px); } 50% { transform: translateX(-5px); } 67% { transform: translateX(3px); } 84% { transform: translateX(-1px); } }
+@keyframes hop-up { 40% { transform: translateY(-10px); } 75% { transform: translateY(1px); } }
 @keyframes caret { 50% { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .code span::before { animation: none; } }
-.account__facts li > :is(button, div) { min-height: 72px; }
-.account__facts li span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
-.account__facts small { display: block; font-size: var(--text-14); color: var(--ink-2); }
-.account__delete { width: 100%; min-height: 56px; border: 1px solid var(--line); border-radius: var(--r-20); color: var(--danger); font-weight: 500; transition: transform .15s var(--ease); }
+.account__delete { display: block; min-height: var(--h-control); margin-inline: auto; padding: 0 24px; border-radius: var(--r-full); font-size: var(--text-15); color: var(--danger); font-weight: 500; transition: transform .15s var(--ease); }
 .avatar { position: relative; flex: none; width: 56px; height: 56px; border-radius: 50%; overflow: hidden; background: var(--ink-2); color: var(--soft); }
 [data-theme='dark'] .avatar { background: color-mix(in srgb, var(--ink) 24%, var(--card)); color: color-mix(in srgb, var(--ink) 76%, var(--card)); }
-.avatar svg, .settings__group .avatar svg { display: block; width: 100%; height: 100%; color: inherit; }
+/* The outline is as thick as every other icon, however large the round is. */
+.avatar svg, .settings__group .avatar svg { position: absolute; inset: 21%; width: 58%; height: 58%; stroke-width: 1.6px; color: inherit; } .avatar svg * { vector-effect: non-scaling-stroke; }
 .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .settings__who { display: grid; min-width: 0; line-height: 1.35; text-align: left; }
 .settings__who strong, .settings__who span span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1053,11 +1137,6 @@ body:has(.offline) .offline-note { display: none; }
 }
 @media (max-width: 860px) {
   .balance__add { display: none; }
-  /* One row to swipe, from edge to edge; the cards that do not fit look out from the side. */
-  .wallets { margin-inline: -20px; }
-  .wallets ul { margin-inline: 0; padding-inline: 20px; scroll-padding-inline: 20px; }
-  .row-arrow { display: none; }
-  .wallets .wallet { width: 164px; height: 104px; }
   .header { padding: 12px 20px; }
   /* The title is in the header; here it stays for screen readers. */
   .main .page-head { display: block; margin: 0 0 16px; }
@@ -1087,8 +1166,8 @@ body:has(.offline) .offline-note { display: none; }
   .dock::before { content: ''; position: absolute; z-index: -1; inset: 0; border-radius: 32px; background: var(--dock); box-shadow: inset 0 0 0 1px var(--line), var(--dock-shadow, 0 6px 24px rgb(0 0 0 / .14)); transition: inset .42s var(--gather), border-radius .42s var(--gather); }
   /* A little glass: the page shines through softly, and light lies on the upper edge. */
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-    .dock::before { background: color-mix(in srgb, var(--dock) 66%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.8); backdrop-filter: blur(18px) saturate(1.8); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 rgb(255 255 255 / var(--shine, .9)), var(--dock-shadow, 0 6px 24px rgb(0 0 0 / .14)); }
-    [data-theme='dark'] .dock { --shine: .22; }
+    .dock::before { background: color-mix(in srgb, var(--dock) 82%, transparent); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4); box-shadow: inset 0 0 0 1px var(--line), inset 0 1px 0 rgb(255 255 255 / var(--shine, .6)), var(--dock-shadow, 0 6px 24px rgb(0 0 0 / .14)); }
+    [data-theme='dark'] .dock { --shine: .14; }
   }
   /* Asked the other way round ("not reduce"), Safari, which does not know this question, would show no glass at all. */
   @media (prefers-reduced-transparency: reduce) { .dock::before { background: var(--dock); -webkit-backdrop-filter: none; backdrop-filter: none; } }
@@ -1096,16 +1175,25 @@ body:has(.offline) .offline-note { display: none; }
   .dock:is([data-away], [data-gone]):not(:has(:focus-visible))::before { inset: 0 calc(50% - 32px); border-radius: 32px; }
   .dock:is([data-away], [data-gone]):not(:has(:focus-visible)) .dock__link { translate: calc(var(--to-plus) * 100%); scale: .5; opacity: 0; }
   .dock__link:nth-child(1) { --to-plus: 2; } .dock__link:nth-child(2) { --to-plus: 1; } .dock__link:nth-child(4) { --to-plus: -1; } .dock__link:nth-child(5) { --to-plus: -2; }
-  /* Only the icons, each in the colour of its page; a dot stands under the open one. */
-  .dock__link { --icon: 24; position: relative; display: grid; place-items: center; height: 64px; transition: translate .42s var(--gather), scale .42s var(--gather), opacity .3s; }
+  /* Only the icons, bold and each in the colour of its page; the open one lies on a darker capsule. */
+  .dock__link { position: relative; display: grid; place-items: center; height: 64px; transition: translate .42s var(--gather), scale .42s var(--gather), opacity .3s; }
   /* A layer of its own, above the glass: an iPhone lost the plus behind it while the page was pulled past its end. */
   .dock__add { position: relative; z-index: 1; will-change: transform; place-self: center; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--ink); color: var(--on-ink); }
-  .dock__link svg, .dock__add { transition: transform .15s var(--ease), filter .25s; }
-  .dock__link::after { content: ''; position: absolute; left: 50%; bottom: 8px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--c); opacity: 0; transform: scale(.4); transition: opacity .2s, transform .2s var(--ease); }
-  .dock__link[data-over]::after, .dock:not(:has([data-over])) .dock__link[aria-current]::after { opacity: 1; transform: none; }
-  /* and a soft light around it */
-  .dock__link[data-over] svg, .dock:not(:has([data-over])) .dock__link[aria-current] svg { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--c) var(--light, 45%), transparent)); }
-  [data-theme='dark'] .dock { --light: 75%; }
+  .dock__link svg, .dock__add { transition: transform .15s var(--ease); }
+  .dock__link svg { position: relative; stroke-width: 2.4px; }
+  /* One capsule for all of them: it slides from place to place (--at, of five) under the plus, stretches on its way and lands softly.
+     While a finger pulls the page beside in, it goes along with the finger (swipe.ts). */
+  .dock::after { content: ''; position: absolute; z-index: -1; top: 6px; bottom: 6px; left: 8px; width: calc((100% - 16px) / 5); border-radius: var(--r-full); background: var(--under-icon, rgb(27 27 27 / .09)); opacity: 0; translate: calc(var(--at, 0) * 100%); transition: translate .5s var(--spring), scale .42s var(--gather), opacity .25s; animation: var(--jump, none) .42s var(--ease); }
+  .dock:has(.dock__link:is([aria-current], [data-over]))::after { opacity: 1; }
+  .dock[data-pulled]::after { transition-duration: 0s; }
+  .dock:has(.dock__link:nth-child(1)[aria-current]) { --at: 0; --jump: jump-1; } .dock:has(.dock__link:nth-child(2)[aria-current]) { --at: 1; --jump: jump-2; }
+  .dock:has(.dock__link:nth-child(4)[aria-current]) { --at: 3; --jump: jump-4; } .dock:has(.dock__link:nth-child(5)[aria-current]) { --at: 4; --jump: jump-5; }
+  .dock:has(.dock__link:nth-child(1)[data-over]) { --at: 0; --jump: jump-1; } .dock:has(.dock__link:nth-child(2)[data-over]) { --at: 1; --jump: jump-2; }
+  .dock:has(.dock__link:nth-child(4)[data-over]) { --at: 3; --jump: jump-4; } .dock:has(.dock__link:nth-child(5)[data-over]) { --at: 4; --jump: jump-5; }
+  .dock:is([data-away], [data-gone]):not(:has(:focus-visible))::after { translate: 200%; scale: .5; opacity: 0; }
+  /* The icon it comes to answers with a small jump. */
+  .dock__link[data-over] svg, .dock:not(:has([data-over])) .dock__link[aria-current] svg { animation: answer .42s .06s var(--ease); }
+  [data-theme='dark'] .dock { --under-icon: rgb(0 0 0 / .5); }
   .dock__link:active svg, .dock__add:active { transform: scale(.92); }
   .category-list { grid-template-columns: minmax(0, 1fr); }
 }
@@ -1146,8 +1234,8 @@ body:has(.offline) .offline-note { display: none; }
   .stat:not([data-wide]) .figure { font-size: min(var(--text-20), calc(56cqi / (var(--length) * .5 + 2.2))); }
   @media (min-width: 360px) { .stat:not([data-wide]) { column-gap: 8px; } .stat:not([data-wide]) .figure { font-size: min(var(--text-20), calc((100cqi - 172px) / (var(--length) * .5 + 2.2))); } }
   .total { grid-template-columns: minmax(0, 1fr); }
-  .total__text { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
-  .total .figure { grid-row: 2; grid-column: 1 / -1; margin-bottom: 0; }
+  .total .figure { margin-bottom: 0; }
+  .total__exact { margin-top: 4px; }
   /* One record to a line, as on the first page. */
   .records { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .record { grid-template-columns: auto minmax(0, 1fr) auto; align-content: center; gap: 0 12px; min-height: 64px; padding: 12px 20px; }
@@ -1161,15 +1249,15 @@ body:has(.offline) .offline-note { display: none; }
   .filters { grid-template-columns: repeat(2, minmax(0, auto)); justify-content: space-between; gap: 4px; margin-bottom: 16px; }
   .filters:has(> :nth-child(4)) { grid-template-columns: repeat(3, minmax(0, auto)); }
   /* The arrow fades what runs under it; the room before it keeps a whole name clear of that. */
-  .filters .select select { height: 44px; padding: 0 32px 0 6px; border-color: transparent; background-color: transparent; background-position: right 5px center; color: var(--ink-2); --under: var(--bg); }
-  .filters .select select::picker-icon { width: 24px; background-position: right 5px center, 0 0; }
+  .filters .select select { height: 44px; padding: 0 32px 0 6px; border-color: transparent; background-color: transparent; background-position: right 3px center; color: var(--ink-2); --under: var(--bg); }
+  .filters .select select::picker-icon { width: 24px; background-position: right 3px center, 0 0; }
+  .total__side { width: auto; margin: 0 -8px -8px; }
   /* Two in sight, the others open below. Every tile is equally tall, so the list knows its height and can grow smoothly. */
-  .total__side { margin: 0 -8px -8px; }
   .total__wallets { grid-auto-rows: var(--h-row); height: calc(min(var(--count), 2) * 64px - 8px); overflow: hidden; transition: height .3s var(--ease); }
   .total__wallets[data-open] { height: calc(var(--count) * 64px - 8px); }
   .total__wallets li { transition: visibility .3s; }
   .total__wallets:not([data-open]) li:nth-child(n + 3) { visibility: hidden; }
-  .total__more { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 44px; margin-bottom: -12px; font-size: var(--text-15); color: var(--ink-2); }
+  .total__more { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 44px; margin-bottom: -12px; font-size: var(--text-15); color: var(--ink-2); transition: color .15s; }
   .total__more svg { transition: transform .3s var(--ease); }
   .total__more[aria-expanded='true'] svg { transform: rotate(180deg); }
   .filters > .search { grid-column: 1 / -1; }
@@ -1191,7 +1279,7 @@ body:has(.offline) .offline-note { display: none; }
   .choices__grid .choice__add svg { margin: 0; }
   .choices__grid .choice__add:nth-child(3n + 1) { grid-column: 1 / -1; flex-direction: row; gap: 6px; min-height: 44px; }
   .choices__grid .choice__edit { position: relative; }
-  .choice__edit > svg { position: absolute; top: 6px; right: 6px; width: 12px; height: 12px; }
+  .choice__edit > svg { position: absolute; top: 6px; right: 6px; width: 12px; height: 12px; stroke-width: 3.2; }
   .choices__edit { padding: 0; }
   .editor__foot > .btn { flex: 1 1 0; } .editor__foot > .editor__confirm { flex-basis: 100%; }
   .choices legend { margin-bottom: 8px; }
@@ -1236,7 +1324,10 @@ body:has(.offline) .offline-note { display: none; }
 @media (max-width: 860px) {
   .side ~ .credits { display: none; }
   .credits__maker { display: none !important; }
-  .main .credits[data-in-page] { display: flex; padding: 8px 0 0; } .main .credits[data-in-page] .credits__maker { display: flex !important; }
+  /* The line stands at the bottom of the screen, also when the settings are shorter than it: 68px is the header, 16px the room above and below. */
+  .main:has(> .page > .settings > .credits) { padding-bottom: calc(8px + var(--dock-gap)); }
+  .settings:has(> .credits) { display: flex; flex-direction: column; min-height: calc(100dvh - 68px - 16px - var(--dock-gap)); }
+  .main .credits[data-in-page] { display: flex; margin-top: auto; padding: 8px 0 0; } .main .credits[data-in-page] .credits__maker { display: flex !important; }
   .auth .page-head { margin: 8px 0 20px; } .auth .page-head > h1 { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
   .nf__num { font-size: min(48vw, 320px); } .nf__text { font-size: var(--text-16); } .nf { min-height: calc(100svh - 260px); }
 }
@@ -1250,13 +1341,15 @@ body:has(.offline) .offline-note { display: none; }
 @keyframes reveal { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
 @keyframes morph { from { clip-path: circle(24px at var(--from-x) var(--from-y)); } to { clip-path: circle(var(--reach) at var(--from-x) var(--from-y)); } }
 @keyframes cover { from { opacity: 1; } }
-@keyframes check { from { stroke-dashoffset: 1; } }
-@keyframes grow-right { from { transform: scaleX(0); } }
+@keyframes check { from { stroke-dashoffset: 23; } }
 @keyframes settle { from { opacity: 0; transform: translateY(6px); } }
 @keyframes lift { from { transform: translateY(100%); clip-path: inset(-10% -10% 100%); } to { clip-path: inset(-10% -10% -20%); } }
 @keyframes wheel { from { transform: translateY(calc(var(--from) * 1lh)); } }
 @keyframes swap { from { opacity: 0; transform: translateY(6px); } }
 @keyframes point { from { opacity: 0; transform: translate(var(--from-x), var(--from-y)); } }
+/* The same four times: a new name starts the animation again. */
+@keyframes jump-1 { 35% { scale: 1.16 .88; } } @keyframes jump-2 { 35% { scale: 1.16 .88; } } @keyframes jump-4 { 35% { scale: 1.16 .88; } } @keyframes jump-5 { 35% { scale: 1.16 .88; } }
+@keyframes answer { 30% { scale: .84; } 65% { scale: 1.1; } }
 @keyframes columns { from { opacity: 0; transform: scaleY(.2); } }
 @keyframes drop { from { opacity: 0; transform: translateY(-12px); } }
 @keyframes pop { from { opacity: 0; transform: scale(.9); } }
@@ -1276,12 +1369,15 @@ body:has(.offline) .offline-note { display: none; }
 .admin__state > svg { animation: pop .3s var(--spring); }
 .system[open] > :not(summary) { animation: settle .24s var(--ease); }
 .rhythm { animation-delay: calc(60ms * var(--pace)); } .pace { animation-delay: calc(80ms * var(--pace)); }
-/* On a phone the settings come in from the right and push the page before them out, like a swipe. Nothing fades: a page that is half seen flickers. */
+/* On a phone the settings come in from the right and push the page before them out, like a swipe, and go back the same way. Nothing fades: a page that is half seen flickers. */
 @keyframes push-in { from { transform: translate3d(100%, 0, 0); } }
 @keyframes push-out { to { transform: translate3d(-100%, 0, 0); } }
+@keyframes back-in { from { transform: translate3d(-100%, 0, 0); } }
+@keyframes back-out { to { transform: translate3d(100%, 0, 0); } }
 .page[data-pushed] { animation: push-in .38s cubic-bezier(.22, .8, .3, 1); }
 .main > .page.leaving { left: 0; animation: push-out .38s cubic-bezier(.22, .8, .3, 1) forwards; }
-.page[data-pushed] :is(.settings, .settings__group) { animation: none; }
+.page[data-pushed='back'] { animation-name: back-in; } .main > .leaving[data-back] { animation-name: back-out; }
+:is(.page[data-pushed], .leaving) :is(.settings, .settings__group) { animation: none; }
 :is(.records, .category-list) > li { animation-delay: calc(95ms * var(--pace)); }
 :is(.records, .category-list) > li:nth-child(1) { animation-delay: calc(30ms * var(--pace)); }
 :is(.records, .category-list) > li:nth-child(2) { animation-delay: calc(45ms * var(--pace)); }
@@ -1312,9 +1408,10 @@ body:has(.offline) .offline-note { display: none; }
 .header__logo { animation: swap .3s var(--ease); }
 /* The title of a page: its icon comes the way it points, the columns grow, and the word rises after it. */
 .header__title > span { animation: lift .36s .06s var(--ease) backwards; }
-:is(.header__title, .page-head) > .stat__icon { animation: point .42s var(--ease) backwards; }
-:is(.header__title, .page-head) > .stat__icon[data-tone='income'] { --from-x: 70%; --from-y: -70%; }
-:is(.header__title, .page-head) > .stat__icon[data-tone='expense'] { --from-x: -70%; --from-y: 70%; }
+/* As bold as in the bar at the bottom */
+:is(.header__title, .page-head) > .stat__icon { stroke-width: 2.4px; animation: point .42s var(--ease) backwards; }
+:is(.header__title, .page-head) > .stat__icon[data-tone='income'] { --from-x: 0; --from-y: -70%; }
+:is(.header__title, .page-head) > .stat__icon[data-tone='expense'] { --from-x: 0; --from-y: 70%; }
 :is(.header__title, .page-head) > .stat__icon[data-tone='stats'] { transform-origin: bottom; animation-name: columns; }
 /* A press on the logo: the letters jump one after another, and the sign turns like a coin. */
 @keyframes hop { 40% { transform: translateY(-22%); } 75% { transform: translateY(4%); } }
@@ -1333,7 +1430,7 @@ body:has(.offline) .offline-note { display: none; }
 .sheet[data-from] { animation: morph .5s var(--ease-morph); }
 .sheet[data-from]::after { content: ''; position: absolute; inset: 0; background: var(--ink); opacity: 0; pointer-events: none; animation: cover .25s var(--ease); }
 @media (max-width: 600px) { .sheet[data-from] { animation-duration: .45s; } }
-.toast svg { flex: none; } .toast path { stroke-dasharray: 1; animation: check .25s var(--ease) .12s backwards; }
+.toast svg { flex: none; } .toast path { stroke-dasharray: 23; animation: check .25s var(--ease) .12s backwards; }
 .welcome { animation: rise .3s var(--ease); }
 .field__error, .form-error { animation: fade-in .16s; }
 .row[data-fresh], .record[data-fresh] { animation: fresh 1.8s ease-out; }
@@ -1409,6 +1506,8 @@ body:has(.offline) .offline-note { display: none; }
 @media (max-width: 600px) {
   .sheet[data-dock][data-keyboard] { bottom: auto; height: var(--seen-height); max-height: none; margin: 0; padding-bottom: 8px; }
   .sheet[data-dock][data-keyboard] .editor__foot { padding-block: 4px 16px; }
+  /* The short question of the code never gets wider than on a computer: 384 and the room of 12 around it. */
+  .sheet[data-dock]:has(.verify) { max-width: 408px; margin-inline: auto; }
 }
 
 /* In the dark a window stands out by being lighter than the page, and the page behind it goes darker. */
@@ -1422,7 +1521,7 @@ body:has(.offline) .offline-note { display: none; }
 @media (min-width: 601px) { [data-dock] .editor__foot { padding-top: 4px; } }
 
 /* What saves is green, like the currency beside the balance; adding an expense is red. */
-.editor__foot .btn--solid { background: color-mix(in oklab, var(--tone, var(--good)) 18%, var(--card)); color: var(--tone, var(--good)); }
+.editor__foot .btn--solid { background: color-mix(in oklab, var(--tone, var(--good)) 18%, var(--card)); color: color-mix(in oklab, var(--tone, var(--good)) 86%, var(--ink)); }
 @media (hover: hover) { .editor__foot .btn--solid:hover:not(:disabled) { background: color-mix(in oklab, var(--tone, var(--good)) 22%, var(--card)); } }
 
 /* ---------- Choosing a currency ---------- */

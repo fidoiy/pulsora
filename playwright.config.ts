@@ -9,7 +9,7 @@ export default defineConfig({
   timeout: 45_000,
   expect: { timeout: 8_000 },
   reporter: 'list',
-  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', locale: 'en-GB', actionTimeout: 6_000 },
+  use: { baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', trace: 'retain-on-failure', locale: 'en-GB', actionTimeout: 6_000 },
   projects: [
     { name: 'api', testMatch: 'api.spec.ts' },
     { name: 'admin', testMatch: 'admin.spec.ts' },

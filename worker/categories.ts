@@ -18,16 +18,17 @@ async function nameIsTaken(db: D1Database, userId: string, name: string, type: s
 
 const isDuplicate = (error: unknown) => String(error).includes('UNIQUE constraint failed');
 
-categories.get('/', async (c) => {
-  const { results } = await c.env.DB.prepare(
+export async function listCategories(db: D1Database, userId: string) {
+  const { results } = await db.prepare(
     `SELECT id, type, slug, name, icon, color, need,
        (SELECT COUNT(*) FROM transactions t WHERE t.category_id = categories.id) AS count
      FROM categories WHERE user_id = ? ORDER BY type, position, created_at`,
   )
-    .bind(c.var.user.id)
+    .bind(userId)
     .all<Category>();
-  return c.json({ categories: results });
-});
+  return results;
+}
+categories.get('/', async (c) => c.json({ categories: await listCategories(c.env.DB, c.var.user.id) }));
 
 categories.post('/', async (c) => {
   const body = await readBody(c);

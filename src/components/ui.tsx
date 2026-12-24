@@ -1,4 +1,4 @@
-import { ArrowDownRight, ArrowUpRight, Check, Eye, EyeOff, Trash2 } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Check, CloudAlert, Eye, EyeOff, Trash2, TriangleAlert, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { commaToPoint, currencyDecimals, currencyWord, groupAmountInput } from '../../shared/money';
 import { useI18n } from '../i18n';
@@ -35,15 +35,16 @@ export function Field({ label, error, hint, icon, trailing, ...props }: FieldPro
 }
 
 /** A large field for a sum: it groups the digits while they are typed. */
-export function AmountInput({ label, currency, value, error, autoFocus, describedBy, onChange }: {
-  label: string; currency: string; value: string; error: string | null; autoFocus?: boolean; describedBy?: string; onChange: (value: string) => void;
+export function AmountInput({ label, currency, value, error, autoFocus, describedBy, onChange, onLeave }: {
+  label: string; currency: string; value: string; error: string | null; autoFocus?: boolean; describedBy?: string; onChange: (value: string) => void; onLeave?: () => void;
 }) {
+  const { locale } = useI18n();
   const decimals = currencyDecimals(currency);
   return (
     <div className="amount">
       <label htmlFor="amount" className="sr-only">{label}</label>
       {/* The whole field is for typing, also beside the number */}
-      <div className="amount__line" style={{ '--length': Math.max(value.length, 5) + currencyWord(currency).length * 1.1 } as object}
+      <div className="amount__line" style={{ '--length': Math.max(value.length, 5) + currencyWord(currency, locale).length * 1.1 } as object}
         onMouseDown={(event) => {
           const input = event.currentTarget.querySelector('input')!;
           if (event.target === input) return;
@@ -61,6 +62,7 @@ export function AmountInput({ label, currency, value, error, autoFocus, describe
           value={value}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? 'amount-error' : describedBy}
+          onBlur={onLeave}
           onChange={(event) => {
             const { selectionStart } = event.target;
             const typed = decimals ? commaToPoint(event.target.value, selectionStart ?? 0, value) : event.target.value;
@@ -76,7 +78,7 @@ export function AmountInput({ label, currency, value, error, autoFocus, describe
             });
           }}
         /></span>
-        <span aria-hidden="true">{currencyWord(currency)}</span>
+        <span aria-hidden="true">{currencyWord(currency, locale)}</span>
       </div>
       {error && <p id="amount-error" className="field__error">{error}</p>}
     </div>
@@ -268,12 +270,18 @@ function followKeyboard(dialog: HTMLDialogElement) {
 }
 
 /** A modal: rises from the bottom on phones, sits in the middle on larger screens. */
-export function Sheet({ title, action, dock, onClose, children }: {
+export function Sheet({ title, action, dock, icon, note, fixed, onClose, children }: {
   title: string;
   /** A button beside the one that closes the window */
   action?: ReactNode;
   /** On a phone this window is a card in the middle of the screen, not a sheet at its bottom */
   dock?: boolean;
+  /** Stands before the title. Such a window has no round button in the corner, but its own way out */
+  icon?: ReactNode;
+  /** A line under the title of a window with an icon */
+  note?: ReactNode;
+  /** Only its own buttons close it, not Escape or a press outside */
+  fixed?: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -312,20 +320,24 @@ export function Sheet({ title, action, dock, onClose, children }: {
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!fixed) onClose();
       }}
+      // A second Escape closes a dialog without asking, except where the browser knows this.
+      {...(fixed ? { closedby: 'none' } : {})}
       // Close only when the press both starts and ends outside, so selecting text never closes the form.
       // An open calendar takes the first press outside for itself.
       onPointerDown={(event) => (pressedOutside.current = outside(event.target) && !ref.current!.querySelector('[popover]:popover-open'))}
-      onClick={(event) => pressedOutside.current && outside(event.target) && onClose()}
+      onClick={(event) => pressedOutside.current && outside(event.target) && !fixed && onClose()}
     >
       <div className="sheet__panel">
-        <header className="sheet__head">
+        <header className="sheet__head" data-icon={icon ? '' : undefined}>
+          {icon}
           <h2 id={titleId}>{title}</h2>
+          {note && <p>{note}</p>}
           {action}
-          <button type="button" className="round-btn" aria-label={t('common.close')} onClick={onClose}>
-            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
-          </button>
+          {!icon && <button type="button" className="round-btn" aria-label={t('common.close')} onClick={onClose}>
+            <X size={20} aria-hidden="true" />
+          </button>}
         </header>
         {children}
       </div>
@@ -342,12 +354,13 @@ export function TrashButton({ label, disabled, onClick }: { label: string; disab
   );
 }
 
+/** What stands in place of a page that did not load. It has no button: the page asks again by itself (`useResource`), and at once when the network is back. */
 export function LoadError({ code, onRetry }: { code: string; onRetry: () => void }) {
   const { t, error } = useI18n();
   const offline = code === 'network';
+  const crashed = code === 'crashed';
   const retry = useRef(onRetry);
   useEffect(() => { retry.current = onRetry; });
-  // Tries again by itself as soon as the phone has a network.
   useEffect(() => {
     if (!offline) return;
     const again = () => retry.current();
@@ -355,10 +368,11 @@ export function LoadError({ code, onRetry }: { code: string; onRetry: () => void
     return () => window.removeEventListener('online', again);
   }, [offline]);
   return (
-    <div className={offline ? 'empty offline' : 'empty'} role="alert">
-      {offline && <Signal size={40} />}
+    <div className={offline ? 'empty failed offline' : 'empty failed'} role="alert">
+      {offline ? <Signal size={40} /> : crashed ? <TriangleAlert size={40} aria-hidden="true" /> : <CloudAlert size={40} aria-hidden="true" />}
       <p>{error(code)}</p>
-      <Button variant="line" onClick={onRetry}>{t('common.retry')}</Button>
+      {/* A page that broke does not mend itself, and an app on the home screen has no other way to load again. */}
+      {crashed && <Button variant="line" onClick={onRetry}>{t('common.retry')}</Button>}
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { toDateString } from '../shared/dates';
+import type { Copy } from '../shared/types';
+import { answerFrom, withChanges, type Change } from '../src/lib/copy';
 import { client, codeOf, freshEmail, key, letter, ORIGIN } from './helpers';
 
 const today = toDateString(new Date());
@@ -36,7 +38,7 @@ test('every private address refuses strangers', async ({ playwright }) => {
   for (const [method, path] of [
     ['GET', '/transactions'], ['POST', '/transactions'], ['PUT', '/transactions/x'], ['DELETE', '/transactions/x'],
     ['GET', '/categories'], ['POST', '/categories'], ['PUT', '/categories/x'], ['DELETE', '/categories/x'],
-    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['PUT', '/me/photo'], ['DELETE', '/me/photo'], ['GET', '/photos/x'], ['GET', '/me/rates'], ['GET', '/wallets'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['POST', '/transfers'], ['PUT', '/transfers/x'], ['DELETE', '/transfers/x'], ['GET', '/admin'], ['POST', '/admin/people/x/recovery'], ['DELETE', '/admin/people/x'],
+    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['PUT', '/me/photo'], ['DELETE', '/me/photo'], ['GET', '/photos/x'], ['GET', '/me/rates'], ['GET', '/wallets'], ['GET', '/copy'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['POST', '/transfers'], ['PUT', '/transfers/x'], ['DELETE', '/transfers/x'], ['GET', '/admin'], ['POST', '/admin/people/x/recovery'], ['DELETE', '/admin/people/x'],
   ] as const) {
     expect((await stranger.call(method, path)).status, `${method} ${path}`).toBe(401);
   }
@@ -523,6 +525,7 @@ test('cash and cards are counted apart, and a sum set by hand changes no records
   // The lists say how much was cash and how much each card, and show one of them alone.
   expect((await a.call('GET', '/transactions?type=expense')).body).toMatchObject({ total: { count: 1, amount: 5000 }, wallets: [{ id: 'humo', amount: 5000 }] });
   expect((await a.call('GET', '/transactions?type=expense&wallet=cash')).body).toMatchObject({ items: [], total: { count: 0, amount: 0 }, wallets: [] });
+  expect((await a.call('GET', '/transactions?type=expense&wallet=card')).body).toMatchObject({ total: { count: 1, amount: 5000 }, wallets: [{ id: 'humo', amount: 5000 }] });
   expect((await a.call('GET', '/transactions?wallet=amex')).status).toBe(400);
 
   // A page opened before wallets existed sends none: the record stays where it was.
@@ -742,9 +745,9 @@ test('a transfer deleted on one device while another changes it does not come ba
 test('an email is confirmed with a code from a letter', async ({ playwright }) => {
   const [a, b] = [await client(playwright), await client(playwright)];
   expect((await a.call('POST', '/me/verify/send')).status).toBe(401);
-  const email = await a.register();
-  const other = await b.register();
-  expect((await a.call('GET', '/session')).body.user.verified).toBe(0);
+  const email = await a.register(`old-${freshEmail()}`);
+  const other = await b.register(`old-${freshEmail()}`);
+  expect((await a.call('GET', '/session')).body.user).toMatchObject({ verified: 0, locked: 0 });
   // Nobody confirms themselves
   expect((await a.call('PATCH', '/me', { verified: 1 })).body.user.verified).toBe(0);
 
@@ -780,4 +783,83 @@ test('an email is confirmed with a code from a letter', async ({ playwright }) =
   const slow = await d.register(`slow-${freshEmail()}`);
   await d.call('POST', '/me/verify/send');
   expect(await d.call('POST', '/me/verify', { code: await codeOf(slow) })).toMatchObject(wrong);
+});
+
+test('a new account is closed until its email is confirmed', async ({ playwright }) => {
+  const a = await client(playwright);
+  const email = await a.register(`new-${freshEmail()}`);
+  expect((await a.call('GET', '/session')).body.user).toMatchObject({ verified: 0, locked: 1 });
+  for (const [method, path] of [['GET', '/transactions'], ['POST', '/transactions'], ['GET', '/categories'], ['GET', '/wallets'], ['POST', '/transfers'], ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['POST', '/me/password'], ['PUT', '/me/photo'], ['GET', '/photos/x'], ['GET', '/admin']] as const) {
+    expect(await a.call(method, path), `${method} ${path}`).toMatchObject({ status: 403, body: { error: 'unverified' } });
+  }
+  // Signing in again does not get around it
+  await a.call('POST', '/auth/logout');
+  expect((await a.call('POST', '/auth/login', { email, key: key() })).body.user.locked).toBe(1);
+  expect((await a.call('GET', '/transactions')).status).toBe(403);
+  await a.call('POST', '/me/verify/send');
+  expect((await a.call('POST', '/me/verify', { code: await codeOf(email) })).body.user).toMatchObject({ verified: 1, locked: 0 });
+  expect((await a.call('GET', '/transactions')).status).toBe(200);
+});
+
+test('the device counts the same as the server, with changes made without the internet too', async ({ playwright }) => {
+  const a = await client(playwright);
+  const email = await a.register();
+  const [food, salary] = [await a.category('expense', 'food'), await a.category('income', 'salary')];
+  const month = today.slice(0, 7);
+  const last = `${Number(today.slice(0, 4)) - 1}-12-05`;
+  expect((await a.call('PUT', '/wallets/visa', { balance: 50000, from: 0, currency: 'UZS', into: 'USD', name: 'Trips' })).status).toBe(204);
+  expect((await a.call('PUT', '/wallets/humo', { balance: 700000, from: 0, currency: 'UZS' })).status).toBe(204);
+  const ids = Array.from({ length: 8 }, () => crypto.randomUUID());
+  for (const [index, change] of [
+    { type: 'income', amount: 900000, categoryId: salary.id, date: `${month}-01`, note: 'Oylik MAOŞ' }, { amount: 12000, categoryId: food.id },
+    { amount: 333, categoryId: food.id, wallet: 'visa', currency: 'USD', need: 'want' }, { amount: 4500, date: last, wallet: 'humo' },
+  ].entries()) expect((await a.call('POST', '/transactions', { ...record({ currency: 'UZS', ...change }), id: ids[index] })).status).toBe(201);
+  const move = { from: 'humo', to: 'visa', amount: 120000, received: 10, currency: 'UZS', receivedCurrency: 'USD', note: 'Trip', date: today };
+  expect((await a.call('POST', '/transfers', { ...move, id: ids[4] })).status).toBe(201);
+
+  const paths = [
+    '/categories', '/wallets', '/me/rates', ...['month', 'year'].map((view) => `/summary?view=${view}&period=${today.slice(0, view === 'month' ? 7 : 4)}&today=${today}`),
+    `/summary?view=range&period=${last}_${today}&today=${today}`, '/transactions?limit=15&transfers=1', '/transactions?transfers=1&q=trip', '/transactions?transfers=all&q=maoş',
+    `/transactions?type=expense&from=${month}-01&to=${today}`, '/transactions?wallet=card', '/transactions?category=none', '/transactions?need=want', `/transactions?q=zzz&matching=${food.id}`,
+  ];
+  // Sums that are equal may come in any order, and the moment a record was made differs by the way to the server.
+  const steady = (body: unknown): unknown => JSON.parse(JSON.stringify(body, (key, value) => (['categories', 'needs', 'wallets'].includes(key) && Array.isArray(value)
+    ? value.map((one) => JSON.stringify(steady(one))).sort() : ['usedAt', 'nextCursor'].includes(key) ? Boolean(value) : value)));
+  const compare = async (copy: Copy) => {
+    for (const path of paths) expect(steady(answerFrom(copy, path)), path).toEqual(steady((await a.call('GET', path)).body));
+  };
+  const copy = (await a.call('GET', '/copy')).body as Copy;
+  expect(copy.user.email).toBe(email);
+  await compare(copy);
+
+  // Pages follow one another without a gap.
+  const first = answerFrom(copy, '/transactions?limit=2&transfers=1') as { items: { id: string }[]; nextCursor: string };
+  const rest = `/transactions?limit=50&transfers=1&cursor=${encodeURIComponent(first.nextCursor)}`;
+  const second = answerFrom(copy, rest) as typeof first;
+  expect((await a.call('GET', rest)).body).toEqual(second);
+  expect(new Set([...first.items, ...second.items].map(({ id }) => id)).size).toBe(5);
+
+  const changes: Omit<Change, 'at'>[] = [
+    { method: 'POST', path: '/transactions', body: { ...record({ amount: 777, categoryId: food.id, wallet: 'visa', note: 'offline' }), currency: 'USD', id: ids[5] } },
+    { method: 'POST', path: '/transactions', body: { ...record({ type: 'income', amount: 40000, categoryId: salary.id, wallet: 'humo' }), currency: 'UZS', id: ids[6] } },
+    { method: 'PUT', path: `/transactions/${ids[1]}`, body: { ...record({ amount: 200, wallet: 'visa', need: 'must' }), currency: 'USD' } },
+    { method: 'PUT', path: `/transactions/${ids[2]}`, body: { ...record({ amount: 333, categoryId: food.id, wallet: 'visa', need: 'need', date: `${month}-01` }), currency: 'USD' } },
+    { method: 'DELETE', path: `/transactions/${ids[3]}` },
+    { method: 'PUT', path: `/transfers/${ids[4]}`, body: { ...move, from: 'cash', to: 'humo', amount: 5000, received: null, receivedCurrency: 'UZS' } },
+    { method: 'POST', path: '/transfers', body: { ...move, from: 'visa', to: 'cash', amount: 250, received: 30001, currency: 'USD', receivedCurrency: 'UZS', id: ids[7] } },
+  ];
+  const now = Date.now();
+  const waiting = changes.map((change, index) => ({ ...change, at: now + index }));
+  const changed = withChanges(copy, waiting);
+  for (const { method, path, body } of changes) expect((await a.call(method, path, body)).status, path).toBeLessThan(300);
+  await compare(changed);
+  // Sent once more, as after a lost answer: nothing is counted twice, on either side.
+  for (const { method, path, body } of changes) await a.call(method, path, body);
+  await compare(withChanges(changed, waiting));
+});
+
+test('only a confirmed account gets a copy for its device', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register(`old-${freshEmail()}`);
+  expect(await a.call('GET', '/copy')).toMatchObject({ status: 403, body: { error: 'unverified' } });
 });

@@ -1,7 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { User } from '../../shared/types';
-import { api, errorCode, setCurrencyHandler, setSignedOutHandler } from './api';
+import { errorCode, setCurrencyHandler, setSignedOutHandler } from './api';
+import * as device from './device';
 import { dropEarly, rememberSignedIn, startEarly } from './early';
+import { ask } from './request';
 
 interface Session {
   /** undefined while we do not know yet */
@@ -11,7 +13,7 @@ interface Session {
   /** True after the server ended the session, so the sign-in page can explain why */
   expired: boolean;
   setUser: (user: User | null) => void;
-  /** True right after registering, when the app offers to confirm the email once */
+  /** True right after registering, when the code is sent without asking */
   joined: boolean;
   setJoined: (joined: boolean) => void;
   retry: () => void;
@@ -19,7 +21,11 @@ interface Session {
 
 const SessionContext = createContext<Session | null>(null);
 
-const askSession = () => api<{ user: User | null }>('/session');
+/** On a device that can answer itself, a server that is silent for so long is not waited for. */
+const PATIENCE = 5_000;
+/** A session that could not be checked is asked for again by itself. */
+const AGAIN = 5_000;
+const askSession = async () => ask<{ user: User | null }>('/session', {}, (await device.isKept()) ? PATIENCE : 0);
 // Asked before anything is drawn, together with the data of the page.
 let opening: ReturnType<typeof askSession> | null = askSession();
 opening.catch(() => {});
@@ -35,32 +41,53 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     dropEarly();
     setExpired(false);
     setUserState(next);
+    void (next ? device.claim(next) : device.forget());
   }, []);
 
+  const timer = useRef<number>(undefined);
   const retry = useCallback(() => {
-    setError(null);
+    window.clearTimeout(timer.current);
     const answer = opening ?? askSession();
     opening = null;
     answer.then(
       (data) => {
         if (!data.user) dropEarly();
         setUserState(data.user);
+        void (data.user ? device.claim(data.user) : device.signedOut());
       },
-      (reason) => setError(errorCode(reason)),
+      async (reason) => {
+        // Without the internet the app opens for the person whose copy is here.
+        const kept = errorCode(reason) === 'network' ? await device.keptUser() : null;
+        if (!kept) {
+          setError(errorCode(reason));
+          timer.current = window.setTimeout(retry, AGAIN);
+          return;
+        }
+        device.lost();
+        setUserState(kept);
+      },
     );
   }, []);
 
   useEffect(() => {
-    setSignedOutHandler(() => {
+    const end = () => {
       setExpired(true);
       setUserState(null);
+      void device.signedOut();
+    };
+    setSignedOutHandler(end);
+    // The connection is back: the person may have changed something, or been signed out, meanwhile.
+    device.setSessionHandler((user) => {
+      if (!user) return end();
+      setUserState(user);
+      void device.claim(user);
     });
     // Changed on another device: the sums already come in the new currency, so its name must change with them.
     setCurrencyHandler((currency) => setUserState((user) => (user && user.currency !== currency ? { ...user, currency } : user)));
     retry();
   }, [retry]);
 
-  useEffect(() => { if (user !== undefined) rememberSignedIn(user !== null); }, [user]);
+  useEffect(() => { if (user !== undefined) rememberSignedIn(user !== null && !user.locked); }, [user]);
 
   const value = useMemo(() => ({ user, error, expired, setUser, joined, setJoined, retry }), [user, error, expired, setUser, joined, retry]);
   return <SessionContext value={value}>{children}</SessionContext>;

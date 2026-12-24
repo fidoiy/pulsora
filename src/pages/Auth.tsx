@@ -15,7 +15,7 @@ import { api, ApiError, errorCode } from '../lib/api';
 import { forgetKey, passwordKey } from '../lib/password';
 import { useSession } from '../lib/session';
 
-const ICON = { size: 18, 'aria-hidden': true } as const;
+const ICON = { size: 20, 'aria-hidden': true } as const;
 
 export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   // The keyboard of a phone scrolls this form; the page after it starts from its top.
@@ -70,9 +70,11 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
       // A language picked here goes on into the account; should that fail, the account keeps its own.
       const picked = takePicked();
       const other = !registering && picked && picked !== user.locale ? await api('/me', { method: 'PATCH', body: { locale: picked } }).then(() => picked, () => null) : null;
-      navigate('/', { replace: true });
       setJoined(registering);
       setUser(other ? { ...user, locale: other } : user);
+      // A new account waits here for the code (App.tsx). The form stays filled in, so a wrong email can be corrected.
+      if (user.locked) setBusy(false);
+      else navigate('/', { replace: true });
     } catch (reason) {
       setErrors({ [(reason instanceof ApiError && reason.field) || 'form']: errorCode(reason) });
       setBusy(false);

@@ -3,7 +3,7 @@ import { currencyDecimals, currencyWord } from '../../shared/money';
 import { addDays, periodRange, toDateString } from '../../shared/dates';
 import type { PeriodView } from '../../shared/types';
 import { useI18n } from '../i18n';
-import { compactNumber, dateFormat, DIGITS, type DateFormat } from '../i18n/intl';
+import { compactNumber, dateFormat, DIGITS, largeNumber, type DateFormat } from '../i18n/intl';
 import { useSession } from './session';
 
 export const today = () => toDateString(new Date());
@@ -14,10 +14,11 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 export function createFormat(locale: string, currency: string, words: { today: string; yesterday: string }) {
   const decimals = currencyDecimals(currency);
   const divisor = 10 ** decimals;
-  const unit = currencyWord(currency);
+  const unit = currencyWord(currency, locale);
   const plain = new Intl.NumberFormat(DIGITS, { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
   const whole = new Intl.NumberFormat(DIGITS, { maximumFractionDigits: 0 });
   const compact = compactNumber(locale);
+  const large = largeNumber(locale);
   const percent = new Intl.NumberFormat(DIGITS, { style: 'percent', maximumFractionDigits: 0 });
   const month = dateFormat(locale, { month: 'long', year: 'numeric' });
   const monthBrief = dateFormat(locale, { month: 'short', year: 'numeric' });
@@ -38,6 +39,8 @@ export function createFormat(locale: string, currency: string, words: { today: s
     currency,
     /** "söm" or "USD", after a sum */
     unit,
+    /** The same word for another currency */
+    unitOf: (code: string) => currencyWord(code, locale),
     /** "1,250,000", or "1,250,000.50" when there is a fraction */
     number,
     /** Without the fraction, for averages; small ones keep it */
@@ -45,9 +48,11 @@ export function createFormat(locale: string, currency: string, words: { today: s
     /** "1,250,000 söm", with + or − when a sign is asked for */
     money: (amount: number, sign?: '+' | '−') => `${sign ?? ''}${number(amount)}\u00a0${unit}`,
     /** The same in another currency, such as that of a card */
-    moneyIn: (amount: number, code: string) => `${number(amount)}\u00a0${currencyWord(code)}`,
+    moneyIn: (amount: number, code: string) => `${number(amount)}\u00a0${currencyWord(code, locale)}`,
     /** "1.4K", "1.2M"; there is nothing to shorten below a thousand */
     compact: (amount: number) => (Math.abs(amount) < 1000 * divisor ? number(Math.round(amount)) : compact(amount / divisor)),
+    /** "1.25" and "Mln", without a sign; nothing below a million */
+    large: (amount: number) => large(amount / divisor),
     percent: (share: number) => (share > 0 && share < 0.01 ? `<${percent.format(0.01)}` : percent.format(share)),
     /** "Today", "Yesterday", "3 December" or, for other years, "3 December 2025" */
     day: (date: string) => {

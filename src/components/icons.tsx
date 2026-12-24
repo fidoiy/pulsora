@@ -1,7 +1,7 @@
 import {
-  Baby, BookOpen, Briefcase, Bus, Car, ChartLine, Clapperboard, Coffee, Coins, Dumbbell, Ellipsis, Fuel, Gamepad2, Gift,
-  HandCoins, Handshake, HeartPulse, House, Landmark, Laptop, Music, PawPrint, Pill, Plane, Receipt, Shirt, ShoppingBag, ShoppingBasket, Smartphone,
-  Store, Users, Utensils, Wifi, Wrench, Zap, type LucideIcon,
+  Baby, BookOpenText, BriefcaseBusiness, BusFront, CarFront, ChartCandlestick, Clapperboard, Coffee,
+  Coins, Dumbbell, Fuel, Gamepad2, Gift, HandCoins, Handshake, House, Landmark, LaptopMinimal, Music, PawPrint, Pill, Plane, PlugZap, ReceiptText, Shapes, Shirt,
+  ShoppingBag, ShoppingCart, Smartphone, Stethoscope, Store, UsersRound, Utensils, Wifi, Wrench, createLucideIcon, type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
 import type { CATEGORY_ICONS } from '../../shared/categories';
@@ -10,32 +10,45 @@ import type { Category } from '../../shared/types';
 /** The thickness of the lines of every icon, in pixels of the screen: the same at any size. `LucideProvider` in main.tsx gives it to all of them. */
 export const LINE = 1.6;
 
+/**
+ * Money that comes and money that goes: the same drawing in the menus, titles, buttons and forms.
+ * The arrows are those of Lucide, made as tall as the house and the columns below, so the four of the menu are equally large.
+ */
+export const IncomeIcon = createLucideIcon('income', [['path', { d: 'M12 3v18', key: 'line' }], ['path', { d: 'm20 13-8 8-8-8', key: 'head' }]]);
+export const ExpenseIcon = createLucideIcon('expense', [['path', { d: 'M12 21V3', key: 'line' }], ['path', { d: 'm4 11 8-8 8 8', key: 'head' }]]);
+/** The house and the columns of the menus and titles: solid, as heavy as the bold arrows there. */
+export const HomeIcon = createLucideIcon('house-solid', [
+  ['path', { d: 'M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2h-3.500v-5a1 1 0 0 0-1-1h-5a1 1 0 0 0-1 1v5H5a2 2 0 0 1-2-2z', fill: 'currentColor', key: 'house' }],
+]);
+export const StatsIcon = createLucideIcon('columns-solid', [['path', { d: 'M5 20v-4M12 20V4M19 20V10', strokeWidth: '3.6', key: 'columns' }]]);
+
 export const ICONS: Record<(typeof CATEGORY_ICONS)[number], LucideIcon> = {
-  utensils: Utensils, coffee: Coffee, basket: ShoppingBasket, bag: ShoppingBag, shirt: Shirt, car: Car, bus: Bus, fuel: Fuel,
-  plane: Plane, home: House, bolt: Zap, phone: Smartphone, wifi: Wifi, heart: HeartPulse, pill: Pill, dumbbell: Dumbbell,
-  book: BookOpen, gamepad: Gamepad2, film: Clapperboard, music: Music, gift: Gift, baby: Baby, paw: PawPrint, wrench: Wrench,
-  briefcase: Briefcase, laptop: Laptop, store: Store, coins: Coins, bank: Landmark, chart: ChartLine, receipt: Receipt,
-  users: Users, handshake: Handshake, handcoins: HandCoins, dots: Ellipsis,
+  utensils: Utensils, coffee: Coffee, basket: ShoppingCart, bag: ShoppingBag, shirt: Shirt, car: CarFront, bus: BusFront, fuel: Fuel,
+  plane: Plane, home: House, bolt: PlugZap, phone: Smartphone, wifi: Wifi, heart: Stethoscope, pill: Pill, dumbbell: Dumbbell,
+  book: BookOpenText, gamepad: Gamepad2, film: Clapperboard, music: Music, gift: Gift, baby: Baby, paw: PawPrint, wrench: Wrench,
+  briefcase: BriefcaseBusiness, laptop: LaptopMinimal, store: Store, coins: Coins, bank: Landmark, chart: ChartCandlestick, receipt: ReceiptText,
+  users: UsersRound, handshake: Handshake, handcoins: HandCoins, dots: Shapes,
 };
 
 /**
  * Where the eye sees the middle of a drawing, in units from the middle of its square: between the middle of its outline
- * and that of its weight. A basket is heavy at the bottom, so in the exact middle it looks too low.
+ * and that of its weight. The three shapes are heavy at the bottom, so in the exact middle they look too low.
  */
 const SHIFTED: Record<string, string> = {
-  basket: '0 .75 24 24', car: '0 1.2 24 24', bus: '0 .9 24 24', briefcase: '0 -.75 24 24', laptop: '0 .9 24 24', gift: '0 -.6 24 24',
+  basket: '.2 .4 24 24', car: '0 .25 24 24', bus: '0 -.5 24 24', briefcase: '0 -.5 24 24', laptop: '0 .35 24 24', gift: '0 -.6 24 24',
   film: '-.4 -.6 24 24', utensils: '0 -.5 24 24', wifi: '0 -.4 24 24', shirt: '0 -.3 24 24', handshake: '0 -.3 24 24', store: '0 -.3 24 24', coffee: '.3 -.3 24 24',
+  heart: '0 -.5 24 24', book: '0 -.35 24 24', chart: '-.5 .35 24 24', users: '.3 -.2 24 24', dots: '-.2 .85 24 24', bolt: '-1.2 .95 24 24',
 };
 
 export function CategoryGlyph({ name, size, color }: { name?: string; size: number; color?: string }) {
-  const Icon = ICONS[name as keyof typeof ICONS] ?? Ellipsis;
+  const Icon = ICONS[name as keyof typeof ICONS] ?? Shapes;
   return <Icon size={size} viewBox={SHIFTED[name ?? ''] ?? '0 0 24 24'} className={color && 'glyph'} data-color={color} aria-hidden="true" />;
 }
 
-export function CategoryIcon({ category, small }: { category?: Pick<Category, 'icon' | 'color'>; small?: boolean }) {
+export function CategoryIcon({ category, small, size = small ? 16 : 20 }: { category?: Pick<Category, 'icon' | 'color'>; small?: boolean; size?: number }) {
   return (
     <span className={`tile ${small ? 'tile--small' : ''}`} data-color={category?.color ?? 'slate'} aria-hidden="true">
-      <CategoryGlyph name={category?.icon} size={small ? 16 : 20} />
+      <CategoryGlyph name={category?.icon} size={size} />
     </span>
   );
 }
@@ -68,13 +81,7 @@ const Letters = () => LETTERS.map((d, i) => <path key={i} fill="currentColor" d=
 export const OpeningLogo = () => <svg className="splash__logo" viewBox="0 0 6542 1500"><Letters /></svg>;
 
 /** A signal that keeps looking for a network. */
-export function Signal({ size }: { size: number }) {
-  return (
-    <svg className="signal" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={(LINE * 24) / size} strokeLinecap="round" aria-hidden="true">
-      {['M12 20h.01', 'M8.5 16.43a5 5 0 0 1 7 0', 'M5 12.86a10 10 0 0 1 14 0', 'M2 8.82a15 15 0 0 1 20 0'].map((d, i) => <path key={d} d={d} style={{ '--i': i } as object} />)}
-    </svg>
-  );
-}
+export const Signal = ({ size }: { size: number }) => <Wifi className="signal" size={size} aria-hidden="true" />;
 
 /** The logo at the top of a phone. A press runs a wave through its letters and turns the sign over like a coin. A button, because holding a link opens the menu of the browser. */
 export function LogoButton({ label, onClick }: { label: string; onClick?: () => void }) {

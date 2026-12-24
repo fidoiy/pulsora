@@ -22,6 +22,8 @@ export interface User {
   admin: 0 | 1;
   /** Whether the email was confirmed with a code */
   verified: 0 | 1;
+  /** 1 for a new account until its email is confirmed: nothing else opens before that */
+  locked: 0 | 1;
 }
 
 /** The monitoring page: totals, the state of the service and who uses it. Never emails or single records. */
@@ -126,6 +128,21 @@ export interface TransactionPage {
   total: { count: number; amount: number } | null;
   /** The same total, split between cash and cards, the largest first */
   wallets: { id: WalletId; amount: number }[] | null;
+}
+
+type Kept<T> = T & { createdAt: number };
+
+/** Everything of one person, kept on their device so the app works without the internet (src/lib/copy.ts) */
+export interface Copy {
+  user: User;
+  /** In the currency of the person, the latest first */
+  records: Kept<Transaction>[];
+  transfers: Kept<Transfer>[];
+  categories: Category[];
+  wallets: Wallet[];
+  /** The days chosen by hand for money that came in, and when they were chosen: only later income moves them */
+  dates: { id: string; date: string | null; setAt: number }[];
+  rates: Rates | null;
 }
 
 export interface Totals {

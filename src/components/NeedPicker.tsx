@@ -1,10 +1,10 @@
-import { CircleAlert, CircleCheck, CircleDashed, Heart } from 'lucide-react';
+import { CircleCheck, CircleDashed, ShieldAlert, Sparkles } from 'lucide-react';
 import { NEEDS, type Need } from '../../shared/categories';
 import { useI18n } from '../i18n';
 import { Segmented } from './ui';
 
 export const NEED_COLORS = { must: 'blue', need: 'teal', want: 'amber', none: 'slate' } as const;
-const ICONS = { must: CircleAlert, need: CircleCheck, want: Heart, none: CircleDashed };
+const ICONS = { must: ShieldAlert, need: CircleCheck, want: Sparkles, none: CircleDashed };
 
 export function NeedIcon({ need }: { need: Need | 'none' }) {
   const Icon = ICONS[need];

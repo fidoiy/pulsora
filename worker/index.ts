@@ -5,6 +5,7 @@ import { isPage, rightAddress } from '../shared/pages';
 import { account } from './account';
 import { admin } from './admin';
 import { categories } from './categories';
+import { copy } from './copy';
 import type { AppEnv } from './env';
 import { fail, protectWrites, requireUser, tellCurrency } from './http';
 import { PHOTO_BODY, photos } from './photos';
@@ -34,7 +35,7 @@ app.use('*', (c, next) => (c.req.path === '/api/me/photo' ? photo : usual)(c, ne
 
 app.route('/', account);
 app.route('/', photos);
-for (const path of ['/transactions', '/categories', '/summary', '/transfers', '/wallets']) {
+for (const path of ['/transactions', '/categories', '/summary', '/transfers', '/wallets', '/copy']) {
   app.use(path, requireUser, tellCurrency);
   app.use(`${path}/*`, requireUser, tellCurrency);
 }
@@ -43,6 +44,7 @@ app.use('/admin/*', requireUser);
 app.route('/admin', admin);
 app.route('/transactions', transactions);
 app.route('/categories', categories);
+app.route('/copy', copy);
 app.route('/summary', summary);
 app.route('/transfers', transfers);
 app.route('/wallets', wallets);

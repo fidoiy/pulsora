@@ -39,7 +39,7 @@ tests/, e2e/  Tests
 ## Known limits
 
 - Debts are only categories: nobody is reminded.
-- Records do not open without the internet.
+- Without the internet only a confirmed account works, on a device where it has been opened before. Records and transfers wait there; cards, categories and settings need a connection.
 
 ## Rights
 

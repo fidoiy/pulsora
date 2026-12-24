@@ -1,5 +1,6 @@
-import { ArrowDownLeft, ArrowUpRight, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { useState } from 'react';
+import { ExpenseIcon, IncomeIcon } from '../components/icons';
 import { NEEDS, type Need } from '../../shared/categories';
 import { periodOf, periodRange, shiftPeriod } from '../../shared/dates';
 import type { Summary, TransactionType } from '../../shared/types';
@@ -31,7 +32,8 @@ export function History({ type }: { type: TransactionType }) {
   const [category, setCategory] = useState('');
   const [wallet, setWallet] = useState('');
   const purses = wallets.data?.wallets ?? [];
-  const picked = purses.some(({ id }) => id === wallet) ? wallet : '';
+  // With cash alone there is nothing to choose between.
+  const picked = purses.length > 1 ? wallet : '';
   const { text, setText, search, pick } = useSearch();
 
   const own = categories.data?.categories.filter((c) => c.type === type) ?? [];
@@ -65,7 +67,7 @@ export function History({ type }: { type: TransactionType }) {
   };
   const add = () => openEditor({ type });
   const isIncome = type === 'income';
-  const Icon = isIncome ? ArrowDownLeft : ArrowUpRight;
+  const Icon = isIncome ? IncomeIcon : ExpenseIcon;
 
   return (
     <>
@@ -100,8 +102,8 @@ export function History({ type }: { type: TransactionType }) {
           {purses.length > 1 && (
             <Select label={t('wallet.title')} value={picked} onChange={setWallet}>
               <option value="">{t('history.allWallets')}</option>
-              {/* Everything together, then the cards, and cash last */}
-              {[...purses.filter(({ id }) => id !== 'cash'), ...purses.filter(({ id }) => id === 'cash')].map(({ id, name }) => <option key={id} value={id}>{walletName(t, id, name)}</option>)}
+              <option value="cash">{t('wallet.cash')}</option>
+              <option value="card">{t('wallet.which')}</option>
             </Select>
           )}
         </div>
@@ -127,7 +129,7 @@ export function History({ type }: { type: TransactionType }) {
           <div className="empty">
             <h2>{t(isIncome ? 'history.monthIncome' : 'history.monthExpense')}</h2>
             <div className="btns">
-              <Button data-type={isIncome ? 'income' : 'expense'} onClick={add}>{isIncome ? <ArrowDownLeft size={16} aria-hidden="true" /> : <ArrowUpRight size={16} aria-hidden="true" />}{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
+              <Button data-type={isIncome ? 'income' : 'expense'} onClick={add}>{isIncome ? <IncomeIcon size={20} aria-hidden="true" /> : <ExpenseIcon size={20} aria-hidden="true" />}{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
               <Button variant="line" onClick={() => setPeriod('all')}>{t('history.showAll')}</Button>
             </div>
           </div>
@@ -135,7 +137,7 @@ export function History({ type }: { type: TransactionType }) {
           <div className="empty">
             <h2>{t(isIncome ? 'history.emptyIncome' : 'history.emptyExpense')}</h2>
             <p>{t(isIncome ? 'history.emptyIncomeText' : 'history.emptyExpenseText')}</p>
-            <Button data-type={isIncome ? 'income' : 'expense'} onClick={add}>{isIncome ? <ArrowDownLeft size={16} aria-hidden="true" /> : <ArrowUpRight size={16} aria-hidden="true" />}{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
+            <Button data-type={isIncome ? 'income' : 'expense'} onClick={add}>{isIncome ? <IncomeIcon size={20} aria-hidden="true" /> : <ExpenseIcon size={20} aria-hidden="true" />}{t(isIncome ? 'overview.addIncome' : 'overview.addExpense')}</Button>
           </div>
         )}
     </>

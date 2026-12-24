@@ -1,7 +1,10 @@
+import { Check } from 'lucide-react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Category, Wallet } from '../../shared/types';
 import { api, errorCode } from './api';
+import { onReturn } from './device';
 import { takeEarly } from './early';
+import { today } from './format';
 
 interface Resource<T> {
   data: T | undefined;
@@ -30,12 +33,16 @@ export function preload(paths: string[], version: number) {
   }
 }
 
-/** What could not be loaded: a press on "Try again" asks for all of it, not only for what showed the message. */
-const failed = new Set<() => void>();
-const PATIENCE = 5_000;
+/** Out of sight for so long, the page may be old: another device has added something. Less, and a long list opened by hand would close for nothing. */
+const AWAY = 5 * 60_000;
 
-/** Loads a path and reloads it whenever anything was changed. Pass null to wait. With `insist` a failed one is asked for again by itself. */
-export function useResource<T>(path: string | null, version: number, insist = false): Resource<T> {
+/** What could not be loaded: when the network is back all of it is asked for, not only what showed the message. */
+const failed = new Set<() => void>();
+/** How long after a failure it is asked for again; twice as long each time, so a server in trouble is not pressed. */
+const PATIENCE = 5_000, LONGEST = 60_000;
+
+/** Loads a path and reloads it whenever anything was changed. Pass null to wait. A failed one is asked for again by itself. */
+export function useResource<T>(path: string | null, version: number): Resource<T> {
   const [state, setState] = useState<{ data: T | undefined; error: string | null; loading: boolean }>(() => {
     const known = path === null ? undefined : seen.get(path);
     return { data: known?.version === version ? known.data as T : undefined, error: null, loading: true };
@@ -43,9 +50,12 @@ export function useResource<T>(path: string | null, version: number, insist = fa
   const [attempt, setAttempt] = useState(0);
   /** Asked again without a press: the message stays until there is an answer */
   const quiet = useRef(false);
+  const tries = useRef(0);
 
   useEffect(() => {
     if (path === null) return;
+    const silent = quiet.current;
+    quiet.current = false;
     const known = seen.get(path);
     if (known?.version === version && !attempt) {
       const fresh = Date.now() - known.at < FRESH;
@@ -53,8 +63,6 @@ export function useResource<T>(path: string | null, version: number, insist = fa
       if (fresh) return;
     }
     const controller = new AbortController();
-    const silent = quiet.current;
-    quiet.current = false;
     setState((previous) => ({ ...previous, loading: true, error: silent ? previous.error : null }));
     const load = () => api<T>(path, { signal: controller.signal });
     // When the app opens, its first answers are already on their way.
@@ -63,6 +71,7 @@ export function useResource<T>(path: string | null, version: number, insist = fa
       (data) => {
         if (controller.signal.aborted) return;
         keep(path, version, data);
+        tries.current = 0;
         setState({ data, error: null, loading: false });
       },
       (error) => !controller.signal.aborted && setState((previous) => ({ ...previous, error: errorCode(error), loading: false })),
@@ -70,7 +79,7 @@ export function useResource<T>(path: string | null, version: number, insist = fa
     return () => controller.abort();
   }, [path, version, attempt]);
 
-  const again = useCallback(() => setAttempt((n) => n + 1), []);
+  const again = useCallback(() => { quiet.current = true; setAttempt((n) => n + 1); }, []);
   const { error, loading } = state;
   useEffect(() => {
     if (!error) return;
@@ -78,10 +87,10 @@ export function useResource<T>(path: string | null, version: number, insist = fa
     return () => void failed.delete(again);
   }, [error, again]);
   useEffect(() => {
-    if (!insist || !error || loading) return;
-    const timer = window.setTimeout(() => { quiet.current = true; again(); }, PATIENCE);
+    if (!error || loading) return;
+    const timer = window.setTimeout(again, Math.min(PATIENCE * 2 ** tries.current++, LONGEST));
     return () => window.clearTimeout(timer);
-  }, [insist, error, loading, again]);
+  }, [error, loading, again]);
   const reload = useCallback(() => { for (const ask of new Set([again, ...failed])) ask(); }, [again]);
   return { ...state, reload };
 }
@@ -110,12 +119,23 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => { seen = new Map(); }, []);
   const [toast, setToast] = useState<{ id: number; message: string; recordId: string | null; leaving?: boolean } | null>(null);
   const timer = useRef<number>(undefined);
-  // Without them every record looks uncategorized, on pages that have no message about it.
-  const categories = useResource<{ categories: Category[] }>('/categories', version, true);
-  const wallets = useResource<{ wallets: Wallet[]; transfers: boolean }>('/wallets', version, true);
+  const categories = useResource<{ categories: Category[] }>('/categories', version);
+  const wallets = useResource<{ wallets: Wallet[]; transfers: boolean }>('/wallets', version);
   const list = categories.data?.categories;
 
   const changed = useCallback(() => setVersion((n) => n + 1), []);
+  // What the device answered itself is asked for again when the internet is back.
+  useEffect(() => onReturn(changed), [changed]);
+  // An app left open overnight must not call yesterday "today".
+  useEffect(() => {
+    let left = { at: Date.now(), day: today() };
+    const seenAgain = () => {
+      if (document.visibilityState === 'hidden') left = { at: Date.now(), day: today() };
+      else if (Date.now() - left.at > AWAY || left.day !== today()) changed();
+    };
+    document.addEventListener('visibilitychange', seenAgain);
+    return () => document.removeEventListener('visibilitychange', seenAgain);
+  }, [changed]);
   const notify = useCallback((message: string, recordId?: string) => {
     window.clearTimeout(timer.current);
     setToast({ id: Date.now(), message, recordId: recordId ?? null });
@@ -134,7 +154,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toast-area" role="status">
         {toast && <div className="toast" data-leaving={toast.leaving}>
-          <svg key={toast.id} viewBox="0 0 16 16" width="16" height="16" fill="none" aria-hidden="true"><path d="M3 8.5l3.2 3.2L13 4.8" pathLength="1" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+          <Check key={toast.id} size={16} aria-hidden="true" />
           <span key={`text-${toast.id}`}>{toast.message}</span>
         </div>}
       </div>

@@ -2,7 +2,9 @@ import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
 import { PRIVATE_PAGES } from '../shared/pages';
 import { Layout } from './components/Layout';
-import { OfflineNote, Splash } from './components/Splash';
+import { VerifyGate } from './components/Verified';
+import { OfflineNote, Refused } from './components/Offline';
+import { Splash } from './components/Splash';
 import { LoadError, Skeleton } from './components/ui';
 import { I18nProvider, useI18n } from './i18n';
 import { DataProvider } from './lib/data';
@@ -48,13 +50,36 @@ const pageAt = (path: string) => path === '/income' ? <History key="income" type
   : path === '/expenses' ? <History key="expense" type="expense" />
   : path === '/stats' ? <Stats /> : <Overview />;
 
+/** Every other page. The path is given, because the settings are still drawn while they leave the screen. */
+const otherAt = (path: string, admin: boolean) => (
+  <Switch location={path}>
+    <Route path="/categories"><Categories /></Route>
+    <Route path="/settings"><Settings /></Route>
+    <Route path="/account"><Account /></Route>
+    <Route path="/privacy"><Privacy /></Route>
+    {admin && <Route path="/admin"><Suspense fallback={<Skeleton rows={6} />}><Admin /></Suspense></Route>}
+    <Route path="/login"><Redirect to="/" replace /></Route>
+    <Route path="/register"><Redirect to="/" replace /></Route>
+    <Route path="/recover"><Redirect to="/" replace /></Route>
+    <Route><NotFound /></Route>
+  </Switch>
+);
+
 function Pages() {
   const { user, error, retry } = useSession();
   const [path] = useLocation();
   if (user === undefined) return error ? <LoadError code={error} onRetry={retry} /> : null;
+  const entering = path === '/login' || path === '/register' || path === '/recover';
+  // One window for all, so only its form changes. Over it a new account confirms its email.
+  if (user?.locked || (user === null && entering)) {
+    return (
+      <>
+        <Auth mode={path === '/register' ? 'register' : path === '/recover' ? 'recover' : 'login'} />
+        {user && <VerifyGate />}
+      </>
+    );
+  }
   if (user === null) {
-    // One window for both, so only its form changes.
-    if (path === '/login' || path === '/register' || path === '/recover') return <Auth mode={path === '/login' ? 'login' : path === '/recover' ? 'recover' : 'register'} />;
     return (
       <Switch>
         <Route path="/privacy"><PublicFrame><Privacy /></PublicFrame></Route>
@@ -65,20 +90,8 @@ function Pages() {
   return (
     // The key drops everything one person loaded before another one signs in.
     <DataProvider key={user.id}>
-      <Layout pageAt={pageAt}>
-        <Switch>
-          {/* The pages of the bar are drawn by the layout. */}
-          <Route path="/categories"><Categories /></Route>
-          <Route path="/settings"><Settings /></Route>
-          <Route path="/account"><Account /></Route>
-          <Route path="/privacy"><Privacy /></Route>
-          {user.admin === 1 && <Route path="/admin"><Suspense fallback={<Skeleton rows={6} />}><Admin /></Suspense></Route>}
-          <Route path="/login"><Redirect to="/" replace /></Route>
-          <Route path="/register"><Redirect to="/" replace /></Route>
-          <Route path="/recover"><Redirect to="/" replace /></Route>
-          <Route><NotFound /></Route>
-        </Switch>
-      </Layout>
+      <Layout pageAt={pageAt} otherAt={otherAt} />
+      <Refused />
     </DataProvider>
   );
 }

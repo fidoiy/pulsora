@@ -1,5 +1,5 @@
-import { ArrowDownLeft, ArrowUpRight, ChartNoAxesColumn, House, Plus } from 'lucide-react';
-import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Plus } from 'lucide-react';
+import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation } from 'wouter';
 import { Avatar } from './Avatar';
@@ -7,23 +7,31 @@ import { useI18n } from '../i18n';
 import { preload, useData } from '../lib/data';
 import { pathsOf } from '../lib/early';
 import { useHidingBar } from '../lib/hidingBar';
-import { useSwipe, type Beside } from '../lib/swipe';
-import { LogoButton } from './icons';
+import { arrive, useSwipe, type Beside } from '../lib/swipe';
+import { ExpenseIcon, HomeIcon, IncomeIcon, LogoButton, StatsIcon } from './icons';
 import { BackButton } from './Back';
 import { Credits } from './Credits';
 import { useSession } from '../lib/session';
 import { Sidebar, useSidebar } from './Sidebar';
-import { VerifyEmail } from './Verified';
+import { VerifyCard, VerifyEmail } from './Verified';
 import { TransactionEditor, type EditorTarget } from './TransactionEditor';
 import { TransferEditor } from './TransferEditor';
 
 const EditorContext = createContext<(target: EditorTarget) => void>(() => {});
 export const useEditor = () => useContext(EditorContext);
 
-export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (path: string) => ReactNode }) {
+/** Safari slides the page by itself when a finger pulls it back from the edge: it must not slide twice. */
+let slid = false;
+window.addEventListener('popstate', (event) => {
+  slid = event.hasUAVisualTransition;
+  setTimeout(() => { slid = false; });
+}, true);
+
+export function Layout({ pageAt, otherAt }: { pageAt: (path: string) => ReactNode; otherAt: (path: string, admin: boolean) => ReactNode }) {
   const { t } = useI18n();
   const [path, navigate] = useLocation();
-  const { user, joined, setJoined } = useSession();
+  const { user } = useSession();
+  const [remind, setRemind] = useState<'card' | 'window' | null>('card');
   const [editor, setEditor] = useState<(EditorTarget & { id: number }) | null>(null);
   const opener = useRef<Element | null>(null);
   const main = useRef<HTMLElement>(null);
@@ -47,12 +55,16 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
     main.current?.focus({ preventScroll: true });
   }, [path]);
 
-  const add = () => open({ type: path === '/income' ? 'income' : 'expense' });
+  const add = (event: MouseEvent<HTMLButtonElement>) => {
+    // Safari does not focus a pressed button, and the window grows out of the focused one (Sheet).
+    event.currentTarget.focus({ preventScroll: true });
+    open({ type: path === '/income' ? 'income' : 'expense' });
+  };
   const links = [
-    { href: '/', label: t('nav.overview'), icon: House, color: 'sky' },
-    { href: '/income', label: t('nav.income'), icon: ArrowDownLeft, color: 'income' },
-    { href: '/expenses', label: t('nav.expenses'), icon: ArrowUpRight, color: 'expense' },
-    { href: '/stats', label: t('nav.stats'), icon: ChartNoAxesColumn, color: 'violet' },
+    { href: '/', label: t('nav.overview'), icon: HomeIcon, color: 'sky' },
+    { href: '/income', label: t('nav.income'), icon: IncomeIcon, color: 'income' },
+    { href: '/expenses', label: t('nav.expenses'), icon: ExpenseIcon, color: 'expense' },
+    { href: '/stats', label: t('nav.stats'), icon: StatsIcon, color: 'violet' },
   ];
   const isCurrent = (href: string) => path === href;
   useHidingBar(path);
@@ -60,24 +72,30 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
   const current = links.findIndex((link) => link.href === path);
   const [at, setAt] = useState(Math.max(current, 0));
   if (current >= 0 && current !== at) setAt(current);
-  // On a phone the settings push the page they are opened from out of the screen. It stays drawn until it is outside, so the screen is never empty.
+  // On a phone the settings push the page they are opened from out of the screen, and on the way back that page pushes them out. What leaves stays drawn until it is outside, so the screen is never empty.
   const [before, setBefore] = useState(path);
   /** The page a finger has just thrown in: the header names it while it still moves. */
   const [coming, setComing] = useState<string | null>(null);
-  const [push, setPush] = useState<{ from: string; top: number; moving: boolean } | null>(null);
+  const [push, setPush] = useState<{ from: string; top: number; moving: boolean; back: boolean } | null>(null);
   if (before !== path) {
     setBefore(path);
     setComing(null);
-    const pushes = path === '/settings' && links.some((link) => link.href === before)
+    const back = before === '/settings';
+    const pushes = !slid && (back || path === '/settings') && links.some((link) => link.href === (back ? path : before))
       && window.matchMedia('(max-width: 860px) and (prefers-reduced-motion: no-preference)').matches;
-    setPush(pushes ? { from: before, top: window.scrollY, moving: true } : null);
+    setPush(pushes ? { from: before, top: window.scrollY, moving: true, back } : null);
   }
+  // The page that comes back is whole at once: only the slide moves.
+  useLayoutEffect(() => {
+    if (push?.back && push.moving) main.current?.querySelectorAll('[data-pushed] > *').forEach(arrive);
+  }, [push]);
   useEffect(() => {
     if (!push?.moving) return;
     const timer = setTimeout(() => setPush((now) => now && { ...now, moving: false }), 420);
     return () => clearTimeout(timer);
   }, [push]);
-  const { version } = useData();
+  const leaving = push?.moving ? { top: -push.top, height: `calc(100dvh - 68px + ${push.top}px)` } : undefined;
+  const { version, notify } = useData();
   const [beside, setBeside] = useState<Beside | null>(null);
   useSwipe(main, {
     pages: links.map((link) => link.href),
@@ -107,7 +125,7 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
   const isOther = others.some((page) => page.href === path);
   const named = coming ?? path;
   const title = named === '/' ? undefined : [...links, ...others].find((link) => link.href === named)?.label;
-  const TitleIcon = named === '/income' ? ArrowDownLeft : named === '/expenses' ? ArrowUpRight : named === '/stats' ? ChartNoAxesColumn : null;
+  const TitleIcon = named === '/income' ? IncomeIcon : named === '/expenses' ? ExpenseIcon : named === '/stats' ? StatsIcon : null;
 
   const icons = (items: typeof links) => items.map(({ href, label, icon: Icon, color }) => (
     <Link key={href} href={href} className="dock__link" data-color={color} aria-current={isCurrent(href) ? 'page' : undefined}>
@@ -127,9 +145,10 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
           <span>{title}</span>
         </span>
           : <LogoButton label={t('app.name')} onClick={() => path !== '/' && navigate('/')} />}
-        <div className="header__end">
+        {/* The account page has the same photo, large, right below: this one goes, and the way back takes its place */}
+        <div className="header__end" data-alone={path === '/account' ? '' : undefined}>
           {isOther && <BackButton href={path === '/settings' ? links[at]!.href : '/settings'} />}
-          <Link href="/settings" className="round-btn header__account" aria-label={t('nav.settings')} aria-current={isCurrent('/settings') ? 'page' : undefined}>
+          <Link href="/settings" className="round-btn header__account" inert={path === '/account'} aria-label={t('nav.settings')} aria-current={isCurrent('/settings') ? 'page' : undefined}>
             <Avatar user={user} />
           </Link>
         </div>
@@ -138,10 +157,11 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
       <main id="main" ref={main} tabIndex={-1} className="main">
         {/* Always in the order of the bar and under its own key: the page a finger has pulled in stays the same one when it opens. */}
         {links.map(({ href, color }) => (href === path
-          ? <div key={href} className="page" data-page={color}>{drawn.get(href)}</div>
+          ? <div key={href} className="page" data-page={color} data-pushed={push?.back ? 'back' : undefined}>{drawn.get(href)}</div>
           : href === beside?.path ? <div key={href} className="page beside" data-page={color} inert aria-hidden="true" style={{ top: beside.top, left: `${beside.side * 100}%` }}>{drawn.get(href)}</div>
-          : push?.moving && href === push.from && <div key={href} className="page beside leaving" data-page={color} inert aria-hidden="true" style={{ top: -push.top, height: `calc(100dvh - 68px + ${push.top}px)` }}>{drawn.get(href)}</div>))}
-        {current < 0 && <div key="other" className="page" data-pushed={push ? '' : undefined}>{children}</div>}
+          : push?.moving && href === push.from && <div key={href} className="page beside leaving" data-page={color} inert aria-hidden="true" style={leaving}>{drawn.get(href)}</div>))}
+        {current < 0 ? <div key="other" className="page" data-pushed={push ? '' : undefined}>{otherAt(path, user?.admin === 1)}</div>
+          : push?.back && push.moving && <div key="other" className="page beside leaving" data-back="" inert aria-hidden="true" style={leaving}>{otherAt(push.from, user?.admin === 1)}</div>}
       </main>
       <Credits />
 
@@ -152,7 +172,8 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
         </button>
         {icons(links.slice(2))}
       </nav>
-      {joined && user && !user.verified && <VerifyEmail onClose={() => setJoined(false)} />}
+      {!user?.verified && remind === 'card' && <VerifyCard onOpen={() => setRemind('window')} onClose={() => setRemind(null)} />}
+      {remind === 'window' && <VerifyEmail onDone={() => notify(t('verify.done'))} onClose={() => setRemind(null)} />}
       {editor && (editor.transfer ? <TransferEditor key={editor.id} target={editor.transfer} onClose={close} /> : <TransactionEditor key={editor.id} target={editor} onClose={close} />)}
     </EditorContext>
   );
