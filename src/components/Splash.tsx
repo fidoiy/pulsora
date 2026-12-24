@@ -1,14 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useI18n } from '../i18n';
-import { isInstalledApp, isTablet } from '../lib/install';
 import { OpeningLogo, Signal } from './icons';
 
 /** Long enough for the logo to put itself together. */
 const SHOWN = 600;
 
-/** The opening of the app on the home screen, and on a tablet also in a browser. */
+/** The logo that puts itself together while the app opens, on the home screen and in a browser alike. */
 export function Splash({ ready }: { ready: boolean }) {
-  const [step, setStep] = useState<'shown' | 'leaving' | 'gone'>(isInstalledApp || isTablet ? 'shown' : 'gone');
+  const [step, setStep] = useState<'shown' | 'leaving' | 'gone'>('shown');
   const [played, setPlayed] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     const timer = setTimeout(() => setPlayed(true), SHOWN);

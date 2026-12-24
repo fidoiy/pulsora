@@ -306,23 +306,24 @@ test('settings: name, theme, password, deleting the account', async ({ page }) =
   await expect(page.getByText('Wrong email or password.')).toBeVisible();
 });
 
-test('on a narrow screen the side menu opens over the page and closes by itself', async ({ page }) => {
-  await register(page);
+test('on a tablet only the logo opens and closes the side menu', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
+  await register(page);
   const logo = page.locator('.side__logo');
-  const left = () => page.locator('.page > *').first().evaluate((one) => one.getBoundingClientRect().left);
-  const before = await left();
+  await expect(logo).toHaveAttribute('aria-expanded', 'false');
   await logo.click();
+  for (const name of ['Income', 'Expenses', 'Stats']) {
+    await page.locator('.side__link', { hasText: name }).click();
+    await expect(page).toHaveURL(new RegExp(`/${name.toLowerCase()}$`));
+    await expect(logo).toHaveAttribute('aria-expanded', 'true');
+  }
+  // The page makes room for it and stays inside the window
+  const { menu, content, window: edge } = await page.evaluate(() => ({ menu: document.querySelector('.side')!.getBoundingClientRect().right, content: document.querySelector('.page > *')!.getBoundingClientRect(), window: innerWidth }));
+  expect(content.left).toBeGreaterThan(menu);
+  expect(content.right).toBeLessThanOrEqual(edge);
+  await page.reload();
   await expect(logo).toHaveAttribute('aria-expanded', 'true');
-  expect(await left()).toBe(before);
-  await page.mouse.click(700, 400);
-  await expect(logo).toHaveAttribute('aria-expanded', 'false');
   await logo.click();
-  await page.keyboard.press('Escape');
-  await expect(logo).toHaveAttribute('aria-expanded', 'false');
-  await logo.click();
-  await page.locator('.side__link', { hasText: 'Stats' }).click();
-  await expect(page).toHaveURL(/stats$/);
   await expect(logo).toHaveAttribute('aria-expanded', 'false');
 });
 
