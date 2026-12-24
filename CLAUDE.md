@@ -14,6 +14,7 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 - `npm run check`: types of the app and of the worker. There is no linter.
 - One test: `npx vitest run -t "name"`, `npx playwright test e2e/api.spec.ts -g "name"`.
 - The end-to-end tests use their own port (8799), database and fixed exchange rates (`e2e/setup.sql`).
+- GitHub runs the types, the build and all tests on every push to `main` and every pull request (`.github/workflows/ci.yml`). It never publishes. Look at the result before `npm run deploy`: `gh run list`.
 - `npm run deploy` also applies migrations to the live database. Back it up first, outside the repository: `npx wrangler d1 export pulsora --remote --output ../backups/name.sql`.
 
 ## Rules of the product
