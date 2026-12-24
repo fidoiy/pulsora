@@ -30,13 +30,19 @@ export function preload(paths: string[], version: number) {
   }
 }
 
-/** Loads a path and reloads it whenever anything was changed. Pass null to wait. */
-export function useResource<T>(path: string | null, version: number): Resource<T> {
+/** What could not be loaded: a press on "Try again" asks for all of it, not only for what showed the message. */
+const failed = new Set<() => void>();
+const PATIENCE = 5_000;
+
+/** Loads a path and reloads it whenever anything was changed. Pass null to wait. With `insist` a failed one is asked for again by itself. */
+export function useResource<T>(path: string | null, version: number, insist = false): Resource<T> {
   const [state, setState] = useState<{ data: T | undefined; error: string | null; loading: boolean }>(() => {
     const known = path === null ? undefined : seen.get(path);
     return { data: known?.version === version ? known.data as T : undefined, error: null, loading: true };
   });
   const [attempt, setAttempt] = useState(0);
+  /** Asked again without a press: the message stays until there is an answer */
+  const quiet = useRef(false);
 
   useEffect(() => {
     if (path === null) return;
@@ -47,7 +53,9 @@ export function useResource<T>(path: string | null, version: number): Resource<T
       if (fresh) return;
     }
     const controller = new AbortController();
-    setState((previous) => ({ ...previous, loading: true, error: null }));
+    const silent = quiet.current;
+    quiet.current = false;
+    setState((previous) => ({ ...previous, loading: true, error: silent ? previous.error : null }));
     const load = () => api<T>(path, { signal: controller.signal });
     // When the app opens, its first answers are already on their way.
     const early = version === 0 && !attempt ? takeEarly(path) as Promise<T | undefined> | undefined : undefined;
@@ -62,7 +70,19 @@ export function useResource<T>(path: string | null, version: number): Resource<T
     return () => controller.abort();
   }, [path, version, attempt]);
 
-  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const again = useCallback(() => setAttempt((n) => n + 1), []);
+  const { error, loading } = state;
+  useEffect(() => {
+    if (!error) return;
+    failed.add(again);
+    return () => void failed.delete(again);
+  }, [error, again]);
+  useEffect(() => {
+    if (!insist || !error || loading) return;
+    const timer = window.setTimeout(() => { quiet.current = true; again(); }, PATIENCE);
+    return () => window.clearTimeout(timer);
+  }, [insist, error, loading, again]);
+  const reload = useCallback(() => { for (const ask of new Set([again, ...failed])) ask(); }, [again]);
   return { ...state, reload };
 }
 
@@ -90,8 +110,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => { seen = new Map(); }, []);
   const [toast, setToast] = useState<{ id: number; message: string; recordId: string | null; leaving?: boolean } | null>(null);
   const timer = useRef<number>(undefined);
-  const categories = useResource<{ categories: Category[] }>('/categories', version);
-  const wallets = useResource<{ wallets: Wallet[]; transfers: boolean }>('/wallets', version);
+  // Without them every record looks uncategorized, on pages that have no message about it.
+  const categories = useResource<{ categories: Category[] }>('/categories', version, true);
+  const wallets = useResource<{ wallets: Wallet[]; transfers: boolean }>('/wallets', version, true);
   const list = categories.data?.categories;
 
   const changed = useCallback(() => setVersion((n) => n + 1), []);
