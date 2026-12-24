@@ -22,6 +22,7 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 - Nobody sees the data of another person: every query filters by `user_id`. The admin panel shows totals and, of each person, only the name, photo, balance, time of joining and last activity: never emails or single records. There is one admin, the owner: `users.admin`, set only by hand in the database. Emails are not verified, so never grant it by email in code; keep the owner's email out of the repository.
 - A change in what is stored about people also changes the privacy policy (`privacy` in all three files of `src/i18n`). The photo is left out of it by the decision of the owner.
 - No demo data in the published version.
+- No page about the app on pulsora.uz: without an account the first page leads to the sign-in. Three variants of such a page (one screen, with sections, try it) were drawn on 2026-12-24 for the other site of the owner, fidoiy.uz. They are kept outside this repository, in the folder `pulsora-page-variants` beside it; their sums are invented and must be marked as an example.
 
 ## Code
 
