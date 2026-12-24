@@ -1,7 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { AVATAR_SHAPES } from '../shared/avatars';
 import { CATEGORY_COLORS, CATEGORY_ICONS, DEFAULT_CATEGORIES } from '../shared/categories';
 import { LOCALES } from '../shared/locales';
 import { CURRENCIES } from '../shared/money';
@@ -43,7 +42,7 @@ describe('texts', () => {
 
   it('are all used, and every error of the server has one', () => {
     // These sections are read by a name that comes from the data.
-    const named = new Set(['errors', 'categories', 'colors', 'icons', 'shapes', 'needs', 'wallet', 'site', 'app', 'export']);
+    const named = new Set(['errors', 'categories', 'colors', 'icons', 'needs', 'wallet', 'site', 'app', 'export']);
     const unused = Object.keys(texts.en).map((key) => key.replace(PLURAL, '')).filter((key) => !named.has(key.split('.')[0]!) && !code.includes(`'${key}'`));
     expect(unused).toEqual([]);
     const sent = [...code.matchAll(/fail\(c, \d+, '(\w+)'/g)].map((match) => match[1]);
@@ -52,7 +51,7 @@ describe('texts', () => {
   });
 
   it.each(LOCALES)('%s names every icon, shape, colour and category', (locale) => {
-    for (const [section, names] of [['icons', CATEGORY_ICONS], ['shapes', AVATAR_SHAPES], ['colors', CATEGORY_COLORS], ['categories', DEFAULT_CATEGORIES.map(({ slug }) => slug)]] as const) {
+    for (const [section, names] of [['icons', CATEGORY_ICONS], ['colors', CATEGORY_COLORS], ['categories', DEFAULT_CATEGORIES.map(({ slug }) => slug)]] as const) {
       for (const name of names) expect(texts[locale]).toHaveProperty([`${section}.${name}`]);
     }
   });

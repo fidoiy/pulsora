@@ -12,6 +12,7 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', locale: 'en-GB', actionTimeout: 6_000 },
   projects: [
     { name: 'api', testMatch: 'api.spec.ts' },
+    { name: 'admin', testMatch: 'admin.spec.ts' },
     { name: 'desktop', testMatch: 'app.spec.ts', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
     { name: 'firefox', testMatch: 'app.spec.ts', use: { ...devices['Desktop Firefox'], viewport: { width: 1280, height: 800 } } },
     { name: 'tablet', testMatch: 'app.spec.ts', use: { ...devices['iPad Mini'] } },

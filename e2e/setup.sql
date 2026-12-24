@@ -11,3 +11,11 @@ CREATE TRIGGER IF NOT EXISTS test_admin AFTER INSERT ON users WHEN NEW.email LIK
   UPDATE users SET admin = 0 WHERE admin = 1;
   UPDATE users SET admin = 1 WHERE id = NEW.id;
 END;
+
+-- Time cannot be hurried, so for an address that starts with "late-" sessions and one-time codes are over as soon as they begin.
+CREATE TRIGGER IF NOT EXISTS test_late_session AFTER INSERT ON sessions WHEN (SELECT email FROM users WHERE id = NEW.user_id) LIKE 'late-%' BEGIN
+  UPDATE sessions SET expires_at = NEW.created_at - 1 WHERE token_hash = NEW.token_hash;
+END;
+CREATE TRIGGER IF NOT EXISTS test_late_code AFTER UPDATE OF recovery_until ON users WHEN NEW.email LIKE 'late-%' AND NEW.recovery_until > 1 BEGIN
+  UPDATE users SET recovery_until = 1 WHERE id = NEW.id;
+END;

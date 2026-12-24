@@ -36,7 +36,7 @@ test('every private address refuses strangers', async ({ playwright }) => {
   for (const [method, path] of [
     ['GET', '/transactions'], ['POST', '/transactions'], ['PUT', '/transactions/x'], ['DELETE', '/transactions/x'],
     ['GET', '/categories'], ['POST', '/categories'], ['PUT', '/categories/x'], ['DELETE', '/categories/x'],
-    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['GET', '/me/rates'], ['POST', '/me/recovery'], ['GET', '/wallets'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['GET', '/admin'], ['DELETE', '/admin/people/x'],
+    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['GET', '/me/rates'], ['GET', '/wallets'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['POST', '/transfers'], ['PUT', '/transfers/x'], ['DELETE', '/transfers/x'], ['GET', '/admin'], ['POST', '/admin/people/x/recovery'], ['DELETE', '/admin/people/x'],
   ] as const) {
     expect((await stranger.call(method, path)).status, `${method} ${path}`).toBe(401);
   }
@@ -162,6 +162,8 @@ test('categories: custom, renamed, duplicate, deleted', async ({ playwright }) =
 
   const id = created.body.category.id;
   await a.call('POST', '/transactions', record({ categoryId: id }));
+  const used = (await a.call('GET', '/categories')).body.categories.filter(({ count }: { count: number }) => count > 0);
+  expect(used).toMatchObject([{ id, count: 1 }]);
   expect((await a.call('DELETE', `/categories/${id}`)).status).toBe(204);
   expect((await a.call('GET', '/transactions?category=none')).body.items).toMatchObject([{ amount: 5000, categoryId: null }]);
 });
@@ -185,6 +187,13 @@ test('password change signs other devices out; deletion erases everything', asyn
   expect((await again.call('GET', '/transactions')).body.total).toEqual({ count: 0, amount: 0 });
 });
 
+test('a session ends by itself, and nobody is let in with it', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register(`late-${freshEmail()}`); // see `e2e/setup.sql`
+  expect((await a.call('GET', '/transactions')).status).toBe(401);
+  expect((await a.call('GET', '/session')).body.user).toBeNull();
+});
+
 test('guessing a password is cut off after ten tries', async ({ playwright }) => {
   const a = await client(playwright);
   const email = await a.register();
@@ -201,6 +210,15 @@ test('pages are served with protective headers', async ({ request }) => {
   expect(headers['cache-control']).toContain('no-transform');
   const script = /src="(\/assets\/[^"]+)"/.exec(await (await request.get('/')).text())![1]!;
   expect((await request.get(script)).headers()['cache-control']).toBe('public, max-age=31536000, immutable');
+  // A file that is not there must never be a page that the browser keeps in its place.
+  const missing = await request.get('/assets/index-missing.css');
+  expect(missing.status()).toBe(404);
+  expect(missing.headers()['cache-control']).toBe('no-store');
+  // Pages of the app open at any address, with the same protection.
+  const page = await request.get('/expenses');
+  expect(page.status()).toBe(200);
+  expect(await page.text()).toContain('id="root"');
+  expect(page.headers()['content-security-policy']).toBe(headers['content-security-policy']);
 });
 
 test('a new currency converts every record, and the way back is exact', async ({ playwright }) => {
@@ -261,12 +279,12 @@ test('changes made at the same moment on two devices do not hide or lose records
   let count = 0;
   for (let i = 0; i < 12; i++) {
     const currency = i % 2 ? 'UZS' : 'USD';
-    const [, , added] = await Promise.all([
+    const [, , ...added] = await Promise.all([
       laptop.call('PATCH', '/me', { currency }),
       phone.call('PATCH', '/me', { name: `Name ${i}` }),
-      phone.call('POST', '/transactions', record({ amount: 1_200_000 })),
+      ...Array.from({ length: 10 }, () => phone.call('POST', '/transactions', record({ amount: 1_200 }))),
     ]);
-    if (added.status === 201) count++;
+    count += added.filter(({ status }) => status === 201).length;
     const { user } = (await phone.call('GET', '/session')).body;
     expect(user).toMatchObject({ currency, name: `Name ${i}` });
     expect((await phone.call('GET', '/transactions')).body.total.count).toBe(count);
@@ -339,44 +357,7 @@ test('an account gets a picture and may change it', async ({ playwright }) => {
   expect((await a.call('PATCH', '/me', { avatar: '' })).body.user.avatar).toBe('');
 });
 
-test('a recovery code sets a new password once and signs everyone else out', async ({ playwright }) => {
-  const [owner, thief, other] = await Promise.all([client(playwright), client(playwright), client(playwright)]);
-  const email = freshEmail();
-  const { code, user } = (await owner.call('POST', '/auth/register', { name: 'Test', email, key: key() })).body;
-  expect(code).toMatch(/^([0-9A-Z]{4}-){4}[0-9A-Z]{4}$/);
-  expect(user.recovery).toBe(1);
-  await owner.call('POST', '/transactions', record());
-  await thief.call('POST', '/auth/login', { email, key: key() });
-  await other.register();
-
-  const recover = (change: object = {}) => other.call('POST', '/auth/recover', { email, code, newKey: key('d'), ...change });
-  const wrong = { status: 400, body: { error: 'wrong_recovery' } };
-  expect(await recover({ code: '0000-0000-0000-0000-0000' })).toMatchObject(wrong);
-  expect(await recover({ code: '' })).toMatchObject(wrong);
-  expect(await recover({ code: { $ne: '' } })).toMatchObject(wrong);
-  expect(await recover({ email: freshEmail() })).toMatchObject(wrong);
-  expect((await recover({ newKey: 'short' })).status).toBe(400);
-
-  // Typed by hand: small letters, spaces instead of dashes
-  const done = await recover({ email: email.toUpperCase(), code: code.toLowerCase().replaceAll('-', ' ') });
-  expect(done).toMatchObject({ status: 200, body: { user: { email, recovery: 1 } } });
-  expect(JSON.stringify(done.body)).not.toMatch(/salt|hash/);
-  expect((await other.call('GET', '/transactions')).body.items).toHaveLength(1);
-  expect((await thief.call('GET', '/transactions')).status).toBe(401);
-  expect((await owner.call('GET', '/transactions')).status).toBe(401);
-  expect((await owner.call('POST', '/auth/login', { email, key: key() })).status).toBe(401);
-  expect((await owner.call('POST', '/auth/login', { email, key: key('d') })).status).toBe(200);
-  expect(await recover()).toMatchObject(wrong);
-
-  // A new code from the settings needs the password and cancels the one before
-  expect((await owner.call('POST', '/me/recovery', { key: key() })).body.error).toBe('wrong_password');
-  const fresh = (await owner.call('POST', '/me/recovery', { key: key('d') })).body.code;
-  expect(await recover({ code: done.body.code })).toMatchObject(wrong);
-  const race = await Promise.all([recover({ code: fresh, newKey: key('e') }), recover({ code: fresh, newKey: key('f') })]);
-  expect(race.map((r) => r.status).sort()).toEqual([200, 400]);
-});
-
-test('guessing a recovery code is cut off after ten tries', async ({ playwright }) => {
+test('guessing a one-time code is cut off after ten tries', async ({ playwright }) => {
   const a = await client(playwright);
   const email = await a.register();
   const b = await client(playwright);
@@ -389,52 +370,6 @@ test('guessing a recovery code is cut off after ten tries', async ({ playwright 
 test.describe('admin', () => {
 test.describe.configure({ mode: 'default' });
 
-test('the admin panel opens only for an admin and hides emails and single records', async ({ playwright }) => {
-  const [a, owner] = await Promise.all([client(playwright), client(playwright)]);
-  await a.register();
-  const person = (await a.call('GET', '/session')).body.user;
-  await a.call('POST', '/transactions', record({ amount: 7654321, note: 'secret note' }));
-  expect(await a.call('GET', '/admin')).toMatchObject({ status: 404, body: { error: 'not_found' } });
-  expect((await a.call('PATCH', '/me', { admin: 1 })).body.user.admin).toBe(0);
-  expect((await a.call('GET', '/admin')).status).toBe(404);
-
-  await owner.register(`admin-${freshEmail()}`);
-  expect((await owner.call('GET', '/session')).body.user.admin).toBe(1);
-  const { status, body } = await owner.call('GET', '/admin?offset=300');
-  expect(status).toBe(200);
-  expect(body.people.total).toBeGreaterThanOrEqual(2);
-  expect(body.records.total).toBeGreaterThanOrEqual(1);
-  expect(Object.keys(body.list[0]).sort()).toEqual(['avatar', 'balance', 'currency', 'id', 'joinedAt', 'lastName', 'name', 'seenAt']);
-  expect(body.people.newWeek).toBeGreaterThanOrEqual(2);
-  expect(body.records.today).toBeGreaterThanOrEqual(1);
-  expect(body.list).toContainEqual(expect.objectContaining({ id: person.id, currency: 'USD', balance: -638 }));
-  expect(JSON.stringify(body)).not.toMatch(/@|secret|salt|hash/);
-  expect((await owner.call('GET', '/admin?offset=9999')).status).toBe(400);
-  expect((await owner.call('GET', '/admin?page=0')).status).toBe(400);
-  expect(body.list.length).toBeLessThanOrEqual(15);
-  expect((await owner.call('GET', '/admin?page=9999')).body).toMatchObject({ first: 149970, list: [] });
-});
-
-test('only the admin deletes another account, with a password, and never the own one', async ({ playwright }) => {
-  const [a, b, owner] = await Promise.all([client(playwright), client(playwright), client(playwright)]);
-  await a.register();
-  await b.register();
-  await b.call('POST', '/transactions', record({ amount: 500 }));
-  const id = async (who: typeof a) => (await who.call('GET', '/session')).body.user.id;
-  const [aId, bId] = [await id(a), await id(b)];
-  expect(await a.call('DELETE', `/admin/people/${bId}`, { key: key() })).toMatchObject({ status: 404, body: { error: 'not_found' } });
-
-  await owner.register(`admin-${freshEmail()}`);
-  for (const body of [{}, { key: key('f') }]) {
-    expect(await owner.call('DELETE', `/admin/people/${bId}`, body)).toMatchObject({ status: 400, body: { error: 'wrong_password' } });
-  }
-  expect(await id(b)).toBe(bId);
-  expect((await owner.call('DELETE', `/admin/people/${bId}`, { key: key() })).status).toBe(204);
-  expect((await b.call('GET', '/session')).body.user).toBeNull();
-  expect(await id(a)).toBe(aId);
-  expect(await owner.call('DELETE', `/admin/people/${bId}`, { key: key() })).toMatchObject({ status: 404, body: { error: 'person_not_found' } });
-  expect((await owner.call('DELETE', `/admin/people/${await id(owner)}`, { key: key() })).status).toBe(404);
-});
 });
 
 test('an Uzbek name typed in the old letters is kept in the new ones', async ({ playwright }) => {
@@ -681,4 +616,83 @@ test('a card changed from two places at once keeps an exact sum', async ({ playw
   const { wallets } = (await a.call('GET', '/wallets')).body;
   expect(wallets.map(({ id }: { id: string }) => id)).toEqual(['cash']);
   expect((await a.call('GET', '/transactions')).body.total).toEqual({ count: 20 + kept, amount: (20 + kept) * 7 });
+});
+
+test('money moves between wallets and is neither income nor an expense', async ({ playwright }) => {
+  const [a, b] = [await client(playwright), await client(playwright)];
+  await a.register();
+  await b.register();
+  const own = async () => Object.fromEntries((await a.call('GET', '/wallets')).body.wallets.map((wallet: { id: string; own: number }) => [wallet.id, wallet.own]));
+  const set = (id: string, balance: number, from: number, currency = 'UZS', into = currency) => a.call('PUT', `/wallets/${id}`, { balance, from, currency, into });
+  await set('cash', 10_000_000, 0);
+  await set('humo', 5_000_000, 0);
+  await set('visa', 10_000, 0, 'UZS', 'USD');
+  const id = crypto.randomUUID();
+  const move = (change: object = {}) => ({ from: 'cash', to: 'humo', amount: 3_000_000, currency: 'UZS', receivedCurrency: 'UZS', date: today, note: 'Mine', ...change });
+
+  // Sent twice, moved once.
+  expect((await a.call('POST', '/transfers', move({ id }))).status).toBe(201);
+  expect((await a.call('POST', '/transfers', move({ id }))).status).toBe(200);
+  expect(await own()).toEqual({ cash: 7_000_000, humo: 8_000_000, visa: 10_000 });
+  expect((await a.call('GET', `/summary?view=month&period=${today.slice(0, 7)}&today=${today}`)).body.allTime).toEqual({ income: 0, expense: 0 });
+  expect((await a.call('GET', '/transactions')).body.items).toEqual([]);
+  expect((await a.call('GET', '/transactions?transfers=1&q=MINE')).body.items).toMatchObject([{ id, type: 'transfer', amount: 3_000_000, from: { wallet: 'cash' }, to: { wallet: 'humo' } }]);
+
+  // Another currency: what arrived is said by the person.
+  expect((await a.call('POST', '/transfers', move({ to: 'visa', receivedCurrency: 'USD' }))).body).toEqual({ error: 'amount_required', field: 'received' });
+  expect((await a.call('POST', '/transfers', move({ to: 'visa', amount: 1_200_000, receivedCurrency: 'USD', received: 95 }))).status).toBe(201);
+  expect(await own()).toEqual({ cash: 5_800_000, humo: 8_000_000, visa: 10_095 });
+  for (const [change, status] of [[{ to: 'cash' }, 400], [{ to: 'uzum' }, 400], [{ amount: 0 }, 400], [{ date: '2999-01-01' }, 400], [{ currency: 'USD' }, 409]] as const) {
+    expect((await a.call('POST', '/transfers', move(change))).status).toBe(status);
+  }
+
+  // Changed, and the currency of the person there and back: every sum is exact.
+  expect((await a.call('PUT', `/transfers/${id}`, move({ from: 'humo', to: 'cash', amount: 1_000_000 }))).status).toBe(200);
+  const before = { cash: 9_800_000, humo: 4_000_000, visa: 10_095 };
+  expect(await own()).toEqual(before);
+  await a.call('PATCH', '/me', { currency: 'EUR' });
+  await a.call('PATCH', '/me', { currency: 'UZS' });
+  expect(await own()).toEqual(before);
+
+  // Nobody else reaches it, and a removed card takes only its own side with it.
+  expect((await b.call('DELETE', `/transfers/${id}`)).status).toBe(404);
+  expect((await b.call('PUT', `/transfers/${id}`, move())).status).toBe(404);
+  expect((await a.call('DELETE', '/wallets/humo')).status).toBe(204);
+  expect(await own()).toEqual({ cash: 9_800_000, visa: 10_095 });
+  expect((await a.call('PUT', `/transfers/${id}`, move())).status).toBe(400);
+  expect((await a.call('DELETE', `/transfers/${id}`)).status).toBe(204);
+  expect(await own()).toEqual({ cash: 8_800_000, visa: 10_095 });
+});
+
+test('a removed card leaves the other end of its transfers, whichever way the money went', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  for (const id of ['humo', 'visa']) await a.call('PUT', `/wallets/${id}`, { balance: 0, from: 0, currency: 'UZS' });
+  const move = (from: string, to: string, amount: number) =>
+    a.call('POST', '/transfers', { from, to, amount, currency: 'UZS', receivedCurrency: 'UZS', date: today });
+  for (const [from, to, amount] of [['cash', 'humo', 500], ['humo', 'cash', 200], ['humo', 'visa', 30]] as const) expect((await move(from, to, amount)).status).toBe(201);
+  await a.call('DELETE', '/wallets/humo');
+  const wallets = async () => (await a.call('GET', '/wallets')).body.wallets.map(({ id, own }: { id: string; own: number }) => [id, own]);
+  expect(await wallets()).toEqual([['cash', -300], ['visa', 30]]);
+  // A new card of the same kind does not inherit them, and what has no end left is gone
+  await a.call('PUT', '/wallets/humo', { balance: 0, from: 0, currency: 'UZS' });
+  expect(await wallets()).toEqual([['cash', -300], ['humo', 0], ['visa', 30]]);
+  await a.call('DELETE', '/wallets/visa');
+  expect((await a.call('GET', '/transactions?transfers=1')).body.items).toHaveLength(2);
+});
+
+test('a transfer deleted on one device while another changes it does not come back', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  await a.call('PUT', '/wallets/humo', { balance: 0, from: 0, currency: 'UZS' });
+  const move = { from: 'cash', to: 'humo', amount: 500, currency: 'UZS', receivedCurrency: 'UZS', date: today };
+  await Promise.all(Array.from({ length: 25 }, async () => {
+    const id = crypto.randomUUID();
+    await a.call('POST', '/transfers', { ...move, id });
+    const [changed, removed] = await Promise.all([a.call('PUT', `/transfers/${id}`, { ...move, amount: 900 }), a.call('DELETE', `/transfers/${id}`)]);
+    expect([200, 404]).toContain(changed.status);
+    expect(removed.status).toBe(204);
+  }));
+  expect((await a.call('GET', '/transactions?transfers=1')).body.items).toEqual([]);
+  expect((await a.call('GET', '/wallets')).body.wallets.map((wallet: { own: number }) => wallet.own)).toEqual([0, 0]);
 });
