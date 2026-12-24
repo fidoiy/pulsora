@@ -18,8 +18,8 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 
 ## Rules of the product
 
-- Everything stays free: no paid services, no paid plans, no trackers. There is no email service, so for a forgotten password the admin makes a one-time code (`POST /admin/people/:id/recovery`), after comparing the email the person tells them.
-- Nobody sees the data of another person: every query filters by `user_id`. The admin panel shows totals and, of each person, only the name, photo, balance, time of joining and last activity: never emails or single records. There is one admin, the owner: `users.admin`, set only by hand in the database. Emails are not verified, so never grant it by email in code; keep the owner's email out of the repository.
+- Everything stays free: no paid services, no paid plans, no trackers. The only letter is the code that confirms an email (`worker/mail.ts`, Resend, free up to 100 a day; the secret `RESEND_KEY`). For a forgotten password the admin makes a one-time code (`POST /admin/people/:id/recovery`), after comparing the email the person tells them.
+- Nobody sees the data of another person: every query filters by `user_id`. The admin panel shows totals and, of each person, only the name, photo, balance, whether the email is confirmed, time of joining and last activity: never emails or single records. There is one admin, the owner: `users.admin`, set only by hand in the database. An email is verified only when `users.verified_at` is set; never grant it by email in code; keep the owner's email out of the repository.
 - A change in what is stored about people also changes the privacy policy (`privacy` in all three files of `src/i18n`). The photo is left out of it by the decision of the owner.
 - No demo data in the published version.
 - No page about the app on pulsora.uz: without an account the first page leads to the sign-in. Three variants of such a page (one screen, with sections, try it) were drawn on 2026-12-24 for the other site of the owner, fidoiy.uz. They are kept outside this repository, in the folder `pulsora-page-variants` beside it; their sums are invented and must be marked as an example.
@@ -51,7 +51,7 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 - Minimalism: colour only for details such as icons, chart marks and changes. No gradients, except the soft light in the Total card of Income and Expenses, and the glow inside debts among the latest records (red when a debt begins, green when it is paid back). Money in text stays plain.
 - Plain CSS in `src/styles/app.css`; use its tokens and `data-color`, add no new colours or UI libraries. The cards in `src/components/Wallets.tsx` are the exception: they wear the colours and marks of their brands.
 - Sizes come only from the scales at the top of `app.css`: space, `--text-*`, `--r-*`, `--h-*`, icons 12, 16, 20, 24, 40, and the listed screen widths. Buttons, fields, searches and lists to pick from are 48 px tall, rows 56, cards have 20 px inside. `tests/design.test.ts` keeps it so; an exception goes there with its reason.
-- Icons are thin outlines from Lucide, 1.6 px at any size (`LINE` in `src/components/icons.tsx`): give them only a `size`, never a `strokeWidth`, and no filled ones.
+- Icons are thin outlines from Lucide, 1.6 px at any size (`LINE` in `src/components/icons.tsx`): give them only a `size`, never a `strokeWidth`, and no filled ones, except the blue badge of a confirmed account.
 - Check both themes, at 320, 390 and 1280 px. Phones have a floating bar at the bottom, which the owner calls "hover".
 - Income comes before expenses. UZS, KGS and AED have no currency sign: their word follows the sums, also outside the balance (söm in the new Uzbek alphabet, som, AED).
 - Motion is short, and respects `prefers-reduced-motion`.

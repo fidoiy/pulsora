@@ -8,9 +8,10 @@ import { modernUzbek } from '../shared/uzbek';
 import { checkEmail, checkLastName, checkName, normalizeEmail } from '../shared/validation';
 import type { AppEnv } from './env';
 import { fail, readBody, requireUser } from './http';
+import { mailCode } from './mail';
 import { readRates } from './rates';
 import {
-  allowAttempt, clearAttempts, clearCookie, clientIp, hashKey, hashRecovery, isKey, randomHex, readSession, removeExpired, sameHash, sha256,
+  allowAttempt, clearAttempts, clearCookie, clientIp, hashKey, hashRecovery, hashVerify, isKey, randomHex, readSession, removeExpired, sameHash, sha256,
   startSession, USER_COLUMNS,
 } from './security';
 
@@ -40,7 +41,7 @@ account.post('/auth/register', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
 
-  const user: User = { id: crypto.randomUUID(), email, name, lastName, photo: '', currency: DEFAULT_CURRENCY, locale: isLocale(body.locale) ? body.locale : 'en', admin: 0 };
+  const user: User = { id: crypto.randomUUID(), email, name, lastName, photo: '', currency: DEFAULT_CURRENCY, locale: isLocale(body.locale) ? body.locale : 'en', admin: 0, verified: 0 };
   const salt = randomHex(16);
   const now = Date.now();
   const defaults = DEFAULT_CATEGORIES.map((category, position) => ({ ...category, position, id: crypto.randomUUID() }));
@@ -249,6 +250,39 @@ account.post('/me/password', async (c) => {
     c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?').bind(c.var.user.id, c.var.tokenHash),
   ]);
   return c.body(null, 204);
+});
+
+/** Letters the free plan of the mail service allows in a day, with some left over. */
+const LETTERS = 90;
+
+/** Sends a code to the email of the account. A new one replaces the one before. */
+account.post('/me/verify/send', async (c) => {
+  const { user } = c.var;
+  if (user.verified) return c.body(null, 204);
+  const db = c.env.DB;
+  // Somebody could register with the email of another person: that person must not get letter after letter.
+  if (!(await allowAttempt(db, `verify-send:${user.id}`, 3, 60 * MINUTE)) || !(await allowAttempt(db, `verify-send:${clientIp(c)}`, Number(c.env.REGISTER_LIMIT), 60 * MINUTE))) {
+    return fail(c, 429, 'too_many_attempts');
+  }
+  if (!(await allowAttempt(db, 'verify-letters', LETTERS, 24 * 60 * MINUTE))) return fail(c, 503, 'mail_unavailable');
+  const code = String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0');
+  await db.prepare('UPDATE users SET verify_hash = ?, verify_until = ? WHERE id = ? AND verified_at = 0')
+    .bind(await hashVerify(user.id, code), Date.now() + 15 * MINUTE, user.id).run();
+  const isLocal = ['localhost', '127.0.0.1'].includes(new URL(c.req.url).hostname);
+  return (await mailCode(c.env, user.email, code, user.locale, isLocal)) ? c.body(null, 204) : fail(c, 503, 'mail_unavailable');
+});
+
+account.post('/me/verify', async (c) => {
+  const { code } = await readBody(c);
+  const { id, verified } = c.var.user;
+  if (verified) return c.json({ user: c.var.user });
+  if (typeof code !== 'string' || !/^\d{6}$/.test(code)) return fail(c, 400, 'verify_code_shape', 'code');
+  if (!(await allowAttempt(c.env.DB, `verify:${id}`, 5, 15 * MINUTE))) return fail(c, 429, 'too_many_attempts');
+  // One statement checks and takes away the code, so it works once.
+  const user = await c.env.DB
+    .prepare(`UPDATE users SET verified_at = ?1, verify_hash = '', verify_until = 0 WHERE id = ?2 AND verify_hash = ?3 AND verify_until > ?1 RETURNING ${USER_COLUMNS}`)
+    .bind(Date.now(), id, await hashVerify(id, code)).first<User>();
+  return user ? c.json({ user }) : fail(c, 400, 'wrong_verify_code', 'code');
 });
 
 /** Erases every record, transfer and card, so cash is 0 again. The account, its categories and settings stay. */

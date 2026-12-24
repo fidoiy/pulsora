@@ -100,7 +100,8 @@ export function History({ type }: { type: TransactionType }) {
           {purses.length > 1 && (
             <Select label={t('wallet.title')} value={picked} onChange={setWallet}>
               <option value="">{t('history.allWallets')}</option>
-              {purses.map(({ id, name }) => <option key={id} value={id}>{walletName(t, id, name)}</option>)}
+              {/* Everything together, then the cards, and cash last */}
+              {[...purses.filter(({ id }) => id !== 'cash'), ...purses.filter(({ id }) => id === 'cash')].map(({ id, name }) => <option key={id} value={id}>{walletName(t, id, name)}</option>)}
             </Select>
           )}
         </div>

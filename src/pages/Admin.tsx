@@ -5,6 +5,7 @@ import type { AdminReport } from '../../shared/types';
 import { checkEmail, fullName, LIMITS, normalizeEmail, PEOPLE_PAGE } from '../../shared/validation';
 import { Avatar } from '../components/Avatar';
 import { RecoveryCode } from '../components/RecoveryCode';
+import { FullName } from '../components/Verified';
 import { Button, Field, LoadError, PasswordField, Sheet, Skeleton, TrashButton } from '../components/ui';
 import { useI18n } from '../i18n';
 import { compactNumber, dateFormat, DIGITS } from '../i18n/intl';
@@ -70,7 +71,8 @@ function PersonSheet({ person, balance, moment, onClose, onDone }: { person: Per
         <div className="details person">
           <Avatar user={person} />
           <dl>
-            <div><dt>{t('admin.name')}</dt><dd>{fullName(person)}</dd></div>
+            <div><dt>{t('admin.name')}</dt><dd><FullName person={person} /></dd></div>
+            <div><dt>{t('auth.email')}</dt><dd>{t(person.verified ? 'admin.verified' : 'admin.unverified')}</dd></div>
             <div><dt>{t('admin.balance')}</dt><dd className="members__sum" data-minus={person.balance < 0 || undefined}><DollarSign currency={person.currency} />{balance}</dd></div>
             <div><dt>{t('admin.seen')}</dt><dd>{moment(person.seenAt || person.joinedAt)}</dd></div>
             <div><dt>{t('admin.joined')}</dt><dd>{moment(person.joinedAt)}</dd></div>
@@ -251,7 +253,7 @@ function Report({ data, page, turned, stale, onChange, onPage }: {
               <li key={person.id} style={{ '--i': i } as object}>
                 <button type="button" onClick={() => setChosen(person)}>
                   <Avatar user={person} />
-                  <span className="members__who"><strong>{fullName(person)}</strong> <span><Clock size={16} aria-hidden="true" /><span className="sr-only">{t('admin.seen')} </span>{moment(at)}</span></span>
+                  <span className="members__who"><strong><FullName person={person} /></strong> <span><Clock size={16} aria-hidden="true" /><span className="sr-only">{t('admin.seen')} </span>{moment(at)}</span></span>
                   <span className="members__sum" data-minus={person.balance < 0 || undefined}><DollarSign currency={person.currency} /><span className="sr-only">{t('admin.balance')} </span>{balance(person.balance, person.currency)}</span>
                   <ChevronRight size={16} aria-hidden="true" />
                 </button>

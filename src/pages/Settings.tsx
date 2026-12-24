@@ -1,11 +1,11 @@
 import {
-  Activity, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Contrast, Globe, ImagePlus, LockKeyhole, LogOut, Mail, ShieldCheck, SquarePlus, Trash2,
+  Activity, BadgeCheck, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Contrast, Globe, ImagePlus, LockKeyhole, LogOut, Mail, ShieldCheck, SquarePlus, Trash2,
 } from 'lucide-react';
 import { Link } from 'wouter';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CURRENCIES } from '../../shared/money';
 import type { Rates, User } from '../../shared/types';
-import { checkLastName, checkName, checkPassword, fullName, isLatin, isShort, LIMITS } from '../../shared/validation';
+import { checkLastName, checkName, checkPassword, isLatin, isShort, LIMITS } from '../../shared/validation';
 import { Button, Field, FormError, PasswordField, Select, Sheet, TrashButton } from '../components/ui';
 import { Flag } from '../components/flags';
 import { LANGUAGES, useI18n } from '../i18n';
@@ -18,6 +18,7 @@ import { squarePhoto } from '../lib/photo';
 import { useSession } from '../lib/session';
 import { modernUzbek } from '../../shared/uzbek';
 import { Avatar } from '../components/Avatar';
+import { FullName, VerifyEmail } from '../components/Verified';
 import { INSIDE } from '../components/Back';
 import { Credits } from '../components/Credits';
 import { useInstall, type InstallWhere } from '../lib/install';
@@ -299,7 +300,7 @@ export function Settings() {
   const { user } = useSession();
   const { choice } = useTheme();
   const update = useProfile();
-  const [open, setOpen] = useState<'currency' | 'password' | 'install' | 'clear' | null>(null);
+  const [open, setOpen] = useState<'verify' | 'currency' | 'password' | 'install' | 'clear' | null>(null);
   const install = useInstall();
   const out = useSignOut();
   const [saveError, setError] = useState<string | null>(null);
@@ -324,12 +325,13 @@ export function Settings() {
           <Link href="/account" state={INSIDE} className="settings__profile">
             <Avatar user={user} />
             <span className="settings__who">
-              <strong>{fullName(user!)}</strong>
+              <strong><FullName person={user!} /></strong>
               <span><Mail size={16} aria-hidden="true" /><span>{user!.email}</span></span>
             </span>
             {arrow}
           </Link>
         </li>
+        {!user!.verified && <li><button type="button" onClick={() => setOpen('verify')}><BadgeCheck size={20} data-color="sky" aria-hidden="true" /><span>{t('verify.title')}</span>{arrow}</button></li>}
         <li><button type="button" onClick={() => setOpen('currency')}><CircleDollarSign size={20} data-color="green" aria-hidden="true" /><span>{t('settings.currency')}</span><span className="settings__value">{user!.currency}</span>{arrow}</button></li>
       </ul>
       <ul className="settings__group">
@@ -361,6 +363,7 @@ export function Settings() {
         <li className="settings__out"><button type="button" disabled={out.busy} onClick={out.signOut}><LogOut size={20} aria-hidden="true" /><span>{t('settings.signOut')}</span>{arrow}</button></li>
       </ul>
       <Credits inPage />
+      {open === 'verify' && <VerifyEmail onClose={close} />}
       {open === 'currency' && <EditCurrency onClose={close} />}
       {open === 'password' && <ChangePassword onClose={close} />}
       {open === 'clear' && <ClearData onClose={close} />}
@@ -427,7 +430,7 @@ export function Account() {
       </header>
       <Photo />
       <ul className="settings__group account__facts">
-        <li><button type="button" onClick={() => setOpen('name')}><span><small>{t('settings.fullName')}</small>{fullName(user!)}</span>{arrow}</button></li>
+        <li><button type="button" onClick={() => setOpen('name')}><span><small>{t('settings.fullName')}</small><FullName person={user!} /></span>{arrow}</button></li>
         <li><div><span><small>{t('auth.email')}</small>{user!.email}</span></div></li>
       </ul>
       <button type="button" className="account__delete" onClick={() => setOpen('delete')}>{t('settings.deleteAccount')}</button>

@@ -27,7 +27,7 @@ test('the admin panel opens only for an admin and hides emails and single record
   expect(status).toBe(200);
   expect(body.people.total).toBeGreaterThanOrEqual(2);
   expect(body.records.total).toBeGreaterThanOrEqual(1);
-  expect(Object.keys(body.list[0]).sort()).toEqual(['balance', 'currency', 'id', 'joinedAt', 'lastName', 'name', 'photo', 'seenAt']);
+  expect(Object.keys(body.list[0]).sort()).toEqual(['balance', 'currency', 'id', 'joinedAt', 'lastName', 'name', 'photo', 'seenAt', 'verified']);
   expect(body.people.newWeek).toBeGreaterThanOrEqual(2);
   expect(body.records.today).toBeGreaterThanOrEqual(1);
   expect(body.list).toContainEqual(expect.objectContaining({ id: person.id, currency: 'USD', balance: -638, photo }));

@@ -19,3 +19,6 @@ END;
 CREATE TRIGGER IF NOT EXISTS test_late_code AFTER UPDATE OF recovery_until ON users WHEN NEW.email LIKE 'late-%' AND NEW.recovery_until > 1 BEGIN
   UPDATE users SET recovery_until = 1 WHERE id = NEW.id;
 END;
+CREATE TRIGGER IF NOT EXISTS test_slow_verify AFTER UPDATE OF verify_until ON users WHEN NEW.email LIKE 'slow-%' AND NEW.verify_until > 1 BEGIN
+  UPDATE users SET verify_until = 1 WHERE id = NEW.id;
+END;

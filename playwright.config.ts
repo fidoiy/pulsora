@@ -19,10 +19,14 @@ export default defineConfig({
     { name: 'phone', testMatch: 'app.spec.ts', use: { ...devices['iPhone 13'] } },
     { name: 'small-android', testMatch: 'app.spec.ts', use: { ...devices['Galaxy S9+'], viewport: { width: 320, height: 658 } } },
   ],
-  webServer: {
+  webServer: [{
+    command: 'node e2e/mail.mjs',
+    url: 'http://localhost:8798',
+    reuseExistingServer: true,
+  }, {
     command: `npx wrangler d1 migrations apply DB --local --env test && npx wrangler d1 execute DB --local --env test --file e2e/setup.sql && npx wrangler dev --env test --port ${PORT}`,
     url: `http://localhost:${PORT}/api/session`,
     reuseExistingServer: true,
     timeout: 60_000,
-  },
+  }],
 });

@@ -20,6 +20,8 @@ export interface User {
   locale: string;
   /** 1 for the owner of the service, who may open the monitoring page */
   admin: 0 | 1;
+  /** Whether the email was confirmed with a code */
+  verified: 0 | 1;
 }
 
 /** The monitoring page: totals, the state of the service and who uses it. Never emails or single records. */
@@ -28,7 +30,7 @@ export interface AdminReport {
   people: { total: number; newWeek: number; active: { day: number; week: number; month: number } };
   /** One page of people, the most recently active first. `first` is how many come before it. Balances are in dollars, or in the person's own currency when there are no rates. */
   first: number;
-  list: (Pick<User, 'id' | 'name' | 'lastName' | 'photo' | 'currency'> & { balance: number; joinedAt: number; seenAt: number })[];
+  list: (Pick<User, 'id' | 'name' | 'lastName' | 'photo' | 'currency' | 'verified'> & { balance: number; joinedAt: number; seenAt: number })[];
   records: { total: number; today: number };
   currencies: { currency: string; people: number }[];
   sessions: number;

@@ -1003,6 +1003,26 @@ body:has(.offline) .offline-note { display: none; }
 .account__icon .avatar { width: 96px; height: 96px; }
 .account__photo { display: flex; align-items: center; gap: 8px; }
 .account__delete:active { transform: scale(.97); }
+.named { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; vertical-align: top; }
+.named > span { overflow: hidden; text-overflow: ellipsis; }
+/* The badge of a confirmed account: the only filled icon, as people know it from other apps. */
+.named > .verified { display: block; flex: none; margin: 0; }
+.verified > :first-child { fill: var(--c); stroke: var(--c); } .verified > :last-child { stroke: #fff; }
+.verify p { line-height: 1.5; color: var(--ink-2); overflow-wrap: anywhere; } .verify strong { display: block; font-weight: 500; color: var(--ink); }
+/* The title and everything under it stand in the middle: an empty place on the left is as wide as the close button. */
+.sheet:has(.verify) .sheet__head { text-align: center; } .sheet:has(.verify) .sheet__head::before { content: ''; flex: none; width: var(--h-touch); }
+.verify { justify-items: center; text-align: center; } .verify ~ .editor__foot { --tone: var(--c); }
+.verify .link, .verify .link:hover { color: var(--c); }
+.code { display: grid; gap: 12px; width: 100%; } .code .field__error { color: var(--danger); }
+.code__boxes { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 48px)); justify-content: center; gap: 8px; }
+/* The real field lies over the boxes, unseen: neither its caret nor the colour of autofill shows. */
+.code input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; opacity: 0; font-size: var(--text-16); cursor: text; }
+.code span { display: grid; place-items: center; height: var(--h-row); border-radius: var(--r-12); background: var(--soft); font-size: var(--text-24); font-weight: 500; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.code[data-invalid] span { box-shadow: inset 0 0 0 1px var(--danger); }
+.code input:focus ~ [data-active] { box-shadow: inset 0 0 0 2px var(--c); }
+.code input:focus ~ [data-active]:empty::before { content: ''; width: 2px; height: 24px; border-radius: var(--r-full); background: var(--c); animation: caret 1s steps(1) infinite; }
+@keyframes caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .code span::before { animation: none; } }
 .account__facts li > :is(button, div) { min-height: 72px; }
 .account__facts li span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
 .account__facts small { display: block; font-size: var(--text-14); color: var(--ink-2); }

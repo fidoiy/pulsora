@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 import { periodOf, shiftPeriod, toDateString } from '../shared/dates';
-import { freshEmail, newPage, PASSWORD, register, signIn } from './helpers';
+import { codeOf, freshEmail, newPage, PASSWORD, register, signIn } from './helpers';
 
 const problems = new WeakMap<Page, string[]>();
 test.beforeEach(({ page }) => {
@@ -712,6 +712,7 @@ test('the language: picked before signing in, kept after a reload and in the acc
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Parol', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Akkaunt oçiş' }).click();
+  await page.getByRole('button', { name: 'Yopiş' }).click();
   await expect(page.getByRole('heading', { name: 'Bitta qayddan boşlang' })).toBeVisible();
 
   // Every page speaks it, without words of the other languages
@@ -870,4 +871,24 @@ test('after a failure of the server one press loads everything, and categories c
   await expect(page.locator('.record')).toContainText('Uncategorized');
   await page.unroute('**/api/categories');
   await expect(page.locator('.record')).toContainText('Groceries');
+});
+
+test('the email is confirmed from the settings, and a badge stands by the name', async ({ page }) => {
+  const email = await register(page);
+  await go(page, 'Settings');
+  await expect(page.getByRole('img', { name: 'Account confirmed' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Confirm your account' }).click();
+  await sheet(page).getByRole('button', { name: 'Send the code' }).click();
+  const field = sheet(page).getByLabel('Code from the email');
+  await field.fill('12');
+  await sheet(page).getByRole('button', { name: 'Confirm', exact: true }).click();
+  await expect(sheet(page).getByText('Enter the 6 numbers from the email.')).toBeVisible();
+  await noSideScroll(page);
+  const code = await codeOf(email);
+  await field.fill(`${code.slice(0, 3)} ${code.slice(3)}`);
+  await expect(sheet(page)).toBeHidden();
+  await expect(page.locator('main').getByRole('img', { name: 'Account confirmed' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm your account' })).toHaveCount(0);
+  await page.goto('/account');
+  await expect(page.locator('main').getByRole('img', { name: 'Account confirmed' })).toBeVisible();
 });

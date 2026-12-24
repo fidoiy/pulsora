@@ -26,7 +26,8 @@
     }
   ],
   // New accounts allowed per IP address per hour. Mobile networks share addresses, so keep it generous.
-  "vars": { "REGISTER_LIMIT": "30" },
+  // Letters with codes go through Resend. Its key is a secret: `npx wrangler secret put RESEND_KEY`.
+  "vars": { "REGISTER_LIMIT": "30", "MAIL_API": "https://api.resend.com/emails", "MAIL_FROM": "Pulsora <no-reply@pulsora.uz>" },
   "observability": { "enabled": true },
   "env": {
     // Used only by the end-to-end tests: a separate local database, never deployed.
@@ -46,7 +47,8 @@
           "migrations_dir": "migrations"
         }
       ],
-      "vars": { "REGISTER_LIMIT": "10000" }
+      // Letters go to e2e/mail.mjs on this computer.
+      "vars": { "REGISTER_LIMIT": "10000", "MAIL_API": "http://localhost:8798/emails", "MAIL_FROM": "Pulsora <no-reply@pulsora.uz>", "RESEND_KEY": "test" }
     }
   }
 }

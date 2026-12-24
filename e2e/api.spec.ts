@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { toDateString } from '../shared/dates';
-import { client, freshEmail, key, ORIGIN } from './helpers';
+import { client, codeOf, freshEmail, key, letter, ORIGIN } from './helpers';
 
 const today = toDateString(new Date());
 const record = (change: object = {}) => ({ type: 'expense', amount: 5000, categoryId: null, note: '', date: today, ...change });
@@ -737,4 +737,47 @@ test('a transfer deleted on one device while another changes it does not come ba
   }));
   expect((await a.call('GET', '/transactions?transfers=1')).body.items).toEqual([]);
   expect((await a.call('GET', '/wallets')).body.wallets.map((wallet: { own: number }) => wallet.own)).toEqual([0, 0]);
+});
+
+test('an email is confirmed with a code from a letter', async ({ playwright }) => {
+  const [a, b] = [await client(playwright), await client(playwright)];
+  expect((await a.call('POST', '/me/verify/send')).status).toBe(401);
+  const email = await a.register();
+  const other = await b.register();
+  expect((await a.call('GET', '/session')).body.user.verified).toBe(0);
+  // Nobody confirms themselves
+  expect((await a.call('PATCH', '/me', { verified: 1 })).body.user.verified).toBe(0);
+
+  await a.call('PATCH', '/me', { locale: 'ru' });
+  expect((await a.call('POST', '/me/verify/send')).status).toBe(204);
+  const old = await codeOf(email);
+  expect((await letter(email))!.subject).toBe(`${old} — ваш код Pulsora`);
+  expect((await a.call('POST', '/me/verify/send')).status).toBe(204);
+  const code = await codeOf(email);
+  await b.call('POST', '/me/verify/send');
+  const wrong = { status: 400, body: { error: 'wrong_verify_code', field: 'code' } };
+  expect(await a.call('POST', '/me/verify', { code: 'abc' })).toMatchObject({ status: 400, body: { error: 'verify_code_shape' } });
+  // A new code replaces the old one, and a code is good only for its own account
+  if (old !== code) expect(await a.call('POST', '/me/verify', { code: old })).toMatchObject(wrong);
+  if (code !== (await codeOf(other))) expect(await b.call('POST', '/me/verify', { code })).toMatchObject(wrong);
+  const done = await a.call('POST', '/me/verify', { code });
+  expect(done.body.user).toMatchObject({ email, verified: 1 });
+  expect(JSON.stringify(done.body)).not.toContain('hash');
+  expect((await a.call('GET', '/session')).body.user.verified).toBe(1);
+
+  // Five tries at guessing, three letters an hour
+  for (let i = 0; i < 4; i++) await b.call('POST', '/me/verify', { code: '000000' });
+  expect((await b.call('POST', '/me/verify', { code: await codeOf(other) })).status).toBe(429);
+  await b.call('POST', '/me/verify/send');
+  await b.call('POST', '/me/verify/send');
+  expect((await b.call('POST', '/me/verify/send')).status).toBe(429);
+
+  const c = await client(playwright);
+  await c.register(`bounce-${freshEmail()}`);
+  expect(await c.call('POST', '/me/verify/send')).toMatchObject({ status: 503, body: { error: 'mail_unavailable' } });
+  // A code that is over (e2e/setup.sql)
+  const d = await client(playwright);
+  const slow = await d.register(`slow-${freshEmail()}`);
+  await d.call('POST', '/me/verify/send');
+  expect(await d.call('POST', '/me/verify', { code: await codeOf(slow) })).toMatchObject(wrong);
 });

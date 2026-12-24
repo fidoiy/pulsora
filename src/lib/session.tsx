@@ -11,6 +11,9 @@ interface Session {
   /** True after the server ended the session, so the sign-in page can explain why */
   expired: boolean;
   setUser: (user: User | null) => void;
+  /** True right after registering, when the app offers to confirm the email once */
+  joined: boolean;
+  setJoined: (joined: boolean) => void;
   retry: () => void;
 }
 
@@ -26,6 +29,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [user, setUserState] = useState<User | null | undefined>();
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
+  const [joined, setJoined] = useState(false);
 
   const setUser = useCallback((next: User | null) => {
     dropEarly();
@@ -58,7 +62,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { if (user !== undefined) rememberSignedIn(user !== null); }, [user]);
 
-  const value = useMemo(() => ({ user, error, expired, setUser, retry }), [user, error, expired, setUser, retry]);
+  const value = useMemo(() => ({ user, error, expired, setUser, joined, setJoined, retry }), [user, error, expired, setUser, joined, retry]);
   return <SessionContext value={value}>{children}</SessionContext>;
 }
 

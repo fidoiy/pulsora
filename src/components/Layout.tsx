@@ -13,6 +13,7 @@ import { BackButton } from './Back';
 import { Credits } from './Credits';
 import { useSession } from '../lib/session';
 import { Sidebar, useSidebar } from './Sidebar';
+import { VerifyEmail } from './Verified';
 import { TransactionEditor, type EditorTarget } from './TransactionEditor';
 import { TransferEditor } from './TransferEditor';
 
@@ -22,7 +23,7 @@ export const useEditor = () => useContext(EditorContext);
 export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (path: string) => ReactNode }) {
   const { t } = useI18n();
   const [path, navigate] = useLocation();
-  const { user } = useSession();
+  const { user, joined, setJoined } = useSession();
   const [editor, setEditor] = useState<(EditorTarget & { id: number }) | null>(null);
   const opener = useRef<Element | null>(null);
   const main = useRef<HTMLElement>(null);
@@ -151,6 +152,7 @@ export function Layout({ children, pageAt }: { children: ReactNode; pageAt: (pat
         </button>
         {icons(links.slice(2))}
       </nav>
+      {joined && user && !user.verified && <VerifyEmail onClose={() => setJoined(false)} />}
       {editor && (editor.transfer ? <TransferEditor key={editor.id} target={editor.transfer} onClose={close} /> : <TransactionEditor key={editor.id} target={editor} onClose={close} />)}
     </EditorContext>
   );

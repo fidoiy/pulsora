@@ -42,7 +42,7 @@ describe('texts', () => {
 
   it('are all used, and every error of the server has one', () => {
     // These sections are read by a name that comes from the data.
-    const named = new Set(['errors', 'categories', 'colors', 'icons', 'needs', 'wallet', 'site', 'app', 'export']);
+    const named = new Set(['errors', 'categories', 'colors', 'icons', 'needs', 'wallet', 'site', 'app', 'export', 'mail']);
     const unused = Object.keys(texts.en).map((key) => key.replace(PLURAL, '')).filter((key) => !named.has(key.split('.')[0]!) && !code.includes(`'${key}'`));
     expect(unused).toEqual([]);
     const sent = [...code.matchAll(/fail\(c, \d+, '(\w+)'/g)].map((match) => match[1]);

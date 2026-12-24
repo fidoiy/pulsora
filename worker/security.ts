@@ -24,6 +24,8 @@ export const hashKey = (salt: string, key: string) => sha256(`${salt}:${key}`);
 /** The code is as random as a key, so one hash is enough. */
 export const hashRecovery = (code: string) => sha256(`recovery:${code}`);
 
+export const hashVerify = (userId: string, code: string) => sha256(`verify:${userId}:${code}`);
+
 export const isKey = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
 
 export function sameHash(a: string, b: string): boolean {
@@ -51,7 +53,7 @@ export async function startSession(c: Context<AppEnv>, userId: string) {
 export const clearCookie = (c: Context) => writeCookie(c, '', 0);
 
 /** What the app knows about the signed-in person. Never the salt or a hash. */
-export const USER_COLUMNS = "id, email, name, last_name AS lastName, COALESCE((SELECT version FROM photos WHERE user_id = users.id), '') AS photo, currency, locale, admin";
+export const USER_COLUMNS = "id, email, name, last_name AS lastName, COALESCE((SELECT version FROM photos WHERE user_id = users.id), '') AS photo, currency, locale, admin, verified_at > 0 AS verified";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 

@@ -21,7 +21,7 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   // The keyboard of a phone scrolls this form; the page after it starts from its top.
   useLayoutEffect(() => () => window.scrollTo(0, 0), []);
   const { t, locale, error: errorText } = useI18n();
-  const { setUser, expired } = useSession();
+  const { setUser, setJoined, expired } = useSession();
   const [, navigate] = useLocation();
   const [name, setName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -71,6 +71,7 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
       const picked = takePicked();
       const other = !registering && picked && picked !== user.locale ? await api('/me', { method: 'PATCH', body: { locale: picked } }).then(() => picked, () => null) : null;
       navigate('/', { replace: true });
+      setJoined(registering);
       setUser(other ? { ...user, locale: other } : user);
     } catch (reason) {
       setErrors({ [(reason instanceof ApiError && reason.field) || 'form']: errorCode(reason) });

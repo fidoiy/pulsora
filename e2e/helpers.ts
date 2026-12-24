@@ -34,12 +34,20 @@ export async function client(playwright: { request: { newContext: (options: obje
   };
 }
 
+/** The last letter an address got (e2e/mail.mjs). */
+export async function letter(to: string): Promise<{ from: string; subject: string; html: string; text: string } | null> {
+  return (await fetch(`http://localhost:8798/?to=${encodeURIComponent(to)}`)).json();
+}
+export const codeOf = async (to: string) => (await letter(to))!.subject.match(/\d{6}/)![0];
+
 export async function register(page: Page, email = freshEmail()) {
   await page.goto('/register');
   await page.getByLabel('First name').fill('Aziza');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
+  // Confirming the email is offered at once and can wait
+  await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('heading', { name: 'Start with one record' })).toBeVisible();
   return email;
 }
