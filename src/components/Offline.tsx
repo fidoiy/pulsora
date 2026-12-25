@@ -4,12 +4,11 @@ import { useI18n } from '../i18n';
 import type { Change } from '../lib/copy';
 import { forgetRefused, useDevice } from '../lib/device';
 import { useFormat } from '../lib/format';
+import { T_LEAVE } from '../lib/motion';
 import { Button, Sheet } from './ui';
 
 /** How long the note is read before only its sign and the number stay, so the logo is not covered. */
 const READ = 4000;
-/** How long it takes to go up and away (app.css) */
-const AWAY = 450;
 
 /** Stays at the top while there is no internet, in red, and until everything made without it was sent. When the internet is back it says so in green for a moment. */
 export function OfflineNote() {
@@ -43,7 +42,7 @@ export function OfflineNote() {
   const [gone, setGone] = useState(!here);
   useEffect(() => {
     if (here) return setGone(false);
-    const timer = setTimeout(() => setGone(true), AWAY);
+    const timer = setTimeout(() => setGone(true), T_LEAVE);
     return () => clearTimeout(timer);
   }, [here]);
   const drawn = now ?? (gone ? null : last.current);

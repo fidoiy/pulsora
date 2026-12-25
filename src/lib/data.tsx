@@ -5,6 +5,7 @@ import { api, errorCode } from './api';
 import { onReturn } from './device';
 import { takeEarly } from './early';
 import { today } from './format';
+import { T_LEAVE } from './motion';
 
 interface Resource<T> {
   data: T | undefined;
@@ -123,25 +124,40 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const wallets = useResource<{ wallets: Wallet[]; transfers: boolean }>('/wallets', version);
   const list = categories.data?.categories;
 
-  const changed = useCallback(() => setVersion((n) => n + 1), []);
+  const refresh = useCallback(() => setVersion((n) => n + 1), []);
+  /** The same app in the other tabs and windows of this browser */
+  const tabs = useRef<BroadcastChannel>(undefined);
+  const changed = useCallback(() => {
+    refresh();
+    tabs.current?.postMessage('');
+  }, [refresh]);
   // What the device answered itself is asked for again when the internet is back.
-  useEffect(() => onReturn(changed), [changed]);
+  useEffect(() => onReturn(refresh), [refresh]);
   // An app left open overnight must not call yesterday "today".
   useEffect(() => {
     let left = { at: Date.now(), day: today() };
+    // Changed in another tab: seen at once when both are in sight, else when the person comes back to this one.
+    let old = false;
     const seenAgain = () => {
       if (document.visibilityState === 'hidden') left = { at: Date.now(), day: today() };
-      else if (Date.now() - left.at > AWAY || left.day !== today()) changed();
+      else if (old || Date.now() - left.at > AWAY || left.day !== today()) { old = false; refresh(); }
     };
     document.addEventListener('visibilitychange', seenAgain);
-    return () => document.removeEventListener('visibilitychange', seenAgain);
-  }, [changed]);
+    if ('BroadcastChannel' in window) {
+      tabs.current = new BroadcastChannel('pulsora-changed');
+      tabs.current.onmessage = () => { if (document.visibilityState === 'hidden') old = true; else refresh(); };
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', seenAgain);
+      tabs.current?.close();
+    };
+  }, [refresh]);
   const notify = useCallback((message: string, recordId?: string) => {
     window.clearTimeout(timer.current);
     setToast({ id: Date.now(), message, recordId: recordId ?? null });
     timer.current = window.setTimeout(() => {
       setToast((shown) => shown && { ...shown, leaving: true });
-      timer.current = window.setTimeout(() => setToast(null), 200);
+      timer.current = window.setTimeout(() => setToast(null), T_LEAVE);
     }, 3000);
   }, []);
   useEffect(() => () => window.clearTimeout(timer.current), []);

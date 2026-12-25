@@ -14,7 +14,7 @@ A free app for your money: write down what you earn and spend, and see your mont
 - **Categories**: ready-made ones and your own, with a limit for a month if you want one
 - **Goals**: what you save for, in any of the currencies, and how close it is
 - **Calculator**: right in the form, to add up receipts or split a bill
-- **Quick records**: what you add often is offered with one press
+- **Quick records**: what you add often is offered ready, you only pick the card or cash
 - **Currencies**: UZS and nine others, converted at the official rate
 - **Languages**: English, Russian and Uzbek
 - **Private**: everyone sees only their own records; no ads, no trackers, no paid plans
@@ -37,7 +37,7 @@ tests/, e2e/  Tests
 ## Security
 
 - The password never leaves the device: the server gets a key made from it and stores only a hash.
-- A forgotten password: the admin makes a code that works once within a day, and the person sets a new password with it. The admin never sees the password.
+- A forgotten password: a code goes to the email of the account, works once within an hour, and sets a new password. Nobody else gets it, not even the admin.
 
 ## Notifications
 

@@ -5,6 +5,7 @@ import type { Transaction, Transfer } from '../../shared/types';
 import { useI18n } from '../i18n';
 import { useData } from '../lib/data';
 import { useFormat } from '../lib/format';
+import { EASE } from '../lib/motion';
 import { CategoryIcon } from './icons';
 import { Amount } from './ui';
 import { useEditor } from './Layout';
@@ -68,7 +69,7 @@ function useSlide(items: (Transaction | Transfer)[]) {
       if (!old) return;
       const x = old.left - row.offsetLeft;
       const y = old.top - row.offsetTop;
-      if (x || y) row.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+      if (x || y) row.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 280, easing: EASE });
     });
   }, [items]);
   return list;

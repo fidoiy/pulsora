@@ -38,6 +38,12 @@ export async function client(playwright: { request: { newContext: (options: obje
 export async function letter(to: string): Promise<{ from: string; subject: string; html: string; text: string } | null> {
   return (await fetch(`http://localhost:8798/?to=${encodeURIComponent(to)}`)).json();
 }
+/** The code for a new password. Its letter leaves after the answer, so it is waited for; `before` is the code of the letter before it. */
+export async function recoveryCodeOf(to: string, before = '') {
+  let code = '';
+  await expect.poll(async () => (code = (await letter(to))?.subject.match(/\b[0-9A-Z]{4}-[0-9A-Z]{4}\b/)?.[0] ?? '') !== '' && code !== before).toBe(true);
+  return code;
+}
 export const codeOf = async (to: string) => (await letter(to))!.subject.match(/\d{6}/)![0];
 
 export async function register(page: Page, email = freshEmail()) {

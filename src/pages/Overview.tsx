@@ -163,7 +163,7 @@ export function Overview() {
               </button>
             </div>
             {/* On a phone the button is in the bar at the bottom */}
-            <button type="button" className="balance__add" data-morph aria-label={t('nav.addRecord')} onClick={() => openEditor({ type: 'expense' })}>
+            <button type="button" className="balance__add" data-color="teal" data-morph aria-label={t('nav.addRecord')} onClick={() => openEditor({ type: 'expense' })}>
               <Plus size={20} aria-hidden="true" />
             </button>
           </div>

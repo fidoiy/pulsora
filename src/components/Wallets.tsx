@@ -215,8 +215,8 @@ export function WalletRow({ wallets, hidden, onOpen }: { wallets: Wallet[]; hidd
 }
 
 /** One of the wallets, picked with a press. */
-export function WalletPicker({ type, wallets, value, label, name: group = 'wallet', onChange }: {
-  type: TransactionType; wallets: Wallet[]; value: WalletId | null; label?: string; name?: string; onChange: (id: WalletId) => void;
+export function WalletPicker({ type, wallets, value, label, name: group = 'wallet', buttons, onChange }: {
+  type: TransactionType; wallets: Wallet[]; value: WalletId | null; label?: string; name?: string; /** A press does something at once, so these are buttons: the arrows of the keyboard would press a radio. The title of their window asks already */ buttons?: { busy: boolean }; onChange: (id: WalletId) => void;
 }) {
   const { t } = useI18n();
   const format = useFormat();
@@ -227,15 +227,18 @@ export function WalletPicker({ type, wallets, value, label, name: group = 'walle
     return large ? `${amount < 0 ? '−' : ''}${large.number}\u00a0${large.word}` : whole;
   };
   return (
-    <fieldset className="choices wallet-picker" data-type={type}>
-      <legend>{label ?? t(type === 'income' ? 'wallet.received' : 'wallet.paid')}</legend>
+    <fieldset className="choices wallet-picker" data-type={type} data-list={buttons ? '' : undefined}>
+      <legend className={buttons && 'sr-only'}>{label ?? t(type === 'income' ? 'wallet.received' : 'wallet.paid')}</legend>
       <div>
-        {wallets.map(({ id, kind, name, own, currency }) => (
-          <label key={id} className="choice">
-            <input type="radio" name={group} value={id} checked={id === value} onChange={() => onChange(id)} />
-            <span className="choice__box"><WalletBadge kind={kind} /><span className="wallet-picker__name">{walletName(t, id, name)}</span><small data-long={text(own, currency).length > 13 || undefined}><Amount text={text(own, currency)} /></small></span>
-          </label>
-        ))}
+        {wallets.map(({ id, kind, name, own, currency }) => {
+          const tile = <><WalletBadge kind={kind} /><span className="wallet-picker__name">{walletName(t, id, name)}</span><small data-long={text(own, currency).length > 13 || undefined}><Amount text={text(own, currency)} /></small></>;
+          return buttons ? <button key={id} type="button" disabled={buttons.busy} onClick={() => onChange(id)}>{tile}</button> : (
+            <label key={id} className="choice">
+              <input type="radio" name={group} value={id} checked={id === value} onChange={() => onChange(id)} />
+              <span className="choice__box">{tile}</span>
+            </label>
+          );
+        })}
       </div>
     </fieldset>
   );
@@ -426,7 +429,7 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
                   <Pencil size={16} aria-hidden="true" />
                 </button>
               )}
-            {target !== 'new' && <Fold hidden={!editing && !difference}><p className="caution"><strong><TriangleAlert size={16} aria-hidden="true" />{t('wallet.caution')}</strong> <span>{t(target === 'total' ? 'wallet.cautionTotal' : 'wallet.cautionOne')}</span> <span>{t('wallet.cautionNext')}</span></p></Fold>}
+            {target !== 'new' && <Fold hidden={!editing && !difference}><p className="caution"><strong><TriangleAlert size={16} aria-hidden="true" />{t('wallet.caution')}</strong> <span>{t(target === 'total' ? 'wallet.cautionTotal' : 'wallet.cautionOne')}</span></p></Fold>}
             {before < 0 && <p className="wallet-label"><Amount text={t('wallet.now', { sum: format.moneyIn(before, currency) })} /></p>}
           </div>
           {target !== 'total' && (

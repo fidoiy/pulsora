@@ -16,7 +16,6 @@ import { api, ApiError, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
 import { useDevice } from '../lib/device';
 import { today, useFormat } from '../lib/format';
-import { INSIDE } from './Back';
 import { Fold } from './Cover';
 import { DateField } from './DateField';
 import { CategoryGlyph, CategoryIcon } from './icons';
@@ -142,7 +141,7 @@ export function Reminders() {
   const now = today();
   return (
     <section className="reminders">
-      <Link href="/plans" state={INSIDE} className="reminders__head"><h2>{t('plans.title')}</h2><ChevronRight size={16} aria-hidden="true" /></Link>
+      <Link href="/plans" className="reminders__head"><h2>{t('plans.title')}</h2><ChevronRight size={16} aria-hidden="true" /></Link>
       <ul className="settings__group plans__list">
         {repeats.filter(({ next }) => next <= now).map((repeat) => <DueRow key={repeat.id} repeat={repeat} />)}
         {debts.filter(({ due }) => due && due <= addDays(now, DUE_SOON)).map((debt) => <DebtRow key={`${debt.side}${debt.person}`} debt={debt} />)}

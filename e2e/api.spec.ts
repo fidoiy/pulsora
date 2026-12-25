@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { toDateString } from '../shared/dates';
 import type { Copy } from '../shared/types';
 import { answerFrom, withChanges, type Change } from '../src/lib/copy';
-import { client, codeOf, freshEmail, key, letter, ORIGIN } from './helpers';
+import { client, codeOf, freshEmail, key, letter, ORIGIN, recoveryCodeOf } from './helpers';
 
 const today = toDateString(new Date());
 const record = (change: object = {}) => ({ type: 'expense', amount: 5000, categoryId: null, note: '', date: today, ...change });
@@ -38,7 +38,7 @@ test('every private address refuses strangers', async ({ playwright }) => {
   for (const [method, path] of [
     ['GET', '/transactions'], ['POST', '/transactions'], ['PUT', '/transactions/x'], ['DELETE', '/transactions/x'],
     ['GET', '/categories'], ['POST', '/categories'], ['PUT', '/categories/x'], ['DELETE', '/categories/x'],
-    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['PUT', '/me/photo'], ['DELETE', '/me/photo'], ['GET', '/photos/x'], ['GET', '/me/rates'], ['GET', '/wallets'], ['GET', '/copy'], ['GET', '/debts'], ['GET', '/repeats'], ['PUT', '/repeats/x'], ['POST', '/repeats/x/next'], ['DELETE', '/repeats/x'], ['GET', '/goals'], ['PUT', '/goals/x'], ['DELETE', '/goals/x'], ['GET', '/push/key'], ['PUT', '/push'], ['DELETE', '/push'], ['GET', `/frequent?today=${today}`], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['POST', '/transfers'], ['PUT', '/transfers/x'], ['DELETE', '/transfers/x'], ['GET', '/admin'], ['POST', '/admin/people/x/recovery'], ['DELETE', '/admin/people/x'],
+    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['PUT', '/me/photo'], ['DELETE', '/me/photo'], ['GET', '/photos/x'], ['GET', '/me/rates'], ['GET', '/wallets'], ['GET', '/copy'], ['GET', '/debts'], ['GET', '/repeats'], ['PUT', '/repeats/x'], ['POST', '/repeats/x/next'], ['DELETE', '/repeats/x'], ['GET', '/goals'], ['PUT', '/goals/x'], ['DELETE', '/goals/x'], ['GET', '/push/key'], ['PUT', '/push'], ['DELETE', '/push'], ['GET', `/frequent?today=${today}`], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['POST', '/transfers'], ['PUT', '/transfers/x'], ['DELETE', '/transfers/x'], ['GET', '/admin'], ['DELETE', '/admin/people/x'],
   ] as const) {
     expect((await stranger.call(method, path)).status, `${method} ${path}`).toBe(401);
   }
@@ -187,6 +187,38 @@ test('a category made for a limit is a category like any other once it is made a
   expect(again).toMatchObject({ status: 201, body: { category: { id, name: 'такси', color: 'teal', count: 1, limit: 700, leftOver: false } } });
   const list = (await a.call('GET', '/categories')).body.categories.filter((one: { id: string }) => one.id === id);
   expect(list).toMatchObject([{ leftOver: false, count: 1, limit: 700 }]);
+});
+
+test('a person sees their own devices and signs one of them out', async ({ playwright }) => {
+  const [a, second, other] = await Promise.all([client(playwright), client(playwright), client(playwright)]);
+  const email = freshEmail();
+  await a.register(email);
+  await other.register();
+  expect((await second.call('POST', '/auth/login', { email, key: key() })).status).toBe(200);
+  const list = async (who: typeof a) => (await who.call('GET', '/me/devices')).body.devices as { id: string; here: boolean }[];
+  const devices = await list(a);
+  expect(devices.map(({ here }) => here)).toEqual([true, false]);
+  expect(Object.keys(devices[0]!).sort()).toEqual(['here', 'id', 'name', 'seenAt']);
+  expect(await list(other)).toHaveLength(1);
+  // Neither somebody else nor the device itself ends a session here
+  await other.call('DELETE', `/me/devices/${devices[1]!.id}`);
+  await a.call('DELETE', `/me/devices/${devices[0]!.id}`);
+  expect(await list(a)).toHaveLength(2);
+  expect((await a.call('DELETE', `/me/devices/${devices[1]!.id}`)).status).toBe(204);
+  expect((await second.call('GET', '/me/devices')).status).toBe(401);
+  expect(await list(a)).toHaveLength(1);
+});
+
+test('a sixth device signs out the one not used for the longest time', async ({ playwright }) => {
+  const all = await Promise.all(Array.from({ length: 7 }, () => client(playwright)));
+  const email = freshEmail();
+  await all[0]!.register(email);
+  for (const one of all.slice(1, 6)) expect((await one.call('POST', '/auth/login', { email, key: key() })).status).toBe(200);
+  const open = () => Promise.all(all.map(async (one) => (await one.call('GET', '/me/devices')).status));
+  expect(await open()).toEqual([401, 200, 200, 200, 200, 200, 401]);
+  expect((await all[6]!.call('POST', '/auth/login', { email, key: key() })).status).toBe(200);
+  expect(await open()).toEqual([401, 401, 200, 200, 200, 200, 200]);
+  expect((await all[6]!.call('GET', '/me/devices')).body.devices).toHaveLength(5);
 });
 
 test('password change signs other devices out; deletion erases everything', async ({ playwright }) => {
@@ -424,9 +456,85 @@ test('guessing a one-time code is cut off after ten tries', async ({ playwright 
   const a = await client(playwright);
   const email = await a.register();
   const b = await client(playwright);
-  const guess = () => b.call('POST', '/auth/recover', { email, code: 'AAAA-AAAA-AAAA-AAAA-AAAA', newKey: key('b') });
+  const guess = () => b.call('POST', '/auth/recover', { email, code: 'AAAA-AAAA', newKey: key('b') });
   for (let i = 0; i < 10; i++) expect((await guess()).status).toBe(400);
   expect((await guess()).status).toBe(429);
+});
+
+test('a code from a letter sets a new password once and signs everyone else out', async ({ playwright }) => {
+  const [owner, thief, other] = await Promise.all([client(playwright), client(playwright), client(playwright)]);
+  const email = await owner.register(`old-${freshEmail()}`);
+  await owner.call('POST', '/transactions', { type: 'expense', amount: 500, categoryId: null, note: '', date: today, currency: 'UZS' });
+  await thief.call('POST', '/auth/login', { email, key: key() });
+  const send = (to: string) => other.call('POST', '/auth/recover/send', { email: to });
+
+  // The same answer with an account and without one, and never the code itself
+  const nobody = freshEmail();
+  for (const to of [nobody, email]) expect(await send(to)).toMatchObject({ status: 204, body: null });
+  expect(await send('abc')).toMatchObject({ status: 400, body: { field: 'email' } });
+  const first = await recoveryCodeOf(email);
+  expect(await letter(nobody)).toBeNull();
+  await send(email.toUpperCase());
+  const code = await recoveryCodeOf(email, first);
+
+  const recover = (change: object = {}) => other.call('POST', '/auth/recover', { email, code, newKey: key('d'), ...change });
+  const wrong = { status: 400, body: { error: 'wrong_recovery' } };
+  for (const bad of [first, '0000-0000', '', { $ne: '' }]) expect(await recover({ code: bad })).toMatchObject(wrong);
+  expect(await recover({ email: freshEmail() })).toMatchObject(wrong);
+  expect((await recover({ newKey: 'short' })).status).toBe(400);
+
+  // Typed by hand: small letters, a space instead of the dash. Whoever reads the letter has confirmed the email too.
+  const done = await recover({ email: email.toUpperCase(), code: code.toLowerCase().replace('-', ' ') });
+  expect(done).toMatchObject({ status: 200, body: { user: { email, verified: 1 } } });
+  expect(JSON.stringify(done.body)).not.toMatch(/salt|hash|code/);
+  expect((await other.call('GET', '/transactions')).body.items).toHaveLength(1);
+  expect((await thief.call('GET', '/transactions')).status).toBe(401);
+  expect((await owner.call('GET', '/transactions')).status).toBe(401);
+  expect((await owner.call('POST', '/auth/login', { email, key: key() })).status).toBe(401);
+  expect((await owner.call('POST', '/auth/login', { email, key: key('d') })).status).toBe(200);
+  expect(await recover()).toMatchObject(wrong);
+
+  // A password changed in the settings takes a waiting code away. Three letters an hour.
+  await send(email);
+  const third = await recoveryCodeOf(email, code);
+  expect((await other.call('POST', '/me/password', { key: key('d'), newKey: key('a') })).status).toBe(204);
+  expect(await recover({ code: third })).toMatchObject(wrong);
+  expect((await send(email)).status).toBe(429);
+});
+
+test('a code for a new password: used twice at once, too late, and for an email somebody else has taken', async ({ playwright }) => {
+  const a = await client(playwright);
+  const email = await a.register();
+  await a.call('POST', '/auth/recover/send', { email });
+  const code = await recoveryCodeOf(email);
+  const race = await Promise.all(['e', 'f'].map((letter) => a.call('POST', '/auth/recover', { email, code, newKey: key(letter) })));
+  expect(race.map((r) => r.status).sort()).toEqual([200, 400]);
+
+  // `e2e/setup.sql` moves the time for an address that starts with "late-"
+  const late = await a.register(`late-${freshEmail()}`);
+  await a.call('POST', '/auth/recover/send', { email: late });
+  expect(await a.call('POST', '/auth/recover', { email: late, code: await recoveryCodeOf(late), newKey: key('b') })).toMatchObject({ status: 400, body: { error: 'wrong_recovery' } });
+
+  const [stranger, owner] = await Promise.all([client(playwright), client(playwright)]);
+  const taken = await stranger.register(`new-${freshEmail()}`);
+  await owner.call('POST', '/auth/recover/send', { email: taken });
+  expect((await owner.call('POST', '/auth/recover', { email: taken, code: await recoveryCodeOf(taken), newKey: key('b') })).body.user).toMatchObject({ verified: 1, locked: 0 });
+  expect((await stranger.call('GET', '/session')).body.user).toBeNull();
+});
+
+test('guessing from many addresses is cut off, and a letter still opens the account', async ({ playwright }) => {
+  const a = await client(playwright);
+  const email = await a.register();
+  const from = (ip: string, seed = 'b') => a.call('POST', '/auth/login', { email, key: key(seed) }, { 'cf-connecting-ip': ip });
+  // The addresses of one connection count as one
+  for (let i = 1; i <= 10; i++) expect((await from(`2001:db8:1:1::${i}`)).status).toBe(401);
+  expect(await from('2001:db8:1:1:ffff::1')).toMatchObject({ status: 429, body: { error: 'too_many_attempts' } });
+  // Another connection has tries of its own, until there were a hundred in a day
+  for (let i = 0; i < 90; i++) expect((await from(`2001:db8:2:${i}::1`)).status).toBe(401);
+  expect(await from('2001:db8:3::1', 'a')).toMatchObject({ status: 429, body: { error: 'account_paused' } });
+  await a.call('POST', '/auth/recover/send', { email });
+  expect((await a.call('POST', '/auth/recover', { email, code: await recoveryCodeOf(email), newKey: key('c') })).status).toBe(200);
+  expect((await from('2001:db8:3::1', 'c')).status).toBe(200);
 });
 
 // There is only one admin, so these run one after another.

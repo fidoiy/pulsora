@@ -10,7 +10,6 @@ import { useHidingBar } from '../lib/hidingBar';
 import { keepPush } from '../lib/push';
 import { arrive, useSwipe, type Beside } from '../lib/swipe';
 import { ExpenseIcon, HomeIcon, IncomeIcon, LogoButton, StatsIcon } from './icons';
-import { BackButton } from './Back';
 import { Credits } from './Credits';
 import { useSession } from '../lib/session';
 import { Sidebar, useSidebar } from './Sidebar';
@@ -149,7 +148,7 @@ export function Layout({ pageAt, otherAt }: { pageAt: (path: string) => ReactNod
   }, [version]);
   // The same elements every time: a page is not drawn again only because the one beside it comes or goes.
   const drawn = useMemo(() => new Map(['/', '/income', '/expenses', '/stats'].map((one) => [one, pageAt(one)])), [pageAt]);
-  // The settings and what opens from them: no bar at the bottom, a button back in the header.
+  // The settings and what opens from them: no bar at the bottom.
   const named = coming ?? path;
   const isOther = others.some((page) => page.href === named);
   const title = named === '/' ? undefined : [...links, ...others].find((link) => link.href === named)?.label;
@@ -173,11 +172,9 @@ export function Layout({ pageAt, otherAt }: { pageAt: (path: string) => ReactNod
           <span>{title}</span>
         </span>
           : <LogoButton label={t('app.name')} onClick={() => path !== '/' && navigate('/')} />}
-        {/* The account page has the same photo, large, right below: this one goes, and the way back takes its place */}
-        <div className="header__end" data-alone={path === '/account' ? '' : undefined}>
-          {/* The settings and the privacy policy are left with a finger, or by a press on the photo. */}
-          {isOther && named !== '/settings' && named !== '/privacy' && <BackButton href="/settings" />}
-          <Link href={path === '/settings' ? links[at]!.href : '/settings'} className="round-btn header__account" inert={path === '/account'} aria-label={t(path === '/settings' ? 'common.back' : 'nav.settings')} data-open={named === '/settings' ? '' : undefined}>
+        {/* Phones: no button back anywhere in the settings (the owner, 2026-12-25): they are left with a finger, or by a press on the photo. */}
+        <div className="header__end">
+          <Link href={path === '/settings' ? links[at]!.href : '/settings'} className="round-btn header__account" aria-label={t(path === '/settings' ? 'common.back' : 'nav.settings')} data-open={named === '/settings' ? '' : undefined}>
             <Avatar user={user} />
           </Link>
         </div>

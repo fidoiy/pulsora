@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { toDateString } from '../shared/dates';
-import { client, freshEmail, key, newPage, PASSWORD, register } from './helpers';
+import { client, freshEmail, key, PASSWORD, register } from './helpers';
 
 // There is only one admin at a time (e2e/setup.sql), so these run one after another.
 test.describe.configure({ mode: 'default' });
@@ -9,7 +9,7 @@ const sheet = (page: Page) => page.getByRole('dialog');
 const today = toDateString(new Date());
 const record = (change: object = {}) => ({ type: 'expense', amount: 5000, categoryId: null, note: '', date: today, ...change });
 
-test('the admin panel opens only for an admin and hides emails and single records', async ({ playwright }) => {
+test('the admin panel opens only for an admin and hides single records', async ({ playwright }) => {
   const [a, owner] = await Promise.all([client(playwright), client(playwright)]);
   await a.register();
   const person = (await a.call('GET', '/session')).body.user;
@@ -27,73 +27,65 @@ test('the admin panel opens only for an admin and hides emails and single record
   expect(status).toBe(200);
   expect(body.people.total).toBeGreaterThanOrEqual(2);
   expect(body.records.total).toBeGreaterThanOrEqual(1);
-  expect(Object.keys(body.list[0]).sort()).toEqual(['balance', 'currency', 'id', 'joinedAt', 'lastName', 'name', 'photo', 'seenAt', 'verified']);
+  expect(Object.keys(body.list[0]).sort()).toEqual(['balance', 'currency', 'devices', 'email', 'id', 'joinedAt', 'lastName', 'name', 'photo', 'seenAt', 'verified']);
   expect(body.people.newWeek).toBeGreaterThanOrEqual(2);
   expect(body.records.today).toBeGreaterThanOrEqual(1);
-  expect(body.list).toContainEqual(expect.objectContaining({ id: person.id, currency: 'USD', balance: -638, photo }));
-  expect(JSON.stringify(body)).not.toMatch(/@|secret|salt|hash/);
+  expect(body.list).toContainEqual(expect.objectContaining({ id: person.id, currency: 'USD', balance: -638, photo, devices: 1 }));
+  expect(JSON.stringify(body)).not.toMatch(/secret|salt|hash/);
+  // Found by the email and by the name, in any case; totals stay those of everyone
+  const { email, name } = person;
+  const byEmail = (await owner.call('GET', `/admin?q=${encodeURIComponent(email.toUpperCase())}`)).body;
+  expect(byEmail).toMatchObject({ found: 1, first: 0, list: [{ id: person.id, email }] });
+  expect(byEmail.people.total).toBeGreaterThanOrEqual(2);
+  expect((await owner.call('GET', `/admin?q=${encodeURIComponent(name.toLowerCase())}`)).body.found).toBeGreaterThanOrEqual(1);
+  expect((await owner.call('GET', '/admin?q=nobody-has-this')).body).toMatchObject({ found: 0, list: [] });
+  expect((await a.call('GET', `/admin?q=${encodeURIComponent(email)}`)).status).toBe(404);
   expect((await owner.call('GET', '/admin?offset=9999')).status).toBe(400);
   expect((await owner.call('GET', '/admin?page=0')).status).toBe(400);
   expect(body.list.length).toBeLessThanOrEqual(15);
   expect((await owner.call('GET', '/admin?page=9999')).body).toMatchObject({ first: 149970, list: [] });
 });
 
-test('a one-time code from the admin sets a new password once and signs everyone else out', async ({ playwright }) => {
-  const [admin, owner, thief, other] = await Promise.all([client(playwright), client(playwright), client(playwright), client(playwright)]);
-  const adminEmail = await admin.register(`admin-${freshEmail()}`);
-  const email = await owner.register();
-  await owner.call('POST', '/transactions', record());
-  await thief.call('POST', '/auth/login', { email, key: key() });
-  const otherEmail = await other.register();
-  const idOf = async (one: typeof owner) => (await one.call('GET', '/session')).body.user.id as string;
-  const [id, adminId] = await Promise.all([idOf(owner), idOf(admin)]);
+test('the table is filtered, sorted and cut into pages by the server', async ({ playwright }) => {
+  const [rich, poor, away, owner] = await Promise.all([client(playwright), client(playwright), client(playwright), client(playwright)]);
+  const mark = crypto.randomUUID().slice(0, 8);
+  const [richEmail, poorEmail, awayEmail] = [`old-${mark}-a@example.com`, `${mark}-b@example.com`, `away-${mark}-c@example.com`];
+  await rich.register(richEmail);
+  await poor.register(poorEmail);
+  await away.register(awayEmail);
+  // Less in dollars, though the number in söm is far larger
+  await rich.call('PATCH', '/me', { currency: 'USD' });
+  await rich.call('POST', '/transactions', record({ type: 'income', amount: 100000 }));
+  await poor.call('POST', '/transactions', record({ type: 'income', amount: 900000 }));
+  await owner.register(`admin-${freshEmail()}`);
+  const list = async (query: string) => (await owner.call('GET', `/admin?q=${mark}&${query}`)).body;
+  const emails = async (query: string) => (await list(query)).list.map((one: { email: string }) => one.email);
+  expect(await emails('sort=balance')).toEqual([richEmail, poorEmail, awayEmail]);
+  expect(await emails('sort=balance&up=1')).toEqual([awayEmail, poorEmail, richEmail]);
+  expect(await list('status=unverified')).toMatchObject({ found: 1, list: [{ email: richEmail }] });
+  expect((await list('status=verified')).found).toBe(2);
+  expect((await list('visit=active')).found).toBe(2);
+  expect((await list('visit=idle')).found).toBe(0);
+  expect((await list('size=25&page=2')).first).toBe(25);
+  for (const wrong of ['size=1000', 'sort=email', 'status=1;', 'visit=toString']) expect((await owner.call('GET', `/admin?${wrong}`)).status).toBe(400);
+});
 
-  // Only the admin makes one, with the own password, and only when the email belongs to the chosen person
-  expect(await owner.call('POST', `/admin/people/${id}/recovery`, { email, key: key() })).toMatchObject({ status: 404, body: { error: 'not_found' } });
-  const make = (change: object = {}) => admin.call('POST', `/admin/people/${id}/recovery`, { email, key: key(), ...change });
-  expect(await make({ key: key('z') })).toMatchObject({ status: 400, body: { error: 'wrong_password' } });
-  expect(await make({ email: '' })).toMatchObject({ status: 400, body: { field: 'email' } });
-  for (const wrongEmail of [freshEmail(), otherEmail]) expect(await make({ email: wrongEmail })).toMatchObject({ status: 404, body: { error: 'other_email' } });
-  expect((await admin.call('POST', `/admin/people/${adminId}/recovery`, { email: adminEmail, key: key() })).status).toBe(404);
-  const first = (await make()).body.code;
-  const made = await make({ email: email.toUpperCase() });
-  expect(made.status).toBe(200);
-  expect(Object.keys(made.body).sort()).toEqual(['code']);
-  const { code } = made.body;
-  expect(code).toMatch(/^([0-9A-Z]{4}-){4}[0-9A-Z]{4}$/);
-
-  const recover = (change: object = {}) => other.call('POST', '/auth/recover', { email, code, newKey: key('d'), ...change });
-  const wrong = { status: 400, body: { error: 'wrong_recovery' } };
-  for (const bad of [first, '0000-0000-0000-0000-0000', '', { $ne: '' }]) expect(await recover({ code: bad })).toMatchObject(wrong);
-  expect(await recover({ email: freshEmail() })).toMatchObject(wrong);
-  expect((await recover({ newKey: 'short' })).status).toBe(400);
-
-  // Typed by hand: small letters, spaces instead of dashes
-  const done = await recover({ email: email.toUpperCase(), code: code.toLowerCase().replaceAll('-', ' ') });
-  expect(done).toMatchObject({ status: 200, body: { user: { email } } });
-  expect(JSON.stringify(done.body)).not.toMatch(/salt|hash|code/);
-  expect((await other.call('GET', '/transactions')).body.items).toHaveLength(1);
-  expect((await thief.call('GET', '/transactions')).status).toBe(401);
-  expect((await owner.call('GET', '/transactions')).status).toBe(401);
-  expect((await owner.call('POST', '/auth/login', { email, key: key() })).status).toBe(401);
-  expect((await owner.call('POST', '/auth/login', { email, key: key('d') })).status).toBe(200);
-  expect(await recover()).toMatchObject(wrong);
-
-  // A code used twice at once works once, and a password changed in the settings takes a waiting code away
-  const second = (await make()).body.code;
-  const race = await Promise.all([recover({ code: second, newKey: key('e') }), recover({ code: second, newKey: key('f') })]);
-  expect(race.map((r) => r.status).sort()).toEqual([200, 400]);
-  const third = (await make()).body.code;
-  const now = race[0]!.status === 200 ? key('e') : key('f');
-  expect((await other.call('POST', '/me/password', { key: now, newKey: key('a') })).status).toBe(204);
-  expect(await recover({ code: third })).toMatchObject(wrong);
-
-  // A code whose time is over is of no use (`e2e/setup.sql` moves the time for an address that starts with "late-")
-  const late = `late-${freshEmail()}`;
-  const { user } = (await owner.call('POST', '/auth/register', { name: 'Late', email: late, key: key() })).body;
-  const old = await admin.call('POST', `/admin/people/${user.id}/recovery`, { email: late, key: key() });
-  expect(old.status).toBe(200);
-  expect(await recover({ email: late, code: old.body.code })).toMatchObject(wrong);
+test('only devices of the last 7 days are counted, and one browser is one device', async ({ playwright }) => {
+  const [away, person, owner] = await Promise.all([client(playwright), client(playwright), client(playwright)]);
+  const [awayEmail, email] = [`away-${freshEmail()}`, freshEmail()];
+  await away.register(awayEmail);
+  await person.register(email);
+  await owner.register(`admin-${freshEmail()}`);
+  const devices = async (of: string) => (await owner.call('GET', `/admin?q=${encodeURIComponent(of)}`)).body.list[0].devices;
+  expect(await devices(awayEmail)).toBe(0);
+  // Back again: it counts at once
+  await away.call('GET', '/session');
+  await expect.poll(() => devices(awayEmail)).toBe(1);
+  // Signing in again in the same browser does not make a second device
+  expect((await person.call('POST', '/auth/login', { email, key: key() })).status).toBe(200);
+  expect(await devices(email)).toBe(1);
+  await person.call('POST', '/auth/logout');
+  expect(await devices(email)).toBe(0);
 });
 
 test('only the admin deletes another account, with a password, and never the own one', async ({ playwright }) => {
@@ -117,7 +109,7 @@ test('only the admin deletes another account, with a password, and never the own
   expect((await owner.call('DELETE', `/admin/people/${await id(owner)}`, { key: key() })).status).toBe(404);
 });
 
-test('the admin panel in the browser: a person, a code for a forgotten password, and deleting', async ({ page, playwright, browser }) => {
+test('the admin panel in the browser: a person, and deleting', async ({ page, playwright }) => {
   const person = await client(playwright);
   const email = freshEmail();
   const name = `Zulfiya ${crypto.randomUUID().slice(0, 8)}`;
@@ -127,36 +119,50 @@ test('the admin panel in the browser: a person, a code for a forgotten password,
   await register(page, `admin-${freshEmail()}`);
   await page.goto('/admin');
   await expect(page.getByRole('heading', { name: 'Admin panel' })).toBeVisible();
-  await expect(page.locator('main')).not.toContainText('@');
   const row = page.getByRole('button', { name });
+  const find = page.getByRole('searchbox', { name: 'Name or email' });
+  await find.fill('nobody-has-this');
+  await expect(page.getByText('Nothing found')).toBeVisible();
+  await find.fill(email);
+  await expect(page.locator('.members li')).toHaveCount(1);
+  await expect(row).toContainText(email);
+  await find.fill('');
+  // The filters and the names of the columns work together with the list
+  await page.getByLabel('Activity').selectOption('idle');
+  await expect(row).toHaveCount(0);
+  await page.getByLabel('Activity').selectOption('');
+  await page.getByRole('button', { name: 'Joined' }).click();
+  await expect(page.getByRole('button', { name: 'Joined' })).toHaveAttribute('aria-pressed', 'true');
+
+  await expect(row).toContainText('1 device');
+  // A second device is counted, and no more after signing out there
+  const second = await client(playwright);
+  await second.call('POST', '/auth/login', { email, key: key() });
+  await page.reload();
+  await expect(row).toContainText('2 devices');
+  await second.call('POST', '/auth/logout');
+  await page.reload();
+  await expect(row).toContainText('1 device');
+
+  // The own account is deleted only on its own page
+  await page.locator('.members li > button').filter({ hasText: 'admin-' }).first().click();
+  await sheet(page).getByRole('button', { name: 'Delete account' }).click();
+  await expect(page).toHaveURL('/account');
+  await page.goto('/admin');
+
+  // On a phone the person opens in place
+  await page.setViewportSize({ width: 390, height: 844 });
+  const card = page.locator('.members__open').filter({ hasText: name });
+  await card.getByRole('button', { name }).click();
+  await expect(card.locator('dl')).toContainText('1 device');
+  await card.getByRole('button', { name: 'Delete account' }).click();
+  await expect(sheet(page).getByLabel('Your password', { exact: true })).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Cancel' }).click();
+  await page.setViewportSize({ width: 1280, height: 800 });
 
   await row.click();
-  await sheet(page).getByRole('button', { name: 'Reset a password' }).click();
-  await sheet(page).getByRole('button', { name: 'Get the code' }).click();
-  await expect(sheet(page).getByText('Enter an email')).toBeVisible();
-  await sheet(page).getByLabel('Email of the user').fill(freshEmail());
-  await sheet(page).getByLabel('Your password', { exact: true }).fill(PASSWORD);
-  await sheet(page).getByRole('button', { name: 'Get the code' }).click();
-  await expect(sheet(page).getByText('This user has another email.')).toBeVisible();
-  await sheet(page).getByLabel('Email of the user').fill(email);
-  await sheet(page).getByRole('button', { name: 'Get the code' }).click();
-  const code = await page.getByTestId('recovery-code').innerText();
-  // On the smallest phone the code still fits
-  await page.setViewportSize({ width: 320, height: 658 });
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
-  await sheet(page).getByRole('button', { name: 'Close' }).last().click();
-
-  // The person signs in with it
-  const other = await newPage(browser);
-  await other.goto('/recover');
-  await other.getByLabel('Email').fill(email);
-  await other.getByLabel('One-time code').fill(code.toLowerCase());
-  await other.getByLabel('New password', { exact: true }).fill('a new password 9');
-  await other.getByRole('button', { name: 'Save and sign in' }).click();
-  await expect(other.locator('.balance__value')).toHaveText('0sum');
-  await other.context().close();
-
-  await row.click();
+  // Nothing here opens the account of somebody else
+  await expect(sheet(page).getByRole('button', { name: /password/i })).toHaveCount(0);
   await sheet(page).getByRole('button', { name: 'Delete account' }).click();
   await sheet(page).getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(sheet(page).getByText('Enter your password.')).toBeVisible();

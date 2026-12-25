@@ -346,9 +346,9 @@ function Report({ data, stale, now, onOpen }: { data: Summary; stale: boolean; n
 
       {expense > 0 && <Needs data={data} />}
 
-      <Pace data={data} now={now} onOpen={onOpen} />
-
       <Balance data={data} now={now} />
+
+      <Pace data={data} now={now} onOpen={onOpen} />
     </div>
   );
 }

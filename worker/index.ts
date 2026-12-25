@@ -14,6 +14,7 @@ import { fail, protectWrites, requireUser, tellCurrency } from './http';
 import { PHOTO_BODY, photos } from './photos';
 import { push, tellDevices } from './push';
 import { repeats } from './repeats';
+import { removeExpired } from './security';
 import { summary } from './summary';
 import { transactions } from './transactions';
 import { transfers } from './transfers';
@@ -71,6 +72,9 @@ app.onError((error, c) => {
   return fail(c, 500, 'server_error');
 });
 
+/** The same as in wrangler.jsonc */
+const CLEANING = '7 * * * *';
+
 export default {
   async fetch(request, env, context) {
     const url = new URL(request.url);
@@ -90,7 +94,9 @@ export default {
     headers.delete('ETag');
     return new Response(page.body, { status: 404, headers });
   },
-  async scheduled({ scheduledTime }, env) {
-    await tellDevices(env, scheduledTime);
+  async scheduled({ scheduledTime, cron }, env) {
+    // Apart from the notifications, which already ask the database as much as one run may.
+    if (cron === CLEANING) await removeExpired(env.DB);
+    else await tellDevices(env, scheduledTime);
   },
 } satisfies ExportedHandler<AppEnv['Bindings']>;

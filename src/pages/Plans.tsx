@@ -4,6 +4,7 @@ import { periodOf } from '../../shared/dates';
 import { limitsOf } from '../../shared/limits';
 import { LENDING } from '../../shared/pages';
 import type { Category, Goal, Repeat, Summary } from '../../shared/types';
+import { PageBack } from '../components/Back';
 import { GoalEditor, GoalRow, GoalSheet, useGoals } from '../components/Goals';
 import { useEditor } from '../components/Layout';
 import { DebtRow, LimitEditor, LimitRow, RepeatEditor, RepeatRow, useDebts, useRepeats } from '../components/Plans';
@@ -60,7 +61,7 @@ export function Plans() {
   const failed = [goals, summary, categories].find(({ error }) => error);
   return (
     <div className="settings plans">
-      <header className="page-head"><h1>{t('plans.title')}</h1></header>
+      <header className="page-head page-head--icon"><PageBack /><h1>{t('plans.title')}</h1></header>
       {goals.data && summary.data && list ? <>
         <Group title={t('goals.title')} add={t('goals.new')} empty={t('goals.none')} onAdd={() => setGoal('new')}>
           {goals.data.goals.map((one) => <GoalRow key={one.id} goal={one} onOpen={() => setGoal(one)} />)}

@@ -66,6 +66,9 @@ describe('what is written down often', () => {
     expect(found(times(3))).toEqual([{ type: 'expense', amount: 2500, categoryId: 'bus', note: '', wallet: 'cash', need: null }]);
     expect(found([...times(2), one({ date: '2026-10-25' })])).toEqual([]);
     expect(found([...times(2), one({ amount: 2600 })])).toEqual([]);
+    // Paid from different wallets it is still the same, and the latest one stands
+    expect(found([one({ wallet: 'humo' }), ...times(2)])).toMatchObject([{ amount: 2500, wallet: 'humo' }]);
+    expect(found([...times(2), one({ wallet: 'visa', walletAmount: 2500 })])).toEqual([]);
   });
   it('counts in the currency of the card, and is the most frequent first, four at most', () => {
     expect(found(times(3, { walletAmount: 20 }))).toMatchObject([{ amount: 20 }]);

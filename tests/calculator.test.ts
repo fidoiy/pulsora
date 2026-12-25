@@ -9,6 +9,7 @@ describe('the calculator', () => {
   });
   it('rounds to the smallest unit of the currency', () => {
     expect([resultOf('100/3', 2), resultOf('100/3', 0), resultOf('1000000/8', 2)]).toEqual(['33.33', '33', '125,000']);
+    expect([resultOf('200/3', 2), resultOf('200/3', 0)]).toEqual(['66.67', '67']);
   });
   it('has no answer for nothing, a division by zero, or less than nothing', () => {
     expect(['', '5/0', '3-5', '3-3'].map((text) => resultOf(text, 2))).toEqual(['', '', '', '']);

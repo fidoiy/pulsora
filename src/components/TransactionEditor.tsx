@@ -84,20 +84,19 @@ function Details({ record }: { record: Transaction }) {
   );
 }
 
-/** What the person writes down again and again: a press adds it at once. Nobody sets this up, and nobody sees it before there is any. */
-function Quick({ records, busy, onAdd }: { records: Frequent[]; busy: boolean; onAdd: (record: Frequent) => void }) {
-  const { t, categoryName } = useI18n();
+/** What the person writes down again and again: a press asks only what it was paid from. Nobody sets this up, and nobody sees it before there is any. */
+function Quick({ records, busy, nameOf, onAdd }: { records: Frequent[]; busy: boolean; nameOf: (record: Frequent) => string; onAdd: (record: Frequent) => void }) {
+  const { t } = useI18n();
   const { categoryById } = useData();
   const format = useFormat();
   return (
     <ul className="chips quick" aria-label={t('editor.often')}>
       {records.map((record) => {
         const category = categoryById.get(record.categoryId ?? '');
-        const name = record.note || (category ? categoryName(category) : t('common.uncategorized'));
         return (
           <li key={JSON.stringify(record)}>
             <button type="button" disabled={busy} onClick={() => onAdd(record)}>
-              <CategoryIcon category={category} size={16} /><span className="sr-only">{t('plans.record')}: </span><span>{name}</span><b><Amount text={format.number(record.amount)} /></b>
+              <CategoryIcon category={category} size={16} /><span className="sr-only">{t('plans.record')}: </span><span>{nameOf(record)}</span><b><Amount text={format.number(record.amount)} /></b>
             </button>
           </li>
         );
@@ -254,10 +253,23 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
   }
 
   const added = t(type === 'income' ? 'editor.addedIncome' : 'editor.addedExpense');
-  function addOften(record: Frequent) {
+  /** What was pressed among the often added, until its wallet is chosen */
+  const [asked, setAsked] = useState<Frequent | null>(null);
+  const oftenName = (record: Frequent) => {
+    const category = usable?.find(({ id }) => id === record.categoryId);
+    return record.note || (category ? categoryName(category) : t('common.uncategorized'));
+  };
+  const oftenPurse = (record: Frequent) => purses.find(({ id }) => id === record.wallet)!;
+  async function addOften(record: Frequent, id: WalletId) {
     if (busy) return;
-    const purse = purses.find(({ id }) => id === record.wallet)!;
-    void run('quick', () => api<{ transaction?: Transaction }>('/transactions', { method: 'POST', body: { ...record, date, currency: purse.currency, id: newId, rev } }), added);
+    const from = oftenPurse(record);
+    const to = purses.find((one) => one.id === id)!;
+    // The server takes a sum in the currency of the card or of the person; the sum of another card is turned into the second.
+    const same = from.currency === to.currency || from.currency === user!.currency;
+    const sum = same ? { amount: record.amount, currency: from.currency } : { amount: convert(record.amount, from.rate, 1), currency: user!.currency };
+    await run('quick', () => api<{ transaction?: Transaction }>('/transactions', { method: 'POST', body: { ...record, ...sum, wallet: id, date, id: newId, rev } }), added);
+    // Only a refusal leaves the form open, and it stands there.
+    setAsked(null);
   }
 
   function save(event: FormEvent) {
@@ -331,7 +343,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
 
             <AmountInput label={t('editor.amount')} currency={currency} value={amount} error={amountError} autoFocus={!existing && !draft?.amount} calculator onChange={setAmount} />
 
-            {often.length > 0 && <Quick records={often} busy={busy !== null} onAdd={addOften} />}
+            {often.length > 0 && <Quick records={often} busy={busy !== null} nameOf={oftenName} onAdd={(record) => (purses.length > 1 ? setAsked(record) : void addOften(record, record.wallet))} />}
 
             <div className="category-field">
               <fieldset className="choices">
@@ -409,6 +421,11 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
           </footer>
         </form>}
       </Sheet>
+      {asked && (
+        <Sheet title={t(type === 'income' ? 'wallet.received' : 'wallet.paid')} dock narrow onClose={() => setAsked(null)}>
+          <div className="editor__body"><WalletPicker type={type} wallets={purses} value={null} buttons={{ busy: busy !== null }} onChange={(id) => void addOften(asked, id)} /></div>
+        </Sheet>
+      )}
       {/* Next to the form, not inside it: one form cannot hold another. */}
       {categoryForm && (
         <CategoryEditor type={type} category={categoryForm.category} onClose={() => setCategoryForm(null)}

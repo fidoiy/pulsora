@@ -25,11 +25,12 @@
       "migrations_dir": "migrations"
     }
   ],
-  // New accounts allowed per IP address per hour. Mobile networks share addresses, so keep it generous.
+  // New accounts allowed per network per hour, and letters per day. Mobile networks share addresses, so keep them generous.
   // Letters with codes go through Resend. Its key is a secret: `npx wrangler secret put RESEND_KEY`.
-  "vars": { "REGISTER_LIMIT": "30", "MAIL_API": "https://api.resend.com/emails", "MAIL_FROM": "Pulsora <no-reply@pulsora.uz>" },
+  "vars": { "REGISTER_LIMIT": "30", "LETTER_LIMIT": "20", "MAIL_API": "https://api.resend.com/emails", "MAIL_FROM": "Pulsora <no-reply@pulsora.uz>" },
   // Every five minutes: notifications for the devices whose evening it is (worker/push.ts). Their key is a secret: `npx wrangler secret put VAPID_KEY`.
-  "triggers": { "crons": ["*/5 * * * *"] },
+  // Once an hour: what is over is deleted (removeExpired in worker/security.ts).
+  "triggers": { "crons": ["*/5 * * * *", "7 * * * *"] },
   "observability": { "enabled": true },
   "env": {
     // Used only by the end-to-end tests: a separate local database, never deployed.
@@ -50,7 +51,7 @@
         }
       ],
       // Letters go to e2e/mail.mjs on this computer.
-      "vars": { "REGISTER_LIMIT": "10000", "MAIL_API": "http://localhost:8798/emails", "MAIL_FROM": "Pulsora <no-reply@pulsora.uz>", "RESEND_KEY": "test" }
+      "vars": { "REGISTER_LIMIT": "10000", "LETTER_LIMIT": "10000", "MAIL_API": "http://localhost:8798/emails", "MAIL_FROM": "Pulsora <no-reply@pulsora.uz>", "RESEND_KEY": "test" }
     }
   }
 }

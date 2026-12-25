@@ -3,6 +3,7 @@ import { useState, type ComponentType } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'wouter';
 import { useI18n } from '../i18n';
+import { EASE } from '../lib/motion';
 import { useSession } from '../lib/session';
 import { Avatar } from './Avatar';
 import { GrowingLogo } from './icons';
@@ -39,7 +40,7 @@ export function useSidebar() {
     }
     if (!page || !margin || left() === before || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     // The other pages also change their width. The margin moves, not a transform, so the right edge stays where it is.
-    page.animate([{ marginLeft: margin }, { marginLeft: getComputedStyle(page).marginLeft }], { duration: 250, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+    page.animate([{ marginLeft: margin }, { marginLeft: getComputedStyle(page).marginLeft }], { duration: 250, easing: EASE });
   };
   return { open, toggle };
 }

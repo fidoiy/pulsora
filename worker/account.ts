@@ -1,7 +1,8 @@
 import { Hono, type Context } from 'hono';
+import type { Device } from '../shared/devices';
 import { DEFAULT_CATEGORIES } from '../shared/categories';
 import { conversionFactor, CURRENCIES, DEFAULT_CURRENCY, MAX_AMOUNT } from '../shared/money';
-import { readRecoveryCode } from '../shared/recovery';
+import { newRecoveryCode, readRecoveryCode, WORKSHOP_RECOVERY } from '../shared/recovery';
 import type { User } from '../shared/types';
 import { isLocale } from '../shared/locales';
 import { modernUzbek } from '../shared/uzbek';
@@ -11,11 +12,12 @@ import { fail, readBody, requireUser } from './http';
 import { mailCode } from './mail';
 import { readRates } from './rates';
 import {
-  allowAttempt, clearAttempts, clearCookie, clientIp, hashKey, hashRecovery, hashVerify, isKey, randomHex, readSession, removeExpired, sameHash, sha256,
+  allowAttempt, clearAttempts, clearCookie, clientNetwork, hashKey, hashRecovery, hashVerify, isKey, randomHex, readSession, sameHash, sha256,
   startSession, USER_COLUMNS,
 } from './security';
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
 
 export const account = new Hono<AppEnv>();
 
@@ -37,7 +39,7 @@ account.post('/auth/register', async (c) => {
   const emailError = checkEmail(email);
   if (emailError) return fail(c, 400, emailError, 'email');
   if (!isKey(body.key)) return fail(c, 400, 'invalid_request');
-  if (!(await allowAttempt(c.env.DB, `register:${clientIp(c)}`, Number(c.env.REGISTER_LIMIT), 60 * MINUTE))) {
+  if (!(await allowAttempt(c.env.DB, `register:${clientNetwork(c)}`, Number(c.env.REGISTER_LIMIT), 60 * MINUTE))) {
     return fail(c, 429, 'too_many_attempts');
   }
 
@@ -68,13 +70,17 @@ account.post('/auth/register', async (c) => {
   return c.json({ user }, 201);
 });
 
+/** Wrong passwords for one account in a day, from everywhere together. After them only a code from a letter opens it: the owner is never locked out, whoever is guessing. */
+const WRONG_A_DAY = 100;
+const guessesOf = async (email: string) => `account:${await sha256(email)}`;
+
 account.post('/auth/login', async (c) => {
   const body = await readBody(c);
   const email = normalizeEmail(body.email);
   if (checkEmail(email) || !isKey(body.key)) return fail(c, 401, 'wrong_credentials');
   const db = c.env.DB;
-  const ip = clientIp(c);
-  const accountKey = `login:${await sha256(`${ip}|${email}`)}`;
+  const ip = clientNetwork(c);
+  const [accountKey, guesses] = [`login:${await sha256(`${ip}|${email}`)}`, await guessesOf(email)];
   // Looked up while the attempts are counted; without a free attempt it is not used.
   const found = db
     .prepare(`SELECT ${USER_COLUMNS}, salt, password_hash FROM users WHERE email = ?`)
@@ -84,17 +90,48 @@ account.post('/auth/login', async (c) => {
   if (!(await allowAttempt(db, accountKey, 10, 15 * MINUTE)) || !(await allowAttempt(db, `login:${ip}`, 200, 15 * MINUTE))) {
     return fail(c, 429, 'too_many_attempts');
   }
+  // The same answer for an address without an account
+  if (!(await allowAttempt(db, guesses, WRONG_A_DAY, DAY))) return fail(c, 429, 'account_paused');
   const row = await found;
   // Hash even for an unknown address, so the answer takes the same time.
   const hash = await hashKey(row?.salt ?? 'none', body.key);
   if (!row || !sameHash(hash, row.password_hash)) return fail(c, 401, 'wrong_credentials');
-  await Promise.all([clearAttempts(db, accountKey), startSession(c, row.id)]);
-  c.executionCtx.waitUntil(removeExpired(db));
+  await Promise.all([clearAttempts(db, accountKey), clearAttempts(db, guesses), startSession(c, row.id)]);
   const { salt: _salt, password_hash: _hash, ...user } = row;
   return c.json({ user });
 });
 
-/** A new password for a code from the admin (worker/admin.ts). It works once and for a day. */
+/** How long a code for a new password works */
+const RECOVERY = 60 * MINUTE;
+
+/**
+ * Sends a code for a new password to the email of the account, and nowhere else: whoever only knows the email gets nothing.
+ * The answer is the same whether there is such an account or not, and does not wait for the letter.
+ */
+account.post('/auth/recover/send', async (c) => {
+  const body = await readBody(c);
+  const email = normalizeEmail(body.email);
+  if (checkEmail(email)) return fail(c, 400, 'invalid_email', 'email');
+  const db = c.env.DB;
+  const local = isWorkshop(c);
+  if (!local) {
+    if (!(await allowAttempt(db, `recover-letters:${clientNetwork(c, 48)}`, Number(c.env.LETTER_LIMIT) / 2, DAY)) || !(await allowAttempt(db, `recover-send:${await sha256(email)}`, 3, 60 * MINUTE))) {
+      return fail(c, 429, 'too_many_attempts');
+    }
+    const spent = await db.prepare("SELECT 1 FROM attempts WHERE key = 'recover-letters' AND count >= ? AND reset_at > ?").bind(LETTERS.recover, Date.now()).first();
+    if (spent || !c.env.RESEND_KEY) return fail(c, 503, 'mail_unavailable');
+  }
+  c.executionCtx.waitUntil((async () => {
+    const user = await db.prepare('SELECT id, locale FROM users WHERE email = ?').bind(email).first<{ id: string; locale: string }>();
+    if (!user || (!local && !(await allowAttempt(db, 'recover-letters', LETTERS.recover, DAY)))) return;
+    const code = local ? WORKSHOP_RECOVERY : newRecoveryCode();
+    await db.prepare('UPDATE users SET recovery_hash = ?, recovery_until = ? WHERE id = ?').bind(await hashRecovery(readRecoveryCode(code)!), Date.now() + RECOVERY, user.id).run();
+    if (!local) await mailCode(c.env, email, code, user.locale, 'recovery');
+  })());
+  return c.body(null, 204);
+});
+
+/** A new password for a code from the letter. It works once. Whoever has it reads that mailbox, so the email is confirmed too. */
 account.post('/auth/recover', async (c) => {
   const body = await readBody(c);
   const email = normalizeEmail(body.email);
@@ -102,7 +139,7 @@ account.post('/auth/recover', async (c) => {
   const code = readRecoveryCode(body.code);
   if (checkEmail(email) || !code) return fail(c, 400, 'wrong_recovery', 'code');
   const db = c.env.DB;
-  const ip = clientIp(c);
+  const ip = clientNetwork(c);
   const accountKey = `recover:${await sha256(`${ip}|${email}`)}`;
   if (!(await allowAttempt(db, accountKey, 10, 15 * MINUTE)) || !(await allowAttempt(db, `login:${ip}`, 200, 15 * MINUTE))) {
     return fail(c, 429, 'too_many_attempts');
@@ -111,15 +148,16 @@ account.post('/auth/recover', async (c) => {
   // One statement checks and takes away the code, so it can never be used twice.
   const user = await db
     .prepare(
-      `UPDATE users SET salt = ?, password_hash = ?, recovery_hash = '', recovery_until = 0 WHERE email = ? AND recovery_hash = ? AND recovery_until > ?
+      `UPDATE users SET salt = ?1, password_hash = ?2, recovery_hash = '', recovery_until = 0, verified_at = CASE verified_at WHEN 0 THEN ?6 ELSE verified_at END
+       WHERE email = ?3 AND recovery_hash = ?4 AND recovery_until > ?5
        RETURNING ${USER_COLUMNS}`,
     )
-    .bind(salt, await hashKey(salt, body.newKey), email, await hashRecovery(code), Date.now())
+    .bind(salt, await hashKey(salt, body.newKey), email, await hashRecovery(code), Date.now(), Date.now())
     .first<User>();
   if (!user) return fail(c, 400, 'wrong_recovery', 'code');
   // Whoever knew the old password is signed out everywhere.
   await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();
-  await clearAttempts(db, accountKey);
+  await Promise.all([accountKey, await guessesOf(email), `login:${await sha256(`${ip}|${email}`)}`].map((key) => clearAttempts(db, key)));
   await startSession(c, user.id);
   return c.json({ user });
 });
@@ -241,6 +279,27 @@ export async function confirmPassword(c: Context<AppEnv>, key: unknown) {
   return null;
 }
 
+/** The name of a session outside the server: made from its hash, which stays here. */
+const deviceId = async (tokenHash: string) => (await sha256(`device:${tokenHash}`)).slice(0, 32);
+
+/** Where the person is signed in: this device first, then the ones used last. */
+account.get('/me/devices', async (c) => {
+  const { results } = await c.env.DB.prepare('SELECT token_hash AS hash, device AS name, seen_at AS seenAt FROM sessions WHERE user_id = ?1 AND expires_at > ?2 ORDER BY token_hash = ?3 DESC, seen_at DESC, created_at DESC')
+    .bind(c.var.user.id, Date.now(), c.var.tokenHash).all<{ hash: string; name: string; seenAt: number }>();
+  const devices: Device[] = await Promise.all(results.map(async ({ hash, name, seenAt }) => ({ id: await deviceId(hash), name, seenAt, here: hash === c.var.tokenHash })));
+  return c.json({ devices });
+});
+
+/** Signs another device of the same person out, and its notifications go with it. This one is left through signing out. */
+account.delete('/me/devices/:id', async (c) => {
+  const { results } = await c.env.DB.prepare('SELECT token_hash AS hash FROM sessions WHERE user_id = ? AND token_hash <> ?').bind(c.var.user.id, c.var.tokenHash).all<{ hash: string }>();
+  const ids = await Promise.all(results.map(({ hash }) => deviceId(hash)));
+  const at = ids.indexOf(c.req.param('id'));
+  // Already signed out: that is what was asked for.
+  if (at >= 0) await c.env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash = ?').bind(c.var.user.id, results[at]!.hash).run();
+  return c.body(null, 204);
+});
+
 account.post('/me/password', async (c) => {
   const body = await readBody(c);
   if (!isKey(body.newKey)) return fail(c, 400, 'invalid_request');
@@ -255,8 +314,8 @@ account.post('/me/password', async (c) => {
   return c.body(null, 204);
 });
 
-/** Letters the free plan of the mail service allows in a day, with some left over. */
-const LETTERS = 90;
+/** Letters in a day: the free plan of the mail service allows 100. Kept apart, so a flood of new accounts leaves some for forgotten passwords. */
+const LETTERS = { verify: 65, recover: 25 };
 
 /** The app on the computer of a developer, with no mail service: nothing is sent, so nothing is limited, and the code is always the same.
  * An account that is open anyway stays unconfirmed, so the window can be tried again and again. Never true on the site. */
@@ -270,10 +329,10 @@ account.post('/me/verify/send', async (c) => {
   const db = c.env.DB;
   const local = isWorkshop(c);
   // Somebody could register with the email of another person: that person must not get letter after letter.
-  if (!local && (!(await allowAttempt(db, `verify-send:${user.id}`, 3, 60 * MINUTE)) || !(await allowAttempt(db, `verify-send:${clientIp(c)}`, Number(c.env.REGISTER_LIMIT), 60 * MINUTE)))) {
+  if (!local && (!(await allowAttempt(db, `verify-send:${user.id}`, 3, 60 * MINUTE)) || !(await allowAttempt(db, `verify-letters:${clientNetwork(c, 48)}`, Number(c.env.LETTER_LIMIT), DAY)))) {
     return fail(c, 429, 'too_many_attempts');
   }
-  if (!local && !(await allowAttempt(db, 'verify-letters', LETTERS, 24 * 60 * MINUTE))) return fail(c, 503, 'mail_unavailable');
+  if (!local && !(await allowAttempt(db, 'verify-letters', LETTERS.verify, DAY))) return fail(c, 503, 'mail_unavailable');
   const code = local ? WORKSHOP_CODE : String(crypto.getRandomValues(new Uint32Array(1))[0]! % 1_000_000).padStart(6, '0');
   await db.prepare('UPDATE users SET verify_hash = ?, verify_until = ? WHERE id = ? AND verified_at = 0')
     .bind(await hashVerify(user.id, code), Date.now() + 15 * MINUTE, user.id).run();

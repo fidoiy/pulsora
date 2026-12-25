@@ -4,6 +4,7 @@ import { commaToPoint, currencyDecimals, currencyWord, groupAmountInput } from '
 import { useI18n } from '../i18n';
 import { isSign, isSum, press, resultOf, written } from '../lib/calculator';
 import { useData } from '../lib/data';
+import { T_LEAVE } from '../lib/motion';
 import { Fold } from './Cover';
 import { Calculator } from './Calculator';
 import { Signal } from './icons';
@@ -284,11 +285,17 @@ function leave(dialog: HTMLDialogElement) {
   // A popover stands over everything, as the window did: over the bar at the bottom and another open window.
   if ('popover' in ghost) {
     ghost.popover = 'manual';
-    ghost.showPopover();
+    try {
+      ghost.showPopover();
+    } catch {
+      // A calendar is opening in this very moment, and the browser refuses a second one: the window just goes.
+      ghost.remove();
+      return;
+    }
   }
   const body = panel.querySelector('.editor__body');
   if (body) body.scrollTop = dialog.querySelector('.editor__body')!.scrollTop;
-  window.setTimeout(() => ghost.remove(), 300);
+  window.setTimeout(() => ghost.remove(), T_LEAVE);
 }
 
 /**

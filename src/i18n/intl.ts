@@ -119,3 +119,20 @@ export function currencyName(locale: string): (code: string) => string {
     return name.charAt(0).toUpperCase() + name.slice(1);
   };
 }
+
+const AGO = [['year', 365 * 86400], ['month', 30 * 86400], ['week', 7 * 86400], ['day', 86400], ['hour', 3600], ['minute', 60]] as const;
+const UZ_AGO = { year: 'yil', month: 'oy', week: 'hafta', day: 'kun', hour: 'soat', minute: 'daqiqa' };
+
+/** "2 days ago", "2 дн. назад", "2 kun oldin" */
+export function agoFormat(locale: string): (at: number) => string {
+  // Words only for now and for days: "last week" is longer than a number and says less.
+  const [words, numbers] = (['auto', 'always'] as const).map((numeric) => new Intl.RelativeTimeFormat(locale, { style: 'short', numeric })) as [Intl.RelativeTimeFormat, Intl.RelativeTimeFormat];
+  const own = locale !== 'uz';
+  return (at) => {
+    const seconds = Math.max(0, (Date.now() - at) / 1000);
+    const [unit, length] = AGO.find(([, one]) => seconds >= one) ?? ['minute', 60];
+    const count = Math.floor(seconds / length);
+    if (!count) return own ? words.format(0, 'second') : 'hozir';
+    return own ? (unit === 'day' ? words : numbers).format(-count, unit) : `${count} ${UZ_AGO[unit]} oldin`;
+  };
+}

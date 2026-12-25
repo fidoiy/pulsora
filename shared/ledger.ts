@@ -69,8 +69,8 @@ export function frequentOf(records: Transaction[], categories: Pick<Category, 'i
   for (const { type, amount, walletAmount, categoryId, note, wallet, need, date, person } of records.slice(0, FREQUENT_ROWS)) {
     if (date < since || person || (categoryId && debts.has(categoryId))) continue;
     const record = { type, amount: walletAmount ?? amount, categoryId, note, wallet, need };
-    // How much it was needed does not make it another one: the latest choice stands.
-    const key = JSON.stringify([type, record.amount, categoryId, note.toLowerCase(), wallet]);
+    // How much it was needed and what it was paid from do not make it another one: the latest choice stands. Only a card in a currency of its own counts apart, because its sums are other money.
+    const key = JSON.stringify([type, record.amount, categoryId, note.toLowerCase(), walletAmount === null ? null : wallet]);
     const same = found.get(key);
     if (same) same.times++;
     else found.set(key, { times: 1, record });

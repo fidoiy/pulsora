@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { deviceOf, keepModel } from '../shared/devices';
 import { describeError } from '../shared/errors';
 import { addDays, comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
 import { isPage, rightAddress } from '../shared/pages';
@@ -86,6 +87,9 @@ describe('picked dates', () => {
     expect(periodRange('range', '2026-12-01_2026-12-10')).toEqual({ from: '2026-12-01', to: '2026-12-10', slots: 10 });
     expect(shiftPeriod('range', '2026-12-01_2026-12-10', -1)).toBe('2026-11-21_2026-11-30');
     expect(comparisonEnd('range', '2026-12-01_2026-12-10', '2026-12-23')).toEqual({ to: '2026-11-30', partial: false });
+    // On its last day the period is whole
+    expect(comparisonEnd('range', '2026-12-01_2026-12-10', '2026-12-10')).toEqual({ to: '2026-11-30', partial: false });
+    expect(comparisonEnd('range', '2026-12-01_2026-12-10', '2026-12-09')).toEqual({ to: '2026-11-29', partial: true });
   });
   it('fill 13 weeks of squares, or up to a year', () => {
     expect(dayGridRange('range', '2026-12-01_2026-12-10', '2026-12-23')).toEqual({ from: '2026-09-14', to: '2026-12-13' });
@@ -137,8 +141,8 @@ it('a recovery code is read the way people type it', () => {
   const codes = Array.from({ length: 200 }, newRecoveryCode);
   expect(new Set(codes).size).toBe(200);
   for (const code of codes) expect(readRecoveryCode(` ${code.toLowerCase().replaceAll('-', ' ')} `)).toBe(code.replaceAll('-', ''));
-  expect(readRecoveryCode('OIL0-OIL0-OIL0-OIL0-OIL0')).toBe('0110'.repeat(5));
-  for (const bad of ['', 'AAAA', 'U'.repeat(20), 'A'.repeat(21), '-'.repeat(20), null, 5]) expect(readRecoveryCode(bad)).toBeNull();
+  expect(readRecoveryCode('OIL0-OIL0')).toBe('0110'.repeat(2));
+  for (const bad of ['', 'AAAA', 'U'.repeat(8), 'A'.repeat(9), '-'.repeat(8), null, 5]) expect(readRecoveryCode(bad)).toBeNull();
 });
 
 it('a recorded error keeps no ids, addresses or values', () => {
@@ -165,6 +169,8 @@ describe('a new total', () => {
       expect(left).toBe(120_000 + difference);
       for (const { own, to, wallet } of parts) expect(own * wallet.rate).toBe(to);
     }
+    // 9 cents at 12,350.55 are 111,154.95: to the nearest, as everywhere
+    expect(spreadDifference([{ kind: 'cash', balance: 0 }, { kind: 'visa', balance: 123_506, rate: 12_350.55 }], -1).map(({ to, own }) => [to, own])).toEqual([[12_350, 12_350], [111_155, 9]]);
   });
 });
 
@@ -192,4 +198,24 @@ it('the other addresses of the site lead to the right one, and nothing else does
   for (const right of ['https://pulsora.uz/', 'http://localhost:8787/', 'http://127.0.0.1:8799/login']) expect(to(right)).toBeNull();
   expect(['/', '/login', '/login/', '/admin'].every(isPage)).toBe(true);
   expect(['/x', '/login/x', '//', ''].some(isPage)).toBe(false);
+});
+
+it('a device is named by its kind and browser, without versions', () => {
+  const like = 'AppleWebKit/605.1.15 (KHTML, like Gecko)';
+  const chrome = 'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0';
+  expect([
+    `Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) ${like} Version/19.0 Mobile/15E148 Safari/604.1`,
+    `Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) ${like} Mobile/15E148`,
+    `Mozilla/5.0 (Linux; Android 10; K) ${chrome} Mobile Safari/537.36`,
+    `Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/28.0 Chrome/130.0.0.0 Mobile Safari/537.36`,
+    `Mozilla/5.0 (Windows NT 10.0; Win64; x64) ${chrome} Safari/537.36 Edg/140.0.0.0`,
+    `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) ${chrome} Safari/537.36`,
+    'curl/8.0',
+    '',
+  ].map((text) => deviceOf(text))).toEqual(['iPhone • Safari', 'iPhone', 'Android • Chrome', 'Android • Samsung Internet', 'Windows • Edge', 'Mac • Chrome', '', '']);
+  const android = `Mozilla/5.0 (Linux; Android 10; K) ${chrome} Mobile Safari/537.36`;
+  expect(deviceOf(android, '"SM-S911B"')).toBe('Android SM-S911B • Chrome');
+  expect(deviceOf(android, '""')).toBe('Android • Chrome');
+  expect(keepModel('Android SM-S911B • Chrome', 'Android • Chrome')).toBe('Android SM-S911B • Chrome');
+  expect(keepModel('Android • Chrome', 'Windows • Chrome')).toBe('Windows • Chrome');
 });

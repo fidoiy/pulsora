@@ -1,30 +1,35 @@
 import {
-  Bell, Camera, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Languages, LockKeyhole, LogOut, Mail, MonitorSmartphone, ShieldCheck, ShieldUser, Moon, ClipboardCheck, Trash2, TriangleAlert, UserRound,
+  Bell, Camera, Check, ChevronRight, ChevronsUpDown, CircleDollarSign, Languages, Laptop, LockKeyhole, LogOut, Mail, Monitor, MonitorSmartphone, ShieldCheck, Smartphone, Tablet, ShieldUser, Moon, ClipboardCheck, Trash2, TriangleAlert, UserRound,
 } from 'lucide-react';
 import { Link } from 'wouter';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { toDateString } from '../../shared/dates';
+import { DEVICES_MAX, type Device } from '../../shared/devices';
 import { CURRENCIES } from '../../shared/money';
 import type { Rates, User } from '../../shared/types';
 import { checkLastName, checkName, checkPassword, isLatin, isShort, LIMITS } from '../../shared/validation';
-import { AskDelete, Button, Field, FormError, PasswordField, Select, Sheet } from '../components/ui';
+import { AskDelete, Button, Field, FormError, LoadError, PasswordField, Select, Sheet, Skeleton, TrashButton } from '../components/ui';
 import { Flag } from '../components/flags';
 import { LANGUAGES, useI18n } from '../i18n';
 import { currencyName, DIGITS } from '../i18n/intl';
 import { api, ApiError, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
-import { useFormat } from '../lib/format';
+import { clock, useFormat } from '../lib/format';
 import { passwordKey } from '../lib/password';
 import { pushAble, usePush } from '../lib/push';
 import { squarePhoto } from '../lib/photo';
 import { useSession } from '../lib/session';
 import { modernUzbek } from '../../shared/uzbek';
 import { Avatar } from '../components/Avatar';
+import { PageBack } from '../components/Back';
 import { FullName, VerifyEmail } from '../components/Verified';
-import { INSIDE } from '../components/Back';
 import { Credits } from '../components/Credits';
 import { isApple, isInstalledApp, useInstall, type InstallWhere } from '../lib/install';
 import { setTheme, useTheme, type Theme } from '../lib/theme';
 import { useSignOut } from '../lib/useSignOut';
+
+/** One change at a time: every answer holds the whole person, and a late older one would undo the newer on the screen. */
+let lastChange: Promise<unknown> = Promise.resolve();
 
 /** Saves a change to the profile and shows it everywhere. */
 function useProfile() {
@@ -32,8 +37,9 @@ function useProfile() {
   const { setUser } = useSession();
   const { notify, changed } = useData();
   return async (body: Partial<User>, message = t('common.saved')) => {
-    const data = await api<{ user: User }>('/me', { method: 'PATCH', body });
-    setUser(data.user);
+    const turn = lastChange.then(() => api<{ user: User }>('/me', { method: 'PATCH', body }));
+    lastChange = turn.catch(() => {});
+    setUser((await turn).user);
     changed();
     notify(message);
   };
@@ -328,7 +334,7 @@ export function Settings() {
       <FormError>{error ? errorText(error) : null}</FormError>
       <ul className="settings__group">
         <li>
-          <Link href="/account" state={INSIDE} className="settings__profile">
+          <Link href="/account" className="settings__profile">
             <Avatar user={user} />
             <span className="settings__who">
               <strong><FullName person={user!} /></strong>
@@ -350,7 +356,7 @@ export function Settings() {
               )}
           </li>
         )}
-        <li><Link href="/plans" state={INSIDE}><ClipboardCheck size={20} data-color="amber" aria-hidden="true" /><span>{t('plans.title')}</span>{arrow}</Link></li>
+        <li><Link href="/plans"><ClipboardCheck size={20} data-color="amber" aria-hidden="true" /><span>{t('plans.title')}</span>{arrow}</Link></li>
       </ul>
       <ul className="settings__group">
         <li><button type="button" onClick={() => setOpen('password')}><LockKeyhole size={20} data-color="blue" aria-hidden="true" /><span>{t('settings.password')}</span>{arrow}</button></li>
@@ -368,12 +374,12 @@ export function Settings() {
             {Object.entries(LANGUAGES).map(([code, { label }]) => <option key={code} value={code}>{label}</option>)}
           </PickRow>
         </li>
-        <li><Link href="/privacy" state={INSIDE}><ShieldCheck size={20} data-color="teal" aria-hidden="true" /><span>{t('privacy.title')}</span>{arrow}</Link></li>
+        <li><Link href="/privacy"><ShieldCheck size={20} data-color="teal" aria-hidden="true" /><span>{t('privacy.title')}</span>{arrow}</Link></li>
         {user!.admin === 1 && <li><Link href="/admin"><ShieldUser size={20} data-color="pink" aria-hidden="true" /><span>{t('admin.title')}</span>{arrow}</Link></li>}
       </ul>
       {install.offered && (
         <ul className="settings__group">
-          <li><button type="button" onClick={async () => { if (!(await install.ask())) setOpen('install'); }}><MonitorSmartphone size={20} data-color="sky" aria-hidden="true" /><span>{t(installLabel(install.where))}</span>{arrow}</button></li>
+          <li><button type="button" onClick={async () => { if (!(await install.ask())) setOpen('install'); }}><MonitorSmartphone size={20} data-color="sky" aria-hidden="true" /><span>{t(installLabel(install.where))}</span></button></li>
         </ul>
       )}
       <ul className="settings__group">
@@ -415,20 +421,85 @@ function usePhoto() {
   return { save, busy, error };
 }
 
+/** How each kind of device looks */
+const LOOKS: [RegExp, typeof Monitor, string][] = [[/^iPhone/, Smartphone, 'sky'], [/^iPad/, Tablet, 'sky'], [/^Android/, Smartphone, 'green'], [/^Mac/, Laptop, 'violet'], [/^(Windows|Linux|ChromeOS)/, Monitor, 'teal'], [/^/, MonitorSmartphone, 'slate']];
+
+/** Where the person is signed in. Any device but this one can be taken away, after a question. */
+function Devices({ onClose }: { onClose: () => void }) {
+  const { t, error: errorText } = useI18n();
+  const { notify } = useData();
+  const format = useFormat();
+  const { data, error, reload } = useResource<{ devices: Device[] }>('/me/devices', 0);
+  const [chosen, setChosen] = useState<Device | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const nameOf = (device: Device) => device.name || t('devices.unknown');
+  async function remove(device: Device) {
+    setBusy(true);
+    setProblem(null);
+    try {
+      await api(`/me/devices/${device.id}`, { method: 'DELETE' });
+      notify(t('devices.removed'));
+      reload();
+      setChosen(null);
+    } catch (reason) {
+      setProblem(errorCode(reason));
+    }
+    setBusy(false);
+  }
+  if (chosen) {
+    return (
+      <Sheet key="remove" title={t('devices.remove')} onClose={onClose} dock>
+        <div className="editor">
+          <FormError>{problem ? errorText(problem) : null}</FormError>
+          <footer className="editor__foot" data-asking>
+            <AskDelete question={t('devices.confirm', { name: nameOf(chosen) })} busy={busy} onCancel={() => { setProblem(null); setChosen(null); }} onDelete={() => void remove(chosen)} />
+          </footer>
+        </div>
+      </Sheet>
+    );
+  }
+  return (
+    <Sheet key="list" title={t('devices.title')} onClose={onClose}>
+      <div className="devices">
+        {data ? (
+          <ul>
+            {data.devices.map((device) => {
+              const [, Icon, color] = LOOKS.find(([kind]) => kind.test(device.name))!;
+              const at = new Date(device.seenAt);
+              return (
+                <li key={device.id}>
+                  <span className="devices__icon" data-color={color}><Icon size={24} aria-hidden="true" /></span>
+                  <span className="devices__text">
+                    <strong>{nameOf(device)}</strong>
+                    <small data-here={device.here || undefined}>{device.here ? t('devices.here') : `${format.day(toDateString(at))} • ${clock(at)}`}</small>
+                  </span>
+                  {!device.here && <TrashButton label={`${t('devices.remove')} ${nameOf(device)}`} onClick={() => setChosen(device)} />}
+                </li>
+              );
+            })}
+          </ul>
+        ) : error ? <LoadError code={error} onRetry={reload} /> : <Skeleton rows={3} />}
+        {data && <p>{t('devices.limit', { count: DEVICES_MAX })}</p>}
+      </div>
+    </Sheet>
+  );
+}
+
 /** Who the person is: the photo, and under it the name, which a press changes, and the email. */
 export function Account() {
   const { t, error: errorText } = useI18n();
   const { user } = useSession();
   const { notify } = useData();
-  const [open, setOpen] = useState<'name' | 'verify' | 'photo' | 'delete' | null>(null);
+  const [open, setOpen] = useState<'name' | 'verify' | 'devices' | 'photo' | 'delete' | null>(null);
   const photo = usePhoto();
   const input = useRef<HTMLInputElement>(null);
   const close = () => setOpen(null);
 
   return (
     <div className="settings account">
-      <header className="page-head">
-        <Link href="/settings" className="round-btn account__back" aria-label={t('common.back')}><ChevronLeft size={20} aria-hidden="true" /></Link>
+      <header className="page-head page-head--icon">
+        <PageBack />
         <h1>{t('settings.manage')}</h1>
       </header>
       <div className="account__icon">
@@ -448,11 +519,13 @@ export function Account() {
         <li><button type="button" onClick={() => setOpen('name')}><UserRound size={20} data-color="violet" aria-hidden="true" /><span><span className="sr-only">{t('settings.fullName')} </span><FullName person={user!} /></span>{arrow}</button></li>
         <li><div><Mail size={20} data-color="sky" aria-hidden="true" /><span><span className="sr-only">{t('auth.email')} </span>{user!.email}</span></div></li>
         {!user!.verified && <li><button type="button" onClick={() => setOpen('verify')}><TriangleAlert className="unverified" size={20} aria-hidden="true" /><span>{t('verify.title')}</span>{arrow}</button></li>}
+        <li><button type="button" onClick={() => setOpen('devices')}><MonitorSmartphone size={20} data-color="teal" aria-hidden="true" /><span>{t('devices.title')}</span>{arrow}</button></li>
       </ul>
       {user!.photo && <ul className="settings__group"><li><button type="button" disabled={photo.busy} onClick={() => setOpen('photo')}><Trash2 size={20} data-color="coral" aria-hidden="true" /><span>{t('settings.photoDelete')}</span></button></li></ul>}
       <button type="button" className="account__delete" onClick={() => setOpen('delete')}>{t('settings.deleteAccount')}</button>
       {open === 'name' && <EditName onClose={close} />}
       {open === 'verify' && <VerifyEmail onDone={() => notify(t('verify.ok'))} onClose={close} />}
+      {open === 'devices' && <Devices onClose={close} />}
       {open === 'photo' && (
         <Sheet title={t('settings.photoDelete')} onClose={close} dock>
           <div className="editor"><footer className="editor__foot" data-asking>

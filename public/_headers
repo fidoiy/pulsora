@@ -3,6 +3,8 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: same-origin
+  # Chrome on Android then tells the model, for the list of devices of a person
+  Accept-CH: Sec-CH-UA-Model
   Permissions-Policy: camera=(), microphone=(), geolocation=()
   Strict-Transport-Security: max-age=31536000
   # no-transform: without it Cloudflare adds its visitor counter to every page

@@ -27,3 +27,8 @@ END;
 CREATE TRIGGER IF NOT EXISTS test_trusted AFTER INSERT ON users WHEN NEW.email NOT LIKE 'new-%' BEGIN
   UPDATE users SET must_verify = 0, verified_at = CASE WHEN NEW.email LIKE 'old-%' OR NEW.email LIKE 'slow-%' OR NEW.email LIKE 'bounce-%' THEN 0 ELSE 1 END WHERE id = NEW.id;
 END;
+
+-- For an address that starts with "away-" a session begins as if the device was last here 8 days ago.
+CREATE TRIGGER IF NOT EXISTS test_away_session AFTER INSERT ON sessions WHEN (SELECT email FROM users WHERE id = NEW.user_id) LIKE 'away-%' BEGIN
+  UPDATE sessions SET seen_at = NEW.created_at - 691200000 WHERE token_hash = NEW.token_hash;
+END;

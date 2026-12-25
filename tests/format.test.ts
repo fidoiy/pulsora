@@ -53,7 +53,9 @@ describe('checks of the forms', () => {
   it('a name, a last name and a password', () => {
     expect([checkName(''), checkName('A'), checkName('x'.repeat(60)), checkName('x'.repeat(61))]).toEqual(['name_required', null, null, 'too_long']);
     expect([checkLastName(''), checkLastName('x'.repeat(61))]).toEqual([null, 'too_long']);
-    expect(['1234567', '12345678', 'x'.repeat(200), 'x'.repeat(201), 'пароль12345', 'pass\tword'].map(checkPassword)).toEqual(['password_short', null, null, 'too_long', 'password_latin', 'password_latin']);
+    expect(['1234567', '12345679', 'xy'.repeat(100), 'x'.repeat(201), 'пароль12345', 'pass\tword'].map(checkPassword)).toEqual(['password_short', null, null, 'too_long', 'password_latin', 'password_latin']);
+    // The first ones anybody tries
+    expect(['12345678', 'Password1', 'qwerty123', 'aaaaaaaaaa', '4567890123'].map(checkPassword)).toEqual(Array(5).fill('password_common'));
     expect([normalizeEmail(' A@B.UZ '), normalizeEmail(null), normalizeEmail(5)]).toEqual(['a@b.uz', '', '']);
   });
   it('a transfer', () => {

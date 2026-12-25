@@ -160,6 +160,11 @@ describe('answers from the copy', () => {
     expect((answerFrom(state, '/summary?view=year&period=2026&today=2026-12-25') as Summary).series.map(({ slot }) => slot)).toEqual([11, 12]);
     expect((answerFrom(state, '/summary?view=range&period=2026-12-09_2026-12-10&today=2026-12-25') as Summary).series).toEqual([{ slot: 2, income: 0, expense: 500 }]);
   });
+  it('what came after a period begins the day after its last one', () => {
+    const after = (days: string) => (answerFrom(state, `/summary?view=range&period=${days}&today=2026-12-25`) as Summary).after;
+    expect(after('2026-12-09_2026-12-10')).toEqual({ income: 0, expense: 400 });
+    expect(after('2026-12-09_2026-12-20')).toEqual({ income: 0, expense: 0 });
+  });
   it('an empty copy has no first record', () => {
     expect(answerFrom(copy(), '/summary?view=month&period=2026-12&today=2026-12-25')).toMatchObject({ since: null, current: { income: 0, expense: 0 }, series: [], needs: [] });
   });

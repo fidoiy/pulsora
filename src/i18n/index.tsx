@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { isLocale, type Locale } from '../../shared/locales';
 import { en, type Dictionary } from './en';
 import { DIGITS } from './intl';
@@ -43,7 +43,8 @@ const I18nContext = createContext<Translator | null>(null);
 export function I18nProvider({ locale, children }: { locale: string; children: ReactNode }) {
   const known = isLocale(locale) ? locale : 'en';
   const value = useMemo(() => ({ ...createTranslator(known, LANGUAGES[known].dictionary), locale: known }), [known]);
-  useEffect(() => {
+  // Before the new words are painted: a screen reader must not read them in the old language.
+  useLayoutEffect(() => {
     document.documentElement.lang = known;
   }, [known]);
   return <I18nContext value={value}>{children}</I18nContext>;

@@ -3,10 +3,10 @@ import type { MouseEvent } from 'react';
 import { Link } from 'wouter';
 import { useI18n } from '../i18n';
 
-/** Links from the settings carry this, so its way back knows that the page before it is ours. */
+/** The link to the privacy policy carries this, so its way back knows that the page before it is ours. */
 export const INSIDE = { inside: true };
 
-/** Phones: the way back, in the header. A page opened by its address, with nothing of ours before it, leads to `href`. */
+/** The way back from the privacy policy without an account. One opened by its address, with nothing of ours before it, leads to `href`. */
 export function BackButton({ href }: { href: string }) {
   const { t } = useI18n();
   const back = (event: MouseEvent) => {
@@ -19,4 +19,10 @@ export function BackButton({ href }: { href: string }) {
       <ChevronLeft size={20} aria-hidden="true" />
     </Link>
   );
+}
+
+/** Computers: the way back beside the title of a page that opens from the settings. Phones have none there (Layout.tsx). */
+export function PageBack({ href = '/settings' }: { href?: string }) {
+  const { t } = useI18n();
+  return <Link href={href} className="round-btn page-back" aria-label={t('common.back')}><ChevronLeft size={20} aria-hidden="true" /></Link>;
 }

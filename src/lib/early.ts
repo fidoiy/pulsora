@@ -1,6 +1,8 @@
-import { periodOf, periodRange } from '../../shared/dates';
+import { periodOf, periodRange, toDateString } from '../../shared/dates';
 import { api } from './api';
-import { today } from './format';
+
+// Not from format.ts: that one needs the session, which starts this file before the rest of it is ready.
+const today = () => toDateString(new Date());
 
 /** What the pages of the bar load first, so the one beside is ready when a finger pulls it in. */
 export function pathsOf(page: string) {

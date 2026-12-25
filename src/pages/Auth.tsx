@@ -28,10 +28,13 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [recoveryCode, setRecoveryCode] = useState('');
+  /** The code for a new password is on its way, so the form asks for it */
+  const [sent, setSent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const registering = mode === 'register';
   const recovering = mode === 'recover';
+  const asking = recovering && !sent;
   const view = registering ? 'dawn' : recovering ? 'night' : 'day';
   // Making the key takes a phone a moment, so signing in starts it as soon as the typing stops.
   useEffect(() => {
@@ -43,9 +46,28 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   useEffect(() => forgetKey, []);
   const text = (field: string) => (errors[field] ? errorText(errors[field]) : null);
 
+  useEffect(() => setSent(false), [mode]);
+
+  async function sendCode() {
+    if (busy) return;
+    const wrong = checkEmail(normalizeEmail(email));
+    setErrors(wrong ? { email: wrong } : {});
+    if (wrong) return void document.querySelector<HTMLInputElement>('[name="email"]')?.focus();
+    setBusy(true);
+    try {
+      await api('/auth/recover/send', { method: 'POST', body: { email: normalizeEmail(email) } });
+      setRecoveryCode('');
+      setSent(true);
+    } catch (reason) {
+      setErrors({ [(reason instanceof ApiError && reason.field) || 'form']: errorCode(reason) });
+    }
+    setBusy(false);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
+    if (asking) return void sendCode();
     const form = event.currentTarget;
     const address = normalizeEmail(email);
     const found: Record<string, string | null> = {
@@ -96,7 +118,7 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
           <section key={mode} className="auth__form">
             <span className="auth__sign" aria-hidden="true"><Mark /></span>
             <h1>{t(registering ? 'auth.register' : recovering ? 'recovery.title' : 'auth.welcome')}</h1>
-            <p className="auth__lead">{recovering ? <>{t('recovery.lead')} <a href="https://t.me/asrorshef" target="_blank" rel="noopener">{t('privacy.contactLink')}</a></> : t('auth.lead')}</p>
+            <p className="auth__lead" role={recovering ? 'status' : undefined}>{t(asking ? 'recovery.lead' : recovering ? 'recovery.sent' : 'auth.lead')}</p>
             <form onSubmit={submit} noValidate className="stack">
               {expired && !errors.form && <p className="note">{errorText('signed_out')}</p>}
               {registering && (
@@ -108,23 +130,28 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
                 </div>
               )}
               <Field icon={<Mail {...ICON} />} label={t('auth.email')} name="email" type="email" inputMode="email" autoComplete="username" autoCapitalize="none"
-                maxLength={LIMITS.email} value={email} error={text('email')} onChange={(event) => setEmail(event.target.value)} />
-              {recovering && (
-                <Field icon={<KeyRound {...ICON} />} label={t('recovery.code')} name="code" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={60}
+                maxLength={LIMITS.email} value={email} error={text('email')} onChange={(event) => {
+                  setEmail(event.target.value);
+                  // The code went to the other address
+                  setSent(false);
+                }} />
+              {recovering && sent && (
+                <Field icon={<KeyRound {...ICON} />} label={t('recovery.code')} name="code" autoComplete="one-time-code" autoCapitalize="characters" spellCheck={false} autoFocus maxLength={60}
                   value={recoveryCode} error={text('code')} onChange={(event) => setRecoveryCode(event.target.value)} />
               )}
-              <PasswordField icon={<LockKeyhole {...ICON} />} label={t(recovering ? 'settings.newPassword' : 'auth.password')} name="password" autoComplete={registering || recovering ? 'new-password' : 'current-password'}
+              {!asking && <PasswordField icon={<LockKeyhole {...ICON} />} label={t(recovering ? 'settings.newPassword' : 'auth.password')} name="password" autoComplete={registering || recovering ? 'new-password' : 'current-password'}
                 maxLength={LIMITS.passwordMax} value={password} error={(registering || recovering) && !isLatin(password) ? errorText('password_latin') : text('password')}
                 hint={(registering || recovering) && isShort(password) ? t('auth.passwordHint') : undefined}
                 onChange={(event) => {
                   setPassword(event.target.value);
                   if (errors.password) setErrors(({ password: _password, ...others }) => others);
-                }} />
+                }} />}
               <FormError>{text('form')}</FormError>
-              <Button type="submit" busy={busy} busyLabel={t(registering ? 'auth.registering' : recovering ? 'common.saving' : 'auth.signingIn')}>
-                {t(registering ? 'auth.register' : recovering ? 'recovery.submit' : 'auth.signIn')}
+              <Button type="submit" busy={busy} busyLabel={asking ? `${t('common.loading')}…` : t(registering ? 'auth.registering' : recovering ? 'common.saving' : 'auth.signingIn')}>
+                {t(registering ? 'auth.register' : asking ? 'recovery.send' : recovering ? 'recovery.submit' : 'auth.signIn')}
               </Button>
             </form>
+            {recovering && sent && <p className="auth__other"><button type="button" aria-disabled={busy} onClick={() => void sendCode()}>{t('recovery.again')}</button></p>}
             <p className="auth__other">
               {!recovering && <>{t(registering ? 'auth.haveAccount' : 'auth.newHere')} </>}
               <Link href={mode === 'login' ? '/register' : '/login'} replace onClick={() => setErrors({})}>{t(mode === 'login' ? 'auth.register' : recovering ? 'recovery.back' : 'auth.signIn')}</Link>

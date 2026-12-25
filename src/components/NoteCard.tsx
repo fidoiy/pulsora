@@ -1,8 +1,9 @@
 import { ChevronRight } from 'lucide-react';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { T_LEAVE } from '../lib/motion';
 
-/** How long the card slides in, stays, and slides out (app.css). */
-const COMES = 950, STAYS = 5000, LEAVES = 300;
+/** How long the card slides in (app.css), and stays. */
+const COMES = 950, STAYS = 5000;
 /** How far up the card is pulled to put it away, and how far it moves before that is a pull and not a press. */
 const AWAY = 20, PULL = 6;
 
@@ -16,7 +17,7 @@ export function NoteCard({ icon, text, onOpen, onClose }: { icon: ReactNode; tex
   useEffect(() => { close.current = onClose; });
   useEffect(() => {
     if (held && !leaving) return;
-    const timer = setTimeout(() => (leaving ? close.current() : setLeaving(true)), leaving ? LEAVES : COMES + STAYS);
+    const timer = setTimeout(() => (leaving ? close.current() : setLeaving(true)), leaving ? T_LEAVE : COMES + STAYS);
     return () => clearTimeout(timer);
   }, [held, leaving]);
   function down(event: PointerEvent<HTMLElement>) {

@@ -1,8 +1,11 @@
 /** No I, L, O and U: they are easy to mix up on paper. 32 letters, so every letter carries 5 bits. */
 const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const LENGTH = 20;
+const LENGTH = 8;
 
-/** 100 random bits, far beyond guessing: "7K2M-9QXT-..." */
+/** On the computer of a developer, where no letters are sent (worker/account.ts) */
+export const WORKSHOP_RECOVERY = '12345678';
+
+/** 40 random bits, sent in a letter: "7K2M-9QXT". For the hour it works, guessing is hopeless from any number of addresses, so wrong tries never have to spoil the code of its owner. */
 export function newRecoveryCode(): string {
   const letters = [...crypto.getRandomValues(new Uint8Array(LENGTH))].map((byte) => LETTERS[byte & 31]).join('');
   return letters.match(/.{4}/g)!.join('-');

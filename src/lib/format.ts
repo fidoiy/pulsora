@@ -108,3 +108,6 @@ export function useFormat(): Format {
     [locale, currency, t],
   );
 }
+
+/** 21:47, the same in every language */
+export const clock = (at: Date) => [at.getHours(), at.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':');

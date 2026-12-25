@@ -19,6 +19,8 @@ export const checkEmail = (email: string) =>
 
 /** People on one page of the admin panel */
 export const PEOPLE_PAGE = 15;
+/** How many of them the admin may choose to see at once */
+export const PEOPLE_SIZES = [PEOPLE_PAGE, 25, 50];
 
 export const checkName = (name: string) => (!name ? 'name_required' : name.length > LIMITS.name ? 'too_long' : null);
 
@@ -32,9 +34,16 @@ export const isLatin = (text: string) => /^[ -~]*$/.test(text);
 /** Begun, but not long enough yet */
 export const isShort = (password: string) => password.length > 0 && password.length < LIMITS.password;
 
+/** The first ones anybody tries. */
+const COMMON = new Set(('password password1 password12 password123 passw0rd p@ssw0rd p@ssword iloveyou sunshine princess football baseball superman starwars trustno1 whatever welcome1 '
+  + 'qwertyui qwertyuiop qwerty12 qwerty123 qwerty1234 qwerty12345 1q2w3e4r 1q2w3e4r5t 1qaz2wsx q1w2e3r4 qazwsxedc asdfghjk asdfghjkl zxcvbnm1 zxcvbnm123 abcd1234 abc12345 abc123456 a1234567 a12345678 '
+  + 'a123456789 aa123456 aa12345678 admin123 admin1234 11223344 1122334455 12344321 12341234 123123123 12121212 13131313 147258369 987654321 87654321 1234567890 0123456789 0987654321 '
+  + 'pulsora1 pulsora123 uzbekistan uzbekistan1 toshkent tashkent tashkent1 samarkand').split(' '));
+const isCommon = (password: string) => COMMON.has(password.toLowerCase()) || /^(.)\1*$/.test(password) || '12345678901234567890'.includes(password);
+
 /** Only for a new password. An older one with other letters still signs in. */
 export const checkPassword = (password: string) =>
-  !isLatin(password) ? 'password_latin' : password.length < LIMITS.password ? 'password_short' : password.length > LIMITS.passwordMax ? 'too_long' : null;
+  !isLatin(password) ? 'password_latin' : password.length < LIMITS.password ? 'password_short' : password.length > LIMITS.passwordMax ? 'too_long' : isCommon(password) ? 'password_common' : null;
 
 export const isType = (value: unknown): value is TransactionType => value === 'income' || value === 'expense';
 

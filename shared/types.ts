@@ -28,15 +28,18 @@ export interface User {
   locked: 0 | 1;
 }
 
-/** The monitoring page: totals, the state of the service and who uses it. Never emails or single records. */
+/** The monitoring page: totals, the state of the service and who uses it. Never single records. */
 export interface AdminReport {
   /** Active: how many used the app in the last 24 hours, 7 days and 30 days */
   people: { total: number; newWeek: number; active: { day: number; week: number; month: number } };
-  /** One page of people, the most recently active first. `first` is how many come before it. Balances are in dollars, or in the person's own currency when there are no rates. */
+  /** One page of people, the most recently active first unless sorted otherwise. `first` is how many come before it. Balances are in dollars, or in the person's own currency when there are no rates. */
   first: number;
-  list: (Pick<User, 'id' | 'name' | 'lastName' | 'photo' | 'currency' | 'verified'> & { balance: number; joinedAt: number; seenAt: number })[];
+  /** How many people match the search and the filters */
+  found: number;
+  list: (Pick<User, 'id' | 'name' | 'lastName' | 'email' | 'photo' | 'currency' | 'verified'> & { balance: number; joinedAt: number; seenAt: number; /** On how many devices this person is signed in and used the app in the last 7 days */ devices: number })[];
   records: { total: number; today: number };
   currencies: { currency: string; people: number }[];
+  /** All such devices together */
   sessions: number;
   /** Sign-ins and sign-ups held back right now after too many attempts */
   blocked: number;

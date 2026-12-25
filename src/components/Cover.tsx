@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useI18n } from '../i18n';
+import { EASE } from '../lib/motion';
 
 /** Until the last star stands */
 const TIME = 400;
@@ -36,7 +37,7 @@ export function Cover({ hidden, children }: { hidden: boolean; children: ReactNo
     const before = width.current;
     const after = element.offsetWidth;
     if (before && before !== after && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      element.animate([{ width: `${before}px` }, { width: `${after}px` }], { duration: 260, easing: 'cubic-bezier(.23, 1, .32, 1)' });
+      element.animate([{ width: `${before}px` }, { width: `${after}px` }], { duration: 260, easing: EASE });
     }
   }, [hidden]);
   useLayoutEffect(() => {
