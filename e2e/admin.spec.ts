@@ -152,6 +152,14 @@ test('the admin panel in the browser: a person, and deleting', async ({ page, pl
 
   // On a phone the person opens in place
   await page.setViewportSize({ width: 390, height: 844 });
+  // An iPhone draws a list wider than it is told: the squares keep their size, and the icons their middle.
+  await page.addStyleTag({ content: '.members__filters select { min-width: 56px !important; }' });
+  for (const filter of await page.locator('.members__filters > div').all()) {
+    const [box, icon] = [(await filter.boundingBox())!, (await filter.locator('svg').boundingBox())!];
+    expect([box.width, box.height]).toEqual([40, 40]);
+    expect(Math.abs(icon.x + icon.width / 2 - box.x - box.width / 2)).toBeLessThan(1);
+    expect(Math.abs(icon.y + icon.height / 2 - box.y - box.height / 2)).toBeLessThan(1);
+  }
   const card = page.locator('.members__open').filter({ hasText: name });
   await card.getByRole('button', { name }).click();
   await expect(card.locator('dl')).toContainText('1 device');
