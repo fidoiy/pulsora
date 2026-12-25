@@ -1,6 +1,6 @@
 import {
   Baby, BookOpenText, BriefcaseBusiness, BusFront, CarFront, ChartCandlestick, Clapperboard, Coffee,
-  Coins, Dumbbell, Fuel, Gamepad2, Gift, HandCoins, Handshake, House, Landmark, LaptopMinimal, Music, PawPrint, Pill, Plane, PlugZap, ReceiptText, Shapes, Shirt,
+  Coins, Dumbbell, Fuel, Gamepad2, Gem, Gift, HandCoins, Handshake, House, Landmark, LaptopMinimal, Music, PawPrint, Pill, Plane, PlugZap, ReceiptText, Shapes, Shirt,
   ShoppingBag, ShoppingCart, Smartphone, Stethoscope, Store, UsersRound, Utensils, Wifi, Wrench, createLucideIcon, type LucideIcon,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -27,7 +27,7 @@ export const ICONS: Record<(typeof CATEGORY_ICONS)[number], LucideIcon> = {
   plane: Plane, home: House, bolt: PlugZap, phone: Smartphone, wifi: Wifi, heart: Stethoscope, pill: Pill, dumbbell: Dumbbell,
   book: BookOpenText, gamepad: Gamepad2, film: Clapperboard, music: Music, gift: Gift, baby: Baby, paw: PawPrint, wrench: Wrench,
   briefcase: BriefcaseBusiness, laptop: LaptopMinimal, store: Store, coins: Coins, bank: Landmark, chart: ChartCandlestick, receipt: ReceiptText,
-  users: UsersRound, handshake: Handshake, handcoins: HandCoins, dots: Shapes,
+  users: UsersRound, handshake: Handshake, handcoins: HandCoins, gem: Gem, dots: Shapes,
 };
 
 /**

@@ -2,11 +2,12 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { CATEGORY_COLORS, CATEGORY_ICONS, DEFAULT_CATEGORIES } from '../shared/categories';
+import { GOAL_PRESETS } from '../shared/goals';
 import { LOCALES } from '../shared/locales';
 import { CURRENCIES } from '../shared/money';
 import { checkCategory, checkName, checkPassword } from '../shared/validation';
 import { en } from '../src/i18n/en';
-import { compactNumber, currencyName, dateFormat, largeNumber } from '../src/i18n/intl';
+import { compactNumber, currencyName, dateFormat, largeNumber, monthWords } from '../src/i18n/intl';
 import { ru } from '../src/i18n/ru';
 import { uz } from '../src/i18n/uz';
 import { createFormat } from '../src/lib/format';
@@ -42,8 +43,9 @@ describe('texts', () => {
 
   it('are all used, and every error of the server has one', () => {
     // These sections are read by a name that comes from the data.
-    const named = new Set(['errors', 'categories', 'colors', 'icons', 'needs', 'wallet', 'site', 'app', 'export', 'mail']);
-    const unused = Object.keys(texts.en).map((key) => key.replace(PLURAL, '')).filter((key) => !named.has(key.split('.')[0]!) && !code.includes(`'${key}'`));
+    const named = new Set(['errors', 'categories', 'colors', 'icons', 'needs', 'wallet', 'site', 'app', 'export', 'mail', 'push', 'limitIdeas']);
+    const ready = [...Object.keys(GOAL_PRESETS), 'own'].map((preset) => `goals.${preset}`);
+    const unused = Object.keys(texts.en).map((key) => key.replace(PLURAL, '')).filter((key) => !named.has(key.split('.')[0]!) && !ready.includes(key) && !code.includes(`'${key}'`));
     expect(unused).toEqual([]);
     const sent = [...code.matchAll(/fail\(c, \d+, '(\w+)'/g)].map((match) => match[1]);
     expect(sent.length).toBeGreaterThan(20);
@@ -84,6 +86,10 @@ describe('dates and sums in every language', () => {
     expect(format.fullDate('2026-12-24')).toBe('24-dekabr, 2026');
     expect([0, 6].map(format.weekday)).toEqual(['Du', 'Ya']);
     expect(createFormat('ru', 'UZS', words).monthBrief('2026-05')).toBe('Май 2026');
+  });
+  it('put a month into a sentence', () => {
+    expect(['2026-03', '2026-08', '2026-11', '2026-05'].map((key) => Object.values(monthWords('ru', key)).join(' '))).toEqual(['марта марту', 'августа августу', 'ноября ноябрю', 'мая маю']);
+    expect([monthWords('en', '2026-11').of, monthWords('uz', '2026-11').of, monthWords('uz', '2026-10').to]).toEqual(['November', 'Noyabr', 'oktabr']);
   });
   it('shorten large numbers, and step over to the next word after rounding', () => {
     expect([950, 1_250, 999_960, 2_500_000_000].map(compactNumber('ru'))).toEqual(['950', '1.3\u00a0тыс.', '1\u00a0млн', '2.5\u00a0млрд']);

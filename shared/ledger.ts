@@ -1,6 +1,7 @@
-import { comparisonEnd, dayGridRange, periodRange, shiftPeriod } from './dates';
+import { DEBT_STEP } from './categories';
+import { addDays, comparisonEnd, dayGridRange, periodRange, shiftPeriod } from './dates';
 import { convert } from './money';
-import type { PeriodView } from './types';
+import type { Category, Frequent, PeriodView, Transaction } from './types';
 
 /**
  * The rules of records and lists that the server (worker/) and the copy on the device (src/lib/copy.ts) both follow, written once.
@@ -50,6 +51,32 @@ export function pageOf<T extends Row>(rows: T[], limit: number): { items: Omit<T
     items: rows.slice(0, limit).map(({ createdAt: _, ...item }) => item),
     nextCursor: last ? `${last.date}|${last.createdAt}|${last.id}` : null,
   };
+}
+
+/* ---------- What is written down again and again ---------- */
+
+/** The same record so many times in so many days is offered in the form, a few of each type. */
+const [TIMES, DAYS, OFFERED] = [3, 60, 4];
+/** No more records than these are looked through, the latest ones. */
+export const FREQUENT_ROWS = 1000;
+export const frequentSince = (today: string) => addDays(today, -DAYS);
+
+/** `records` with the latest first. Debts are left out: each is with somebody. */
+export function frequentOf(records: Transaction[], categories: Pick<Category, 'id' | 'slug'>[], today: string): Frequent[] {
+  const debts = new Set(categories.filter(({ slug }) => slug && slug in DEBT_STEP).map(({ id }) => id));
+  const since = frequentSince(today);
+  const found = new Map<string, { times: number; record: Frequent }>();
+  for (const { type, amount, walletAmount, categoryId, note, wallet, need, date, person } of records.slice(0, FREQUENT_ROWS)) {
+    if (date < since || person || (categoryId && debts.has(categoryId))) continue;
+    const record = { type, amount: walletAmount ?? amount, categoryId, note, wallet, need };
+    // How much it was needed does not make it another one: the latest choice stands.
+    const key = JSON.stringify([type, record.amount, categoryId, note.toLowerCase(), wallet]);
+    const same = found.get(key);
+    if (same) same.times++;
+    else found.set(key, { times: 1, record });
+  }
+  const often = [...found.values()].filter(({ times }) => times >= TIMES).sort((a, b) => b.times - a.times).map(({ record }) => record);
+  return (['income', 'expense'] as const).flatMap((type) => often.filter((record) => record.type === type).slice(0, OFFERED));
 }
 
 /** The stretches of days a summary counts */

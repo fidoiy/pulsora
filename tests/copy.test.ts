@@ -110,6 +110,8 @@ describe('answers from the copy', () => {
     // A copy made before there were any does not know them.
     expect(answerFrom(state, '/repeats')).toBeUndefined();
     expect(answerFrom(copy({ repeats: [] }), '/repeats')).toEqual({ repeats: [] });
+    expect(answerFrom(state, '/goals')).toBeUndefined();
+    expect(answerFrom(copy({ goals: [] }), '/goals')).toEqual({ goals: [] });
   });
   it('filters like the server', () => {
     expect(ids('type=expense')).toEqual(['d', 'c', 'b']);
@@ -149,7 +151,7 @@ describe('answers from the copy', () => {
   it('sums up a month, a year and picked days', () => {
     const month = answerFrom(state, '/summary?view=month&period=2026-12&today=2026-12-25') as Summary;
     expect(month).toMatchObject({
-      since: '2026-11-05', allTime: { income: 1000, expense: 900 }, current: { income: 0, expense: 900 }, previous: { income: 1000, expense: 0 }, previousIsPartial: true,
+      since: '2026-11-05', allTime: { income: 1000, expense: 900 }, current: { income: 0, expense: 900 }, after: { income: 0, expense: 0 }, previous: { income: 1000, expense: 0 }, previousIsPartial: true,
       series: [{ slot: 10, income: 0, expense: 500 }, { slot: 20, income: 0, expense: 400 }],
       days: [{ date: '2026-12-10', amount: 500 }, { date: '2026-12-20', amount: 400 }],
     });

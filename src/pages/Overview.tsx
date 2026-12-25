@@ -3,37 +3,28 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { periodOf } from '../../shared/dates';
 import { CURRENCIES } from '../../shared/money';
-import { PLANS } from '../../shared/pages';
 import type { Summary } from '../../shared/types';
 import { Cover, Fold } from '../components/Cover';
 import { CategoryIcon, ExpenseIcon, IncomeIcon } from '../components/icons';
 import { useEditor } from '../components/Layout';
+import { MonthNote } from '../components/MonthSheet';
 import { Reminders } from '../components/Plans';
+import { LENDING } from '../../shared/pages';
 import { TransactionTiles } from '../components/TransactionTiles';
 import { WalletEditor, WalletRow, type WalletTarget } from '../components/Wallets';
 import { Amount, Button, Count, LoadError, Skeleton, Words } from '../components/ui';
 import { useI18n } from '../i18n';
 import { useData, useResource } from '../lib/data';
 import { today, useFormat } from '../lib/format';
+import { isBalanceHidden, rememberBalanceHidden } from '../lib/hiddenBalance';
 import { addSearch, useRecords, useSearch } from '../lib/records';
 
 /** Covers the balance when somebody looks over the shoulder. Remembered on this device. */
 function useHidden() {
-  const [hidden, setHidden] = useState(() => {
-    try {
-      return localStorage.getItem('balance') === 'hidden';
-    } catch {
-      return false;
-    }
-  });
+  const [hidden, setHidden] = useState(isBalanceHidden);
   const change = (next: boolean) => {
     setHidden(next);
-    try {
-      if (next) localStorage.setItem('balance', 'hidden');
-      else localStorage.removeItem('balance');
-    } catch {
-      // Private mode: the choice lasts until the page is closed.
-    }
+    rememberBalanceHidden(next);
   };
   return [hidden, change] as const;
 }
@@ -181,8 +172,9 @@ export function Overview() {
 
       <WalletRow wallets={purses} hidden={hidden} onOpen={setWallet} />
       {wallet && <WalletEditor wallets={purses} target={wallet} onClose={() => setWallet(null)} />}
+      <MonthNote />
 
-      {PLANS && <Reminders summary={data} />}
+      {LENDING && <Reminders />}
 
       {noRecords && !wallets.data!.transfers ? (
         <section className="card welcome">

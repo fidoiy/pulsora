@@ -96,8 +96,8 @@ function PersonSheet({ person, balance, moment, onClose, onDone }: { person: Per
             maxLength={LIMITS.passwordMax} error={error ? errorText(error) : null} onChange={(event) => setPassword(event.target.value)} />
         </div>
         <footer className="editor__foot">
-          <Button variant="line" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" variant="danger" className="grow" busy={busy} busyLabel={t('common.deleting')}>{t('common.delete')}</Button>
+          <Button variant="line" onClick={onClose}>{t('common.cancel')}</Button>
         </footer>
       </form>
     </Sheet>

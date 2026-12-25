@@ -71,6 +71,17 @@ export function dateFormat(locale: string, style: DateStyle): DateFormat {
   };
 }
 
+/** The name of a month inside a sentence, "2026-11": of November ("ноября"), and in a comparison with it ("ноябрю"). Only Russian changes the word. */
+export function monthWords(locale: string, key: string): { of: string; to: string } {
+  const date = new Date(`${key}-15T12:00:00`);
+  if (locale !== 'ru') {
+    const name = dateFormat(locale, { month: 'long' }).format(date);
+    return { of: name.charAt(0).toUpperCase() + name.slice(1), to: name };
+  }
+  const of = dateFormat(locale, { day: 'numeric', month: 'long' }).format(date).replace(/^\d+\s/, '');
+  return { of, to: of.replace(/я$/, 'ю').replace(/а$/, 'у') };
+}
+
 /** "1.2M", "1.2 млн", "1.2 mln" */
 export function compactNumber(locale: string): (value: number) => string {
   const words = SHORT[locale];

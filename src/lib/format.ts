@@ -53,6 +53,11 @@ export function createFormat(locale: string, currency: string, words: { today: s
     compact: (amount: number) => (Math.abs(amount) < 1000 * divisor ? number(Math.round(amount)) : compact(amount / divisor)),
     /** "1.25" and "Mln", without a sign; nothing below a million */
     large: (amount: number) => large(amount / divisor),
+    /** A sum of a list, short from a million on as the balance is: "32.75 Mln". Only another currency than that of the person is named. */
+    brief: (amount: number, code = currency) => {
+      const short = large(amount / divisor);
+      return `${short ? `${short.number}\u00a0${short.word}` : number(amount)}${code === currency ? '' : `\u00a0${currencyWord(code, locale)}`}`;
+    },
     percent: (share: number) => (share > 0 && share < 0.01 ? `<${percent.format(0.01)}` : percent.format(share)),
     /** "Today", "Yesterday", "3 December" or, for other years, "3 December 2025" */
     day: (date: string) => {

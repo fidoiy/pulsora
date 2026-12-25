@@ -1,5 +1,5 @@
 import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, Pencil, Plus, TriangleAlert } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { amountToInput, conversionFactor, convert, CURRENCIES, currencyDecimals, MAX_AMOUNT, parseAmount } from '../../shared/money';
 import type { Rates, TransactionType, Wallet } from '../../shared/types';
@@ -7,13 +7,12 @@ import { LIMITS } from '../../shared/validation';
 import { kindOf, nextId, numberOf, spreadDifference, WALLETS, type WalletId, type WalletKind } from '../../shared/wallets';
 import humo from '../assets/humo.png';
 import { useI18n, type Translate } from '../i18n';
-import { currencyName } from '../i18n/intl';
 import { api, ApiError, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
 import { today, useFormat } from '../lib/format';
 import { Banknote } from './Banknote';
 import { Cover, Fold } from './Cover';
-import { CurrencySign } from './CurrencySign';
+import { CurrencySelect } from './CurrencySelect';
 import { DateField } from './DateField';
 import { useEditor } from './Layout';
 import { Amount, AmountInput, Button, Field, FormError, Sheet, TrashButton } from './ui';
@@ -65,9 +64,6 @@ const Figure = ({ kind }: { kind: WalletKind }) => kind === 'cash' ? <Banknote c
 
 /** A small card with only its mark, for lists. */
 export const WalletBadge = ({ kind }: { kind: WalletKind }) => <span className="wallet-badge" data-wallet={kind}>{kind === 'cash' ? <Banknote small className="wallet__note" /> : <Mark kind={kind} />}</span>;
-
-/** Whether this browser shows pictures in the list of a select. The others show only text. */
-const DRAWS_OPTIONS = CSS.supports('appearance', 'base-select');
 
 export type WalletTarget = 'total' | 'new' | WalletId;
 
@@ -247,7 +243,7 @@ export function WalletPicker({ type, wallets, value, label, name: group = 'walle
 
 /** Sets the total, edits one wallet, or adds a card. Every change of a sum that is already there is shown once more, the old and the new one, before it is saved. */
 export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; target: WalletTarget; onClose: () => void }) {
-  const { t, locale, error: errorText } = useI18n();
+  const { t, error: errorText } = useI18n();
   const { changed, notify } = useData();
   const openEditor = useEditor();
   const format = useFormat();
@@ -285,7 +281,6 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
     const value = typedIn?.value ?? held;
     if (target !== 'new') setAmount(value > 0 ? amountToInput(convert(value, factor), currencyDecimals(next)) : '');
   }
-  const names = useMemo(() => currencyName(locale), [locale]);
   const [step, setStep] = useState<'form' | 'warning' | 'remove'>('form');
   // The sum of a card is only shown until its pencil is pressed. The pencil of the balance has been pressed already.
   const [editing, setEditing] = useState(target === 'total' || target === 'new');
@@ -378,11 +373,11 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
             {formError}
           </div>
           <footer className="editor__foot">
-            <Button variant="line" autoFocus disabled={busy} onClick={() => { setError(null); setStep('form'); }}>{t('common.cancel')}</Button>
             {step === 'warning'
               ? <Button className="grow" busy={busy} busyLabel={t('common.saving')} onClick={save}>{t('wallet.confirm')}</Button>
               : <Button variant="danger" className="grow" busy={busy} busyLabel={t('common.deleting')}
                   onClick={() => run(() => api(`/wallets/${id}`, { method: 'DELETE' }), t('wallet.removed'))}>{t('wallet.remove')}</Button>}
+            <Button variant="line" autoFocus disabled={busy} onClick={() => { setError(null); setStep('form'); }}>{t('common.cancel')}</Button>
           </footer>
         </div>
       </Sheet>
@@ -417,12 +412,7 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
               error={error?.field === 'name' ? errorText(error.code) : null} onChange={(event) => setName(event.target.value)} />
           )}
           {canPick && (
-            <label className="field">
-              <span className="field__label">{t('wallet.currency')}</span>
-              <span className="select currency-select"><CurrencySign currency={currency} /><select value={currency} onChange={(event) => changeCurrency(event.target.value)}>
-                {Object.keys(CURRENCIES).map((code) => <option key={code} value={code}>{DRAWS_OPTIONS ? <><CurrencySign currency={code} /><span>{code} · {names(code)}</span></> : `${code} · ${names(code)}`}</option>)}
-              </select></span>
-            </label>
+            <CurrencySelect value={currency} onChange={changeCurrency} />
           )}
           <div>
             <p className="wallet-label" id="sum-label">{t(target === 'new' ? 'wallet.sumNew' : target === 'total' ? 'wallet.sumTotal' : 'wallet.sum')}</p>

@@ -1,17 +1,18 @@
 import { Calendar, CalendarClock, Coins, NotebookText, Pencil, Plus, Tag, UserRound, WalletCards } from 'lucide-react';
 import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react';
 import { latestToday } from '../../shared/dates';
-import { DEBT_STEP, DEBTS, type Need } from '../../shared/categories';
+import { DEBT_STEP, DEBTS, isOffered, type Need } from '../../shared/categories';
 import { amountToInput, convert, currencyDecimals, parseAmount } from '../../shared/money';
-import { PLANS } from '../../shared/pages';
+import { LENDING } from '../../shared/pages';
 import { nextDate, recordIdOf, type Every } from '../../shared/repeats';
-import type { Category, Transaction, TransactionType, Transfer } from '../../shared/types';
+import type { Category, Frequent, Transaction, TransactionType, Transfer } from '../../shared/types';
 import { checkTransaction, LIMITS } from '../../shared/validation';
 import type { WalletId } from '../../shared/wallets';
 import { useI18n } from '../i18n';
 import { api, ApiError, errorCode } from '../lib/api';
-import { useData } from '../lib/data';
+import { useData, useResource } from '../lib/data';
 import { useDevice } from '../lib/device';
+import { frequentPath } from '../lib/early';
 import { today, useFormat } from '../lib/format';
 import { useSession } from '../lib/session';
 import { CategoryEditor } from './CategoryEditor';
@@ -19,7 +20,7 @@ import { DateField } from './DateField';
 import { CategoryGlyph, CategoryIcon, ExpenseIcon, IncomeIcon } from './icons';
 import { NEED_COLORS, NeedIcon, NeedPicker } from './NeedPicker';
 import { EverySelect, FAR, useDebts } from './Plans';
-import { Amount, AmountInput, Button, Field, FormError, LoadError, Segmented, Sheet, Skeleton, TrashButton } from './ui';
+import { Amount, AmountInput, Button, Field, FormError, LoadError, Segmented, Sheet, Skeleton, TrashButton, comeIntoView } from './ui';
 import { walletName, WalletPicker } from './Wallets';
 
 export interface EditorTarget {
@@ -83,6 +84,28 @@ function Details({ record }: { record: Transaction }) {
   );
 }
 
+/** What the person writes down again and again: a press adds it at once. Nobody sets this up, and nobody sees it before there is any. */
+function Quick({ records, busy, onAdd }: { records: Frequent[]; busy: boolean; onAdd: (record: Frequent) => void }) {
+  const { t, categoryName } = useI18n();
+  const { categoryById } = useData();
+  const format = useFormat();
+  return (
+    <ul className="chips quick" aria-label={t('editor.often')}>
+      {records.map((record) => {
+        const category = categoryById.get(record.categoryId ?? '');
+        const name = record.note || (category ? categoryName(category) : t('common.uncategorized'));
+        return (
+          <li key={JSON.stringify(record)}>
+            <button type="button" disabled={busy} onClick={() => onAdd(record)}>
+              <CategoryIcon category={category} size={16} /><span className="sr-only">{t('plans.record')}: </span><span>{name}</span><b><Amount text={format.number(record.amount)} /></b>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /** The choices of an expense with a debt picked, never seen: only their height matters. */
 function Longest({ ref, categories }: { ref: Ref<HTMLDivElement>; categories: Category[] }) {
   const all = categories.filter((c) => c.type === 'expense' && (c.name || c.slug !== 'otherExpense'));
@@ -103,7 +126,7 @@ function Longest({ ref, categories }: { ref: Ref<HTMLDivElement>; categories: Ca
 export function TransactionEditor({ target, onClose }: { target: EditorTarget; onClose: () => void }) {
   const { t, error: errorText, categoryName } = useI18n();
   const { user } = useSession();
-  const { categories, wallets, changed, notify } = useData();
+  const { version, categories, wallets, changed, notify } = useData();
   const { offline } = useDevice();
   const existing = target.transaction;
   const draft = target.draft;
@@ -149,7 +172,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
   useEffect(() => {
     if (existing && !reading) form.current?.focus({ preventScroll: true });
   }, [existing, reading]);
-  const [busy, setBusy] = useState<'save' | 'delete' | null>(null);
+  const [busy, setBusy] = useState<'save' | 'quick' | 'delete' | null>(null);
   const [confirming, setConfirming] = useState(false);
   const ask = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -159,7 +182,10 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
   const [managing, setManaging] = useState(false);
   const [categoryForm, setCategoryForm] = useState<{ category?: Category } | null>(null);
 
-  const options = useMemo(() => categories.data?.categories.filter((c) => c.type === type), [categories.data, type]);
+  // A record keeps its category even when that one is not offered any more.
+  const kept = existing?.categoryId ?? draft?.categoryId;
+  const usable = useMemo(() => categories.data?.categories.filter((c) => isOffered(c) || c.id === kept), [categories.data, kept]);
+  const options = useMemo(() => usable?.filter((c) => c.type === type), [usable, type]);
   // Nothing picked means "Other", so it is not offered itself, unless it was given a name of its own. An old record without a category stays as it is until one is picked.
   const other = options?.find((c) => c.slug === (type === 'income' ? 'otherIncome' : 'otherExpense'));
   const offered = options?.filter((c) => c !== other || c.name);
@@ -171,6 +197,10 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
   // An expense is as needed as its category, until its owner says otherwise.
   const [pickedNeed, setPickedNeed] = useState<Need | null>(existing?.need ?? draft?.need ?? null);
   const chosen = options?.find((c) => c.id === chosenId);
+  const plain = !existing && !draft;
+  // Only what can still be added: its card may have been removed meanwhile.
+  const often = useResource<{ frequent: Frequent[] }>(plain ? frequentPath() : null, version).data?.frequent
+    .filter((one) => one.type === type && (!one.categoryId || usable?.some(({ id }) => id === one.categoryId)) && purses.some(({ id }) => id === one.wallet)) ?? [];
   const need = pickedNeed ?? chosen?.need ?? null;
   const step = DEBT_STEP[chosen?.slug ?? ''];
   const fieldError = (field: string) => (error?.field === field ? errorText(error.code) : null);
@@ -179,6 +209,8 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
   const grid = useRef<HTMLDivElement>(null);
   const longest = useRef<HTMLDivElement>(null);
   const room = useRef<HTMLDivElement>(null);
+  /** The tallest row of what is added often: the other type may have none, and the window stays as tall */
+  const quick = useRef(0);
   const ready = Boolean(options) && !reading;
   useLayoutEffect(() => {
     const measure = () => {
@@ -186,9 +218,12 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
       const needs = grid.current.closest('.editor__body')!.querySelector(':scope > .need-pick');
       const gap = parseFloat(getComputedStyle(needs?.parentElement ?? grid.current.closest('.editor__body')!).rowGap) || 0;
       const debtFields = grid.current.closest('.editor__body')!.querySelector<HTMLElement>(':scope > .debt-fields');
-      const used = grid.current.offsetHeight + (needs ? (needs as HTMLElement).offsetHeight + gap : 0) + (debtFields ? debtFields.offsetHeight + gap : 0);
+      const chips = grid.current.closest('.editor__body')!.querySelector<HTMLElement>(':scope > .quick');
+      const row = chips ? chips.offsetHeight + gap : 0;
+      quick.current = Math.max(quick.current, row);
+      const used = row + grid.current.offsetHeight + (needs ? (needs as HTMLElement).offsetHeight + gap : 0) + (debtFields ? debtFields.offsetHeight + gap : 0);
       const [tiles, picker] = longest.current.children as unknown as HTMLElement[];
-      room.current.style.height = `${Math.max(0, tiles!.offsetHeight + picker!.offsetHeight + gap - used)}px`;
+      room.current.style.height = `${Math.max(0, quick.current + tiles!.offsetHeight + picker!.offsetHeight + gap - used)}px`;
     };
     if (!ready) return;
     measure();
@@ -196,13 +231,13 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
     watch.observe(grid.current!);
     for (const part of longest.current!.children) watch.observe(part);
     return () => watch.disconnect();
-  }, [ready, type, step]);
+  }, [ready, type, step, often.length]);
   const changeType = (next: TransactionType) => {
     setType(next);
     setCategoryId(null);
   };
 
-  async function run(id: 'save' | 'delete', action: () => Promise<{ transaction?: Transaction } | null | undefined | void>, message: string) {
+  async function run(id: NonNullable<typeof busy>, action: () => Promise<{ transaction?: Transaction } | null | undefined | void>, message: string) {
     setBusy(id);
     setError(null);
     try {
@@ -216,6 +251,13 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
       // Changed elsewhere: refresh what is behind the form.
       if (['not_found', 'invalid_category', 'wallet_not_found', 'currency_changed', 'record_changed'].includes(errorCode(reason)) || written.current) changed();
     }
+  }
+
+  const added = t(type === 'income' ? 'editor.addedIncome' : 'editor.addedExpense');
+  function addOften(record: Frequent) {
+    if (busy) return;
+    const purse = purses.find(({ id }) => id === record.wallet)!;
+    void run('quick', () => api<{ transaction?: Transaction }>('/transactions', { method: 'POST', body: { ...record, date, currency: purse.currency, id: newId, rev } }), added);
   }
 
   function save(event: FormEvent) {
@@ -239,7 +281,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
         if (draft?.repeat) await api(`/repeats/${draft.repeat.id}/next`, { method: 'POST', body: { from: draft.repeat.from } });
         return result;
       },
-      t(existing ? 'editor.updated' : type === 'income' ? 'editor.addedIncome' : 'editor.addedExpense'),
+      existing ? t('editor.updated') : added,
     );
   }
 
@@ -251,11 +293,11 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
   const question = (
     <Fragment key="confirm">
       <p className="editor__confirm">{t('editor.confirmDelete')}</p>
-      <Button variant="line" autoFocus={!reading} onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
       <Button variant="danger" busy={busy === 'delete'} busyLabel={t('common.deleting')}
         onClick={() => run('delete', () => api(`/transactions/${existing!.id}`, { method: 'DELETE' }), t('editor.deleted'))}>
         {t('common.delete')}
       </Button>
+      <Button variant="line" autoFocus={!reading} onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
     </Fragment>
   );
 
@@ -287,7 +329,9 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
               ]}
             />
 
-            <AmountInput label={t('editor.amount')} currency={currency} value={amount} error={amountError} autoFocus={!existing && !draft?.amount} onChange={setAmount} />
+            <AmountInput label={t('editor.amount')} currency={currency} value={amount} error={amountError} autoFocus={!existing && !draft?.amount} calculator onChange={setAmount} />
+
+            {often.length > 0 && <Quick records={often} busy={busy !== null} onAdd={addOften} />}
 
             <div className="category-field">
               <fieldset className="choices">
@@ -326,8 +370,8 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
                 ) : (
                   <Skeleton rows={3} />
                 )}
-                {ready && <Longest ref={longest} categories={categories.data!.categories} />}
-                {fieldError('category') && <p className="field__error">{fieldError('category')}</p>}
+                {ready && <Longest ref={longest} categories={usable!} />}
+                {fieldError('category') && <p ref={comeIntoView} className="field__error">{fieldError('category')}</p>}
               </fieldset>
               {offered && offered.length > 0 && (
                 <button type="button" className="choices__edit" aria-label={managing ? undefined : t('editor.editCategories')} onClick={() => setManaging(!managing)}>
@@ -336,7 +380,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
               )}
             </div>
 
-            {PLANS && step && <DebtFields person={person} due={due} begins={step === 'begun'} personError={fieldError('person')} dueError={fieldError('due')} onPerson={setPerson} onDue={setDue} />}
+            {LENDING && step && <DebtFields person={person} due={due} begins={step === 'begun'} personError={fieldError('person')} dueError={fieldError('due')} onPerson={setPerson} onDue={setDue} />}
 
             {type === 'expense' && <NeedPicker value={need} onChange={setPickedNeed} />}
 
@@ -348,7 +392,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
                 autoComplete="off" error={fieldError('note')} onChange={(event) => setNote(event.target.value)} />
             </div>
             {/* Its next days are kept only on the server. */}
-            {PLANS && !existing && !draft?.repeat && !offline && <EverySelect value={every} onChange={setEvery}><option value="">{t('plans.once')}</option></EverySelect>}
+            {LENDING && !existing && !draft?.repeat && !offline && <EverySelect value={every} onChange={setEvery}><option value="">{t('plans.once')}</option></EverySelect>}
             <FormError>{error && !['amount', 'category', 'date', 'note', 'person', 'due'].includes(error.field ?? '') ? errorText(error.code) : null}</FormError>
           </div>
 
@@ -357,7 +401,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
             {/* The keys keep Cancel from turning into the submit button in the middle of its own click. */}
             {confirming ? question : (
               <Fragment key="actions">
-                <Button type="submit" data-type={existing ? undefined : type} className="grow" busy={busy === 'save'} busyLabel={t('common.saving')}>
+                <Button type="submit" data-type={existing ? undefined : type} className="grow" disabled={busy !== null} busy={busy === 'save'} busyLabel={t('common.saving')}>
                   {existing ? t('common.save') : t(type === 'income' ? 'overview.addIncome' : 'overview.addExpense')}
                 </Button>
               </Fragment>

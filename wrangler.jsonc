@@ -28,6 +28,8 @@
   // New accounts allowed per IP address per hour. Mobile networks share addresses, so keep it generous.
   // Letters with codes go through Resend. Its key is a secret: `npx wrangler secret put RESEND_KEY`.
   "vars": { "REGISTER_LIMIT": "30", "MAIL_API": "https://api.resend.com/emails", "MAIL_FROM": "Pulsora <no-reply@pulsora.uz>" },
+  // Every five minutes: notifications for the devices whose evening it is (worker/push.ts). Their key is a secret: `npx wrangler secret put VAPID_KEY`.
+  "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "enabled": true },
   "env": {
     // Used only by the end-to-end tests: a separate local database, never deployed.

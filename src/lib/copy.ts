@@ -1,7 +1,7 @@
 import type { Need } from '../../shared/categories';
 import { daysBetween } from '../../shared/dates';
 import { debtsOf } from '../../shared/debts';
-import { isUntouched, later, pageOf, readQuery, searchText, summaryRanges, sumsOf } from '../../shared/ledger';
+import { frequentOf, isUntouched, later, pageOf, readQuery, searchText, summaryRanges, sumsOf } from '../../shared/ledger';
 import { conversionFactor, convert } from '../../shared/money';
 import type { Copy, PeriodView, SeriesPoint, Summary, Totals, Transaction, TransactionPage, Wallet } from '../../shared/types';
 import type { WalletId } from '../../shared/wallets';
@@ -142,6 +142,8 @@ export function answerFrom(copy: Copy, path: string): unknown {
   if (pathname === '/summary') return summaryOf(copy, query.view as PeriodView, query.period!, query.today!);
   if (pathname === '/transactions') return listOf(copy, query);
   if (pathname === '/repeats') return copy.repeats && { repeats: copy.repeats };
+  if (pathname === '/goals') return copy.goals && { goals: copy.goals };
+  if (pathname === '/frequent') return { frequent: frequentOf(copy.records, copy.categories, query.today!) };
   if (pathname === '/debts') {
     const slugs = new Map(copy.categories.map(({ id, slug }) => [id, slug]));
     return { debts: debtsOf(copy.records.map((row) => ({ ...row, slug: slugs.get(row.categoryId ?? '') ?? '', person: row.person ?? '', due: row.due ?? null }))) };
@@ -184,6 +186,7 @@ function summaryOf(copy: Copy, view: PeriodView, period: string, today: string):
     allTime: totals(records),
     since: records.at(-1)?.date ?? null,
     current: totals(now),
+    after: totals(records.filter(({ date }) => date > current.to)),
     previous: totals(between(previous.from, comparison.to)),
     previousIsPartial: comparison.partial,
     series: series(now, current.from),

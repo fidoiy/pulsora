@@ -10,8 +10,11 @@ A free app for your money: write down what you earn and spend, and see your mont
 **Open it: https://pulsora.uz**
 
 - **Balance**: cash and cards apart, transfers between them, and the latest records
-- **Stats**: by month, year or any dates, saved as PDF or Excel
-- **Categories**: ready-made ones and your own
+- **Stats**: by month, year or any dates, with the balance as a line, saved as PDF or Excel
+- **Categories**: ready-made ones and your own, with a limit for a month if you want one
+- **Goals**: what you save for, in any of the currencies, and how close it is
+- **Calculator**: right in the form, to add up receipts or split a bill
+- **Quick records**: what you add often is offered with one press
 - **Currencies**: UZS and nine others, converted at the official rate
 - **Languages**: English, Russian and Uzbek
 - **Private**: everyone sees only their own records; no ads, no trackers, no paid plans
@@ -36,10 +39,15 @@ tests/, e2e/  Tests
 - The password never leaves the device: the server gets a key made from it and stores only a hash.
 - A forgotten password: the admin makes a code that works once within a day, and the person sets a new password with it. The admin never sees the password.
 
+## Notifications
+
+In the evening a phone is told of monthly limits that are nearly used up, once each, and on the first day of a month it is offered the summary of the one before, if notifications are on in the settings. The server encrypts them, so the services of the browsers that carry them cannot read them. A copy of the app needs a key of its own: a P-256 key as JWK in the secret `VAPID_KEY` (`npx wrangler secret put VAPID_KEY`, on a computer `.dev.vars`). Without it there are no notifications.
+
 ## Known limits
 
 - Debts are only categories: nobody is reminded.
-- Without the internet only a confirmed account works, on a device where it has been opened before. Records and transfers wait there; cards, categories and settings need a connection.
+- On iPhone and iPad notifications come only to the app on the home screen.
+- Without the internet only a confirmed account works, on a device where it has been opened before. Records and transfers wait there; cards, categories, goals and settings need a connection.
 
 ## Rights
 

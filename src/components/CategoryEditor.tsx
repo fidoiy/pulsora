@@ -93,7 +93,6 @@ export function CategoryEditor({ type, category, onClose, onAdded, onDeleted }: 
           {confirming && category ? (
             <Fragment key="confirm">
               <p className="editor__confirm">{category.count ? plural('categoryPage.confirmDelete', category.count) : t('categoryPage.confirmDelete')}</p>
-              <Button variant="line" autoFocus onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
               <Button variant="danger" busy={busy} busyLabel={t('common.deleting')}
                 onClick={() => run(async () => {
                   await api(`/categories/${category.id}`, { method: 'DELETE' });
@@ -101,6 +100,7 @@ export function CategoryEditor({ type, category, onClose, onAdded, onDeleted }: 
                 }, t('categoryPage.deleted'))}>
                 {t('common.delete')}
               </Button>
+              <Button variant="line" autoFocus onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
             </Fragment>
           ) : (
             <Fragment key="actions">

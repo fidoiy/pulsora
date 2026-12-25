@@ -1,4 +1,5 @@
 import type { Need } from './categories';
+import type { GoalIcon } from './goals';
 import type { Every } from './repeats';
 import type { WalletId, WalletKind } from './wallets';
 
@@ -64,6 +65,8 @@ export interface Category {
   count: number;
   /** How much it may take in a month, in the currency of the person; null: as much as it does */
   limit: number | null;
+  /** Made only for a limit that is not there any more; see `isOffered` in shared/categories.ts */
+  leftOver?: boolean;
 }
 
 export interface Transaction {
@@ -94,6 +97,21 @@ export interface Repeat extends Pick<Transaction, 'id' | 'type' | 'amount' | 'cu
   day: number;
   next: string;
 }
+
+/** What a person saves for. `saved` only marks how much is put aside: the money stays in the wallets. */
+export interface Goal {
+  id: string;
+  name: string;
+  icon: GoalIcon;
+  target: number;
+  saved: number;
+  currency: string;
+  /** Its version, as of a record */
+  rev: string;
+}
+
+/** What is written down again and again. `amount` is in the currency of its wallet. */
+export type Frequent = Pick<Transaction, 'type' | 'amount' | 'categoryId' | 'note' | 'wallet' | 'need'>;
 
 /** One end of a transfer, in the currency of its wallet. The wallet is null once its card was removed. */
 export interface TransferSide {
@@ -163,6 +181,7 @@ export interface Copy {
   rates: Rates | null;
   /** Missing in a copy made before there were any */
   repeats?: Repeat[];
+  goals?: Goal[];
 }
 
 export interface Totals {
@@ -182,6 +201,8 @@ export interface Summary {
   /** The date of the first record, if there is one */
   since: string | null;
   current: Totals;
+  /** What came after this period, so the balance at its end can be counted back from the one of now */
+  after: Totals;
   /** The period before. While the current one is still running, only up to the same day. */
   previous: Totals;
   previousIsPartial: boolean;

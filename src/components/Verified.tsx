@@ -1,10 +1,11 @@
-import { BadgeCheck, ChevronLeft, ChevronRight, Mail, TriangleAlert } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent, type PointerEvent } from 'react';
+import { BadgeCheck, ChevronLeft, Mail, TriangleAlert } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { User } from '../../shared/types';
 import { fullName } from '../../shared/validation';
 import { useI18n } from '../i18n';
 import { api, ApiError, errorCode } from '../lib/api';
 import { useSession } from '../lib/session';
+import { NoteCard } from './NoteCard';
 import { Button, FormError, Sheet } from './ui';
 
 /** The name of a person, with a badge after it once their email is confirmed. */
@@ -47,60 +48,10 @@ function CodeField({ value, error, right, onChange }: { value: string; error: st
   );
 }
 
-/** How long the card slides in, stays, and slides out (app.css). */
-const COMES = 950, STAYS = 5000, LEAVES = 300;
-/** How far up the card is pulled to put it away, and how far it moves before that is a pull and not a press. */
-const AWAY = 20, PULL = 6;
-
-/** Asks the owner of an account made before codes to confirm it, each time the app opens. It goes by itself, but not from under a mouse or the keyboard; a finger or a mouse pulls it up and away, and so does Escape. */
-export function VerifyCard({ onOpen, onClose }: { onOpen: () => void; onClose: () => void }) {
+/** Asks the owner of an account made before codes to confirm it, each time the app opens. */
+export function VerifyCard(props: { onOpen: () => void; onClose: () => void }) {
   const { t } = useI18n();
-  const [held, setHeld] = useState(false);
-  const [leaving, setLeaving] = useState(false);
-  const close = useRef(onClose);
-  const pull = useRef<{ from: number; moved: boolean } | null>(null);
-  const pulled = useRef(false);
-  useEffect(() => { close.current = onClose; });
-  useEffect(() => {
-    if (held && !leaving) return;
-    const timer = setTimeout(() => (leaving ? close.current() : setLeaving(true)), leaving ? LEAVES : COMES + STAYS);
-    return () => clearTimeout(timer);
-  }, [held, leaving]);
-  function down(event: PointerEvent<HTMLElement>) {
-    if (!event.isPrimary || event.button !== 0) return;
-    pull.current = { from: event.clientY, moved: false };
-    pulled.current = false;
-  }
-  function move(event: PointerEvent<HTMLElement>) {
-    const now = pull.current;
-    if (!now) return;
-    const way = event.clientY - now.from;
-    if (!now.moved) {
-      if (Math.abs(way) < PULL) return;
-      now.moved = pulled.current = true;
-      event.currentTarget.setPointerCapture(event.pointerId);
-      event.currentTarget.style.transition = 'none';
-    }
-    event.currentTarget.style.transform = `translateY(${Math.min(way, 0)}px)`;
-  }
-  function up(event: PointerEvent<HTMLElement>) {
-    const now = pull.current;
-    pull.current = null;
-    if (!now?.moved) return;
-    event.currentTarget.style.transition = '';
-    // Let go too early, or taken over by the browser: it slides back
-    if (event.type === 'pointerup' && now.from - event.clientY >= AWAY) setLeaving(true);
-    else event.currentTarget.style.transform = '';
-  }
-  return (
-    <aside className="remind" aria-label={t('verify.please')} data-leaving={leaving ? '' : undefined}
-      onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)}
-      onFocus={(event) => { if (event.target.matches(':focus-visible')) setHeld(true); }} onBlur={() => setHeld(false)}
-      onKeyDown={(event) => { if (event.key === 'Escape') setLeaving(true); }}
-      onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-      <button type="button" className="remind__open" onClick={() => { if (!pulled.current) onOpen(); }}><TriangleAlert size={20} aria-hidden="true" /><span>{t('verify.please')}</span><ChevronRight size={16} aria-hidden="true" /></button>
-    </aside>
-  );
+  return <NoteCard icon={<TriangleAlert size={20} aria-hidden="true" />} text={t('verify.title')} {...props} />;
 }
 
 /** A new account opens only with the code. Whoever typed a wrong email signs out and corrects it. */

@@ -52,12 +52,15 @@ repeats.put('/:id', async (c) => {
   if (known!.others >= MAX_REPEATS) return fail(c, 400, 'too_many_repeats');
   const { meta } = await db.prepare(
     `INSERT INTO repeats (id, user_id, type, amount, currency, category_id, note, wallet, need, every, day, next, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 WHERE (SELECT COUNT(*) FROM repeats WHERE user_id = ?2 AND id <> ?1) < ?14
      ON CONFLICT (id) DO UPDATE SET type = excluded.type, amount = excluded.amount, currency = excluded.currency, category_id = excluded.category_id, note = excluded.note,
        wallet = excluded.wallet, need = excluded.need, every = excluded.every, day = excluded.day, next = excluded.next
      WHERE user_id = excluded.user_id`,
-  ).bind(id, userId, type, amount, currency, categoryId, note, wallet ?? 'cash', need, every, day, next, Date.now()).run();
-  return meta.changes ? c.body(null, 204) : fail(c, 404, 'not_found');
+  ).bind(id, userId, type, amount, currency, categoryId, note, wallet ?? 'cash', need, every, day, next, Date.now(), MAX_REPEATS).run();
+  if (meta.changes) return c.body(null, 204);
+  // Others may have been added in the same moment.
+  const { others } = (await db.prepare('SELECT COUNT(*) AS others FROM repeats WHERE user_id = ? AND id <> ?').bind(userId, id).first<{ others: number }>())!;
+  return others >= MAX_REPEATS ? fail(c, 400, 'too_many_repeats') : fail(c, 404, 'not_found');
 });
 
 /** The day `from` is done, recorded or skipped: the next one waits. Asked twice for the same day, it moves once. */

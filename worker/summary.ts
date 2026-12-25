@@ -31,9 +31,10 @@ summary.get('/', async (c) => {
     db.prepare(`SELECT ${slot(from)} AS slot, ${SUMS} ${mine} AND date BETWEEN ? AND ? GROUP BY slot ORDER BY slot`)
       .bind(user.id, user.currency, from, to);
 
-  const [allTime, now, before, points, previousPoints, byCategory, byDay, byNeed] = await db.batch([
+  const [allTime, now, later, before, points, previousPoints, byCategory, byDay, byNeed] = await db.batch([
     db.prepare(`SELECT ${SUMS}, MIN(date) AS since ${mine}`).bind(user.id, user.currency),
     totals(current.from, current.to),
+    db.prepare(`SELECT ${SUMS} ${mine} AND date > ?`).bind(user.id, user.currency, current.to),
     totals(previous.from, comparison.to),
     series(current.from, current.to),
     series(previous.from, previous.to),
@@ -54,6 +55,7 @@ summary.get('/', async (c) => {
     allTime: sums,
     since,
     current: now!.results[0] as Totals,
+    after: later!.results[0] as Totals,
     previous: before!.results[0] as Totals,
     previousIsPartial: comparison.partial,
     series: points!.results as SeriesPoint[],

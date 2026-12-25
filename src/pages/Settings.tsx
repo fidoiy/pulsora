@@ -1,13 +1,12 @@
 import {
-  CalendarClock, Camera, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Languages, LockKeyhole, LogOut, Mail, MonitorSmartphone, ShieldCheck, ShieldUser, Moon, Trash2, TriangleAlert, UserRound,
+  Bell, Camera, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Languages, LockKeyhole, LogOut, Mail, MonitorSmartphone, ShieldCheck, ShieldUser, Moon, ClipboardCheck, Trash2, TriangleAlert, UserRound,
 } from 'lucide-react';
 import { Link } from 'wouter';
-import { PLANS } from '../../shared/pages';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CURRENCIES } from '../../shared/money';
 import type { Rates, User } from '../../shared/types';
 import { checkLastName, checkName, checkPassword, isLatin, isShort, LIMITS } from '../../shared/validation';
-import { Button, Field, FormError, PasswordField, Select, Sheet } from '../components/ui';
+import { AskDelete, Button, Field, FormError, PasswordField, Select, Sheet } from '../components/ui';
 import { Flag } from '../components/flags';
 import { LANGUAGES, useI18n } from '../i18n';
 import { currencyName, DIGITS } from '../i18n/intl';
@@ -15,6 +14,7 @@ import { api, ApiError, errorCode } from '../lib/api';
 import { useData, useResource } from '../lib/data';
 import { useFormat } from '../lib/format';
 import { passwordKey } from '../lib/password';
+import { pushAble, usePush } from '../lib/push';
 import { squarePhoto } from '../lib/photo';
 import { useSession } from '../lib/session';
 import { modernUzbek } from '../../shared/uzbek';
@@ -22,7 +22,7 @@ import { Avatar } from '../components/Avatar';
 import { FullName, VerifyEmail } from '../components/Verified';
 import { INSIDE } from '../components/Back';
 import { Credits } from '../components/Credits';
-import { useInstall, type InstallWhere } from '../lib/install';
+import { isApple, isInstalledApp, useInstall, type InstallWhere } from '../lib/install';
 import { setTheme, useTheme, type Theme } from '../lib/theme';
 import { useSignOut } from '../lib/useSignOut';
 
@@ -238,8 +238,8 @@ function Erase({ title, text, action, path, onDone, onClose }: { title: string; 
             maxLength={LIMITS.passwordMax} error={error ? errorText(error) : null} onChange={(event) => setPassword(event.target.value)} />
         </div>
         <footer className="editor__foot">
-          <Button variant="line" onClick={onClose}>{t('common.cancel')}</Button>
           <Button type="submit" variant="danger" className="grow" busy={busy} busyLabel={t('common.deleting')}>{action}</Button>
+          <Button variant="line" onClick={onClose}>{t('common.cancel')}</Button>
         </footer>
       </form>
     </Sheet>
@@ -268,10 +268,11 @@ function ClearData({ onClose }: { onClose: () => void }) {
 const INSTALL_STEPS = { apple: 'settings.installApple', other: 'settings.installOther', mac: 'settings.installMac', computer: 'settings.installDesktop' } as const;
 const installLabel = (where: InstallWhere) => (where === 'mac' || where === 'computer' ? 'settings.installComputer' : 'settings.install');
 
-function InstallHelp({ where, onClose }: { where: InstallWhere; onClose: () => void }) {
+function InstallHelp({ where, title, lead, onClose }: { where: InstallWhere; title?: string; /** Why it is needed */ lead?: string; onClose: () => void }) {
   const { t } = useI18n();
   return (
-    <Sheet title={t(installLabel(where))} onClose={onClose}>
+    <Sheet title={title ?? t(installLabel(where))} onClose={onClose}>
+      {lead && <p className="steps__lead">{lead}</p>}
       <ol className="steps">
         {t(INSTALL_STEPS[where]).split('\n').map((step) => <li key={step}>{step}</li>)}
       </ol>
@@ -293,6 +294,9 @@ function PickRow({ icon, label, value, onChange, children }: {
   );
 }
 
+/** iPhones and iPads allow notifications only to an app on the home screen. */
+const pushAfterInstall = !pushAble && isApple && !isInstalledApp;
+
 const arrow = <ChevronRight className="settings__arrow" size={16} aria-hidden="true" />;
 
 /** Cards of rows. Whatever needs typing opens in its own window. */
@@ -301,8 +305,9 @@ export function Settings() {
   const { user } = useSession();
   const { choice } = useTheme();
   const update = useProfile();
-  const [open, setOpen] = useState<'currency' | 'password' | 'install' | 'clear' | null>(null);
+  const [open, setOpen] = useState<'currency' | 'password' | 'install' | 'push' | 'clear' | null>(null);
   const install = useInstall();
+  const push = usePush(user!.id);
   const out = useSignOut();
   const [saveError, setError] = useState<string | null>(null);
   const error = saveError ?? out.error;
@@ -334,7 +339,18 @@ export function Settings() {
           </Link>
         </li>
         <li><button type="button" onClick={() => setOpen('currency')}><CircleDollarSign size={20} data-color="green" aria-hidden="true" /><span>{t('settings.currency')}</span><span className="settings__value">{user!.currency}</span>{arrow}</button></li>
-        {PLANS && <li><Link href="/plans" state={INSIDE}><CalendarClock size={20} data-color="amber" aria-hidden="true" /><span>{t('plans.title')}</span>{arrow}</Link></li>}
+        {(pushAble || pushAfterInstall) && (
+          <li>
+            {pushAfterInstall
+              ? <button type="button" onClick={() => setOpen('push')}><Bell size={20} data-color="coral" aria-hidden="true" /><span>{t('push.title')}</span>{arrow}</button>
+              : (
+                <button type="button" role="switch" aria-checked={push.on} disabled={push.busy} onClick={async () => { setError(null); setError(await push.toggle().catch(errorCode)); }}>
+                  <Bell size={20} data-color="coral" aria-hidden="true" /><span>{t('push.title')}</span><i className="switch" aria-hidden="true" />
+                </button>
+              )}
+          </li>
+        )}
+        <li><Link href="/plans" state={INSIDE}><ClipboardCheck size={20} data-color="amber" aria-hidden="true" /><span>{t('plans.title')}</span>{arrow}</Link></li>
       </ul>
       <ul className="settings__group">
         <li><button type="button" onClick={() => setOpen('password')}><LockKeyhole size={20} data-color="blue" aria-hidden="true" /><span>{t('settings.password')}</span>{arrow}</button></li>
@@ -369,6 +385,7 @@ export function Settings() {
       {open === 'password' && <ChangePassword onClose={close} />}
       {open === 'clear' && <ClearData onClose={close} />}
       {open === 'install' && <InstallHelp where={install.where} onClose={close} />}
+      {open === 'push' && <InstallHelp where="apple" title={t('push.title')} lead={t('push.apple')} onClose={close} />}
     </div>
   );
 }
@@ -403,7 +420,7 @@ export function Account() {
   const { t, error: errorText } = useI18n();
   const { user } = useSession();
   const { notify } = useData();
-  const [open, setOpen] = useState<'name' | 'verify' | 'delete' | null>(null);
+  const [open, setOpen] = useState<'name' | 'verify' | 'photo' | 'delete' | null>(null);
   const photo = usePhoto();
   const input = useRef<HTMLInputElement>(null);
   const close = () => setOpen(null);
@@ -432,10 +449,17 @@ export function Account() {
         <li><div><Mail size={20} data-color="sky" aria-hidden="true" /><span><span className="sr-only">{t('auth.email')} </span>{user!.email}</span></div></li>
         {!user!.verified && <li><button type="button" onClick={() => setOpen('verify')}><TriangleAlert className="unverified" size={20} aria-hidden="true" /><span>{t('verify.title')}</span>{arrow}</button></li>}
       </ul>
-      {user!.photo && <ul className="settings__group"><li><button type="button" disabled={photo.busy} onClick={() => void photo.save(null)}><Trash2 size={20} data-color="coral" aria-hidden="true" /><span>{t('settings.photoDelete')}</span></button></li></ul>}
+      {user!.photo && <ul className="settings__group"><li><button type="button" disabled={photo.busy} onClick={() => setOpen('photo')}><Trash2 size={20} data-color="coral" aria-hidden="true" /><span>{t('settings.photoDelete')}</span></button></li></ul>}
       <button type="button" className="account__delete" onClick={() => setOpen('delete')}>{t('settings.deleteAccount')}</button>
       {open === 'name' && <EditName onClose={close} />}
-      {open === 'verify' && <VerifyEmail onDone={() => notify(t('verify.done'))} onClose={close} />}
+      {open === 'verify' && <VerifyEmail onDone={() => notify(t('verify.ok'))} onClose={close} />}
+      {open === 'photo' && (
+        <Sheet title={t('settings.photoDelete')} onClose={close} dock>
+          <div className="editor"><footer className="editor__foot" data-asking>
+            <AskDelete question={t('settings.confirmPhoto')} busy={photo.busy} onCancel={close} onDelete={() => void photo.save(null).then(close)} />
+          </footer></div>
+        </Sheet>
+      )}
       {open === 'delete' && <DeleteAccount onClose={close} />}
     </div>
   );

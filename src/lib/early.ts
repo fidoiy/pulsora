@@ -11,6 +11,9 @@ export function pathsOf(page: string) {
     ...(page === '/' ? ['/transactions?limit=15&transfers=1'] : page === '/stats' ? [] : [`/transactions?${new URLSearchParams({ type: page === '/income' ? 'income' : 'expense', from, to })}`])];
 }
 
+/** What the form of a new record offers to add with one press */
+export const frequentPath = () => `/frequent?today=${today()}`;
+
 /** An answer asked for this long ago is not used any more. */
 const FRESH = 10_000;
 let waiting = new Map<string, { at: number; answer: Promise<unknown> }>();

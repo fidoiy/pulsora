@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useEffect, type ReactNode } from 'react';
 import { Redirect, Route, Switch, useLocation } from 'wouter';
-import { PLANS, PRIVATE_PAGES } from '../shared/pages';
+import { PRIVATE_PAGES } from '../shared/pages';
 import { Layout } from './components/Layout';
 import { VerifyGate } from './components/Verified';
 import { OfflineNote, Refused } from './components/Offline';
@@ -28,7 +28,7 @@ function PageTitle() {
   const [path] = useLocation();
   useEffect(() => {
     const titles: Record<string, string> = user
-      ? { '/privacy': t('privacy.title'), '/': t('nav.overview'), '/income': t('nav.income'), '/expenses': t('nav.expenses'), '/categories': t('nav.categories'), ...(PLANS ? { '/plans': t('plans.title') } : {}), '/stats': t('nav.stats'), '/settings': t('nav.settings'), '/account': t('settings.manage'), ...(user.admin ? { '/admin': t('admin.title') } : {}) }
+      ? { '/privacy': t('privacy.title'), '/': t('nav.overview'), '/income': t('nav.income'), '/expenses': t('nav.expenses'), '/categories': t('nav.categories'), '/plans': t('plans.title'), '/stats': t('nav.stats'), '/settings': t('nav.settings'), '/account': t('settings.manage'), ...(user.admin ? { '/admin': t('admin.title') } : {}) }
       : { '/privacy': t('privacy.title'), '/login': t('app.tagline'), '/register': t('auth.register'), '/recover': t('recovery.title') };
     document.title = `${titles[path] ?? t(PRIVATE_PAGES.includes(path) ? 'app.tagline' : 'notFound.title')} · ${t('app.name')}`;
   }, [path, t, user]);
@@ -55,7 +55,7 @@ const pageAt = (path: string) => path === '/income' ? <History key="income" type
 const otherAt = (path: string, admin: boolean) => (
   <Switch location={path}>
     <Route path="/categories"><Categories /></Route>
-    {PLANS && <Route path="/plans"><Plans /></Route>}
+    <Route path="/plans"><Plans /></Route>
     <Route path="/settings"><Settings /></Route>
     <Route path="/account"><Account /></Route>
     <Route path="/privacy"><Privacy /></Route>

@@ -83,3 +83,22 @@ self.addEventListener('fetch', (event) => {
   if (request.mode === 'navigate') event.respondWith(page(event));
   else if (/^\/assets\/|^\/(theme\.js|dots\.woff2|icon[^/]*|manifest\.webmanifest)$/.test(pathname)) event.respondWith(file(request, pathname));
 });
+
+/* Notifications (worker/push.ts). A browser takes the permission away from a site that gets one and shows nothing, so something is always shown. */
+self.addEventListener('push', (event) => {
+  let note = {};
+  try { note = event.data.json(); } catch { /* Shown without words */ }
+  event.waitUntil(self.registration.showNotification(note.title || 'Pulsora', { body: note.body || '', tag: note.tag, icon: '/icon-192.png', badge: '/badge.png', data: note.url }));
+});
+
+/** An app that is open goes to the page by itself (src/components/Layout.tsx); a closed one opens there. */
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const { data } = event.notification;
+  const url = /^\/(?!\/)/.test(data) ? data : '/';
+  event.waitUntil(self.clients.matchAll({ type: 'window' }).then(async (windows) => {
+    if (!windows[0]) return self.clients.openWindow(url);
+    windows[0].postMessage({ open: url });
+    return windows[0].focus();
+  }));
+});

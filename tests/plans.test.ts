@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { debtsOf, type DebtRow } from '../shared/debts';
+import { shareOf } from '../shared/goals';
+import { frequentOf } from '../shared/ledger';
 import { nextDate, recordIdOf } from '../shared/repeats';
-import { checkCategory, checkTransaction } from '../shared/validation';
+import type { Transaction } from '../shared/types';
+import { checkCategory, checkGoal, checkTransaction } from '../shared/validation';
 
 let at = 0;
 const row = (slug: string, amount: number, person = 'Ali', date = '2026-12-01', due: string | null = null): DebtRow => ({ slug, amount, person, date, due, createdAt: ++at });
@@ -49,4 +52,43 @@ it('a debt and a limit are checked', () => {
   const category = (limit?: unknown) => checkCategory({ name: 'A', icon: 'paw', color: 'teal', limit });
   expect([category(), category(null), category(5)]).toMatchObject([{ value: { limit: undefined } }, { value: { limit: null } }, { value: { limit: 5 } }]);
   expect(category(0)).toMatchObject({ field: 'limit' });
+});
+
+describe('what is written down often', () => {
+  const today = '2026-12-25';
+  const one = (more: Partial<Transaction> = {}) => ({ type: 'expense', amount: 2500, walletAmount: null, categoryId: 'bus', note: '', wallet: 'cash', need: null, date: '2026-12-20', person: '', ...more }) as Transaction;
+  const times = (n: number, more: Partial<Transaction> = {}) => Array.from({ length: n }, () => one(more));
+  const categories = [{ id: 'bus', slug: 'transport' }, { id: 'lent', slug: 'debtLent' }];
+  const found = (records: Transaction[]) => frequentOf(records, categories, today);
+
+  it('is the same record at least three times in sixty days', () => {
+    expect(found(times(2))).toEqual([]);
+    expect(found(times(3))).toEqual([{ type: 'expense', amount: 2500, categoryId: 'bus', note: '', wallet: 'cash', need: null }]);
+    expect(found([...times(2), one({ date: '2026-10-25' })])).toEqual([]);
+    expect(found([...times(2), one({ amount: 2600 })])).toEqual([]);
+  });
+  it('counts in the currency of the card, and is the most frequent first, four at most', () => {
+    expect(found(times(3, { walletAmount: 20 }))).toMatchObject([{ amount: 20 }]);
+    expect(found([3, 4, 5, 6, 7].flatMap((n) => times(n, { amount: n }))).map(({ amount }) => amount)).toEqual([7, 6, 5, 4]);
+  });
+  it('is never a debt, and takes the latest choice of need', () => {
+    expect(found([...times(3, { categoryId: 'lent' }), ...times(3, { person: 'Ali' })])).toEqual([]);
+    expect(found([one({ need: 'want' }), ...times(2)])).toMatchObject([{ need: 'want' }]);
+  });
+});
+
+it('a goal is checked', () => {
+  const goal = (more: object = {}) => checkGoal({ name: ' My  car ', icon: 'car', target: 100, saved: 0, ...more });
+  expect(goal()).toEqual({ ok: true, value: { name: 'My car', icon: 'car', target: 100, saved: 0 } });
+  expect(goal({ saved: 150 })).toMatchObject({ ok: true });
+  expect([goal({ name: ' ' }), goal({ icon: 'pig' }), goal({ target: 0 }), goal({ target: 1.5 }), goal({ saved: -1 })])
+    .toMatchObject([{ field: 'name' }, { field: 'icon' }, { field: 'target' }, { field: 'target' }, { field: 'saved', error: 'goal_too_little' }]);
+});
+
+describe('how far a goal is', () => {
+  it('is a whole percent for every sum, and a hundred only at the end', () => {
+    for (let percent = 0; percent <= 100; percent++) expect(shareOf({ saved: percent * 100, target: 10_000 })).toBe(percent / 100);
+    expect(shareOf({ saved: 99_999, target: 100_000 })).toBe(0.99);
+    expect(shareOf({ saved: 300, target: 200 })).toBe(1.5);
+  });
 });

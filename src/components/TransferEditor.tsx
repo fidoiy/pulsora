@@ -181,8 +181,8 @@ function Saved({ transfer, onClose }: { transfer: Transfer; onClose: () => void 
           <footer className="editor__foot">
             <FormError>{failed && errorText(failed)}</FormError>
             <p className="editor__confirm">{t('transfer.confirmDelete')}</p>
-            <Button variant="line" onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
             <Button variant="danger" busy={deleting} busyLabel={t('common.deleting')} onClick={remove}>{t('common.delete')}</Button>
+            <Button variant="line" onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
           </footer>
         </div>
       </> : <Form existing={transfer} start={transfer.from.wallet ?? 'cash'} onClose={onClose} />}

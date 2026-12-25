@@ -248,7 +248,11 @@ test('forms explain mistakes', async ({ page }) => {
 
   await openAdd(page);
   await sheet(page).getByRole('button', { name: 'Add expense' }).click();
-  await expect(sheet(page).getByText('Enter an amount above zero.')).toBeVisible();
+  await expect(sheet(page).getByText('Enter an amount above zero.')).toBeInViewport({ ratio: 1 });
+  // Pressed again from the end of a long window: the message comes back to the eyes
+  await sheet(page).locator('.editor__body').evaluate((body) => { body.scrollTop = body.scrollHeight; });
+  await sheet(page).getByRole('button', { name: 'Add expense' }).click();
+  await expect(sheet(page).getByText('Enter an amount above zero.')).toBeInViewport({ ratio: 1 });
   await sheet(page).getByLabel('Amount').pressSequentially('12a50 000');
   await expect(sheet(page).getByLabel('Amount')).toHaveValue('1,250,000');
 
@@ -256,6 +260,8 @@ test('forms explain mistakes', async ({ page }) => {
   await page.route('**/api/transactions', (route) => route.abort());
   await sheet(page).getByRole('button', { name: 'Add expense' }).click();
   await expect(sheet(page).getByText('No connection.')).toBeVisible();
+  // Not somewhere below the edge of the window
+  await expect(sheet(page).getByText('No connection.')).toBeInViewport({ ratio: 1 });
   await expect(sheet(page).getByLabel('Amount')).toHaveValue('1,250,000');
   await page.unroute('**/api/transactions');
   await sheet(page).getByRole('button', { name: 'Add expense' }).click();
@@ -298,7 +304,7 @@ test('settings: name, theme, password, deleting the account', async ({ page }) =
   await expect(page.getByText('Wrong password.')).toBeVisible();
   await sheet(page).getByLabel('Current password').fill(PASSWORD);
   await sheet(page).getByRole('button', { name: 'Change password' }).click();
-  await expect(page.getByText('Password changed.')).toBeVisible();
+  await expect(page.getByText('Password changed')).toBeVisible();
 
   await page.goto('/account');
   await page.getByRole('button', { name: 'Delete account' }).click();
@@ -349,6 +355,8 @@ test('a photo of the account is chosen, shown and deleted', async ({ page }) => 
   await expect.poll(width).toEqual([288, 288]);
 
   await page.getByRole('button', { name: 'Delete photo' }).click();
+  // Nothing goes without a question.
+  await sheet(page).getByRole('button', { name: 'Delete', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Add photo' })).toBeVisible();
   await expect(shown).toHaveCount(0);
 });
@@ -789,7 +797,7 @@ test('a press on a column of the spending pace opens its month', async ({ page }
   await add(page, 'Expense', '300000', 'Groceries');
   await add(page, 'Expense', '700000', 'Groceries', '', `${lastMonth}-01`);
   await go(page, 'Stats');
-  const sum = page.locator('.pace__sum');
+  const sum = page.locator('.card', { has: page.getByRole('heading', { name: 'Spending pace' }) }).locator('.pace__sum');
   await expect(sum).toHaveText('300,000 sum');
   const columns = page.locator('.chart__columns > span');
   await expect(columns).toHaveCount(7);
@@ -844,7 +852,7 @@ test('the settings come in without making the page longer', async ({ page }) => 
   // They leave the way they came: to the right, while the page before them comes from the left.
   if (page.viewportSize()!.width > 860) return;
   const [settings, first] = await page.evaluate(async () => {
-    document.querySelector<HTMLElement>('.header__back')!.click();
+    document.querySelector<HTMLElement>('.header__account')!.click();
     // A slow computer begins later, so every frame is looked at until the pages are on their way.
     const end = performance.now() + 3000;
     let places = [0, 0];
@@ -1060,12 +1068,12 @@ test.describe(() => {
     await form.getByRole('button', { name: 'Add expense' }).click();
     await expect(form).toBeHidden();
     await expect(page.locator('.balance__value')).toHaveText('450,000sum');
-    await expect(note).toContainText('Waiting to be sent: 1');
+    await expect(note).toContainText('Waiting: 1');
     await edit(page, /Groceries/);
     await form.getByLabel('Amount').fill('50000');
     await form.getByRole('button', { name: 'Save' }).click();
     await expect(page.locator('.balance__value')).toHaveText('420,000sum');
-    await expect(note).toContainText('Waiting to be sent: 2');
+    await expect(note).toContainText('Waiting: 2');
     // Other pages count too, also those never opened before. The bar went away while the page was scrolled to the record.
     await page.evaluate(() => window.scrollTo(0, 0));
     await go(page, 'Expenses');
@@ -1107,7 +1115,7 @@ test('a record made without the internet survives a card deleted elsewhere, and 
   await edit(page, /old one/);
   await form.getByLabel('Amount').fill('2000');
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(page.locator('.offline-note')).toContainText('Waiting to be sent: 2');
+  await expect(page.locator('.offline-note')).toContainText('Waiting: 2');
   expect((await call('DELETE', '/wallets/humo')).ok()).toBe(true);
   expect((await call('DELETE', `/transactions/${old.id}`)).ok()).toBe(true);
 

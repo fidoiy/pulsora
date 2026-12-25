@@ -1,8 +1,11 @@
-import { ArrowDownRight, ArrowUpRight, Check, CloudAlert, Eye, EyeOff, Trash2, TriangleAlert, X } from 'lucide-react';
+import { ArrowDownRight, ArrowUpRight, Calculator as CalculatorIcon, Check, CloudAlert, Eye, EyeOff, Trash2, TriangleAlert, X } from 'lucide-react';
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { commaToPoint, currencyDecimals, currencyWord, groupAmountInput } from '../../shared/money';
 import { useI18n } from '../i18n';
+import { isSign, isSum, press, resultOf, written } from '../lib/calculator';
 import { useData } from '../lib/data';
+import { Fold } from './Cover';
+import { Calculator } from './Calculator';
 import { Signal } from './icons';
 
 export function Button({
@@ -13,6 +16,11 @@ export function Button({
       {busy && busyLabel ? busyLabel : children}
     </button>
   );
+}
+
+/** In a window longer than the screen a message may be past its edge: a press that failed must not look like nothing happened. A field comes together with its message. */
+export function comeIntoView(message: Element | null) {
+  if (message?.closest('dialog')) (message.closest('.field, .amount') ?? message).scrollIntoView({ block: 'nearest' });
 }
 
 /** With an icon inside the field, the label is the text of the empty field and is only read aloud. */
@@ -29,30 +37,62 @@ export function Field({ label, error, hint, icon, trailing, ...props }: FieldPro
         <input id={id} placeholder={icon ? label : undefined} aria-invalid={error ? true : undefined} aria-describedby={note ? `${id}-note` : undefined} {...props} />
         {trailing}
       </div>
-      {note && <p id={`${id}-note`} className={error ? 'field__error' : 'field__hint'}>{note}</p>}
+      {note && <p ref={error ? comeIntoView : undefined} id={`${id}-note`} className={error ? 'field__error' : 'field__hint'}>{note}</p>}
     </div>
   );
 }
 
 /** A large field for a sum: it groups the digits while they are typed. */
-export function AmountInput({ label, currency, value, error, autoFocus, describedBy, onChange, onLeave }: {
-  label: string; currency: string; value: string; error: string | null; autoFocus?: boolean; describedBy?: string; onChange: (value: string) => void; onLeave?: () => void;
+export function AmountInput({ label, currency, value, error, autoFocus, describedBy, calculator, onChange, onLeave }: {
+  label: string; currency: string; value: string; error: string | null; autoFocus?: boolean; describedBy?: string; /** With a button that opens the keys of a calculator */ calculator?: boolean; onChange: (value: string) => void; onLeave?: () => void;
 }) {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
   const decimals = currencyDecimals(currency);
+  const field = useRef<HTMLInputElement>(null);
+  // What is being counted, or null while the keys are away. The large number is always the result, so the form can be saved at any moment.
+  const [counting, setCounting] = useState<string | null>(null);
+  const open = counting !== null;
+  // The sum was changed from outside, by another card: the counting goes on from it.
+  const text = open && resultOf(counting, decimals) === value ? counting : value.replaceAll(',', '');
+  const type = (key: string) => {
+    const next = press(text, key, decimals);
+    setCounting(next);
+    onChange(resultOf(next, decimals));
+  };
+  /** "=" leaves the result to go on with; when there is nothing to count, the keys go away. */
+  const finish = () => setCounting(isSum(text) && value ? value.replaceAll(',', '') : null);
+  const toggle = () => {
+    setCounting(open ? null : text);
+    // The keys of a phone would cover ours; a computer keeps its own.
+    if (window.matchMedia('(pointer: coarse)').matches) field.current!.blur();
+    else field.current!.focus({ preventScroll: true });
+  };
   return (
     <div className="amount">
       <label htmlFor="amount" className="sr-only">{label}</label>
       {/* The whole field is for typing, also beside the number */}
-      <div className="amount__line" style={{ '--length': Math.max(value.length, 5) + currencyWord(currency, locale).length * 1.1 } as object}
+      <div className="amount__line" data-calculator={calculator} style={{ '--length': Math.max(value.length, 5) + currencyWord(currency, locale).length * 1.1 } as object}
         onMouseDown={(event) => {
           const input = event.currentTarget.querySelector('input')!;
           if (event.target === input) return;
           event.preventDefault();
-          input.focus();
+          if (!open || !window.matchMedia('(pointer: coarse)').matches) input.focus();
         }}>
+        {open && <span className="amount__sum" aria-live="polite">{isSum(text) ? written(text, decimals) : t('calculator.example')}</span>}
         <span className="amount__number" data-value={value || '0'}><input
+          ref={field}
           id="amount"
+          readOnly={open}
+          onKeyDown={(event) => {
+            if (!calculator || event.ctrlKey || event.metaKey || event.altKey) return;
+            const key = event.key === 'Backspace' ? 'back' : event.key === ',' ? '.' : event.key;
+            // A sign opens the calculator by itself; Enter is its last key, and Escape closes it before the window.
+            if (open && key === 'Escape') setCounting(null);
+            else if (open && (key === 'Enter' || key === '=')) finish();
+            else if (isSign(key) ? text : open && (/^[\d.%]$/.test(key) || key === 'back')) type(key);
+            else return;
+            event.preventDefault();
+          }}
           size={1}
           name="amount"
           autoFocus={autoFocus}
@@ -79,8 +119,14 @@ export function AmountInput({ label, currency, value, error, autoFocus, describe
           }}
         /></span>
         <span aria-hidden="true">{currencyWord(currency, locale)}</span>
+        {calculator && (
+          <button type="button" className="amount__calculator" aria-label={t('calculator.title')} aria-expanded={open} onMouseDown={(event) => { event.preventDefault(); event.stopPropagation(); }} onClick={toggle}>
+            <CalculatorIcon size={20} aria-hidden="true" />
+          </button>
+        )}
       </div>
-      {error && <p id="amount-error" className="field__error">{error}</p>}
+      {error && <p ref={comeIntoView} id="amount-error" className="field__error">{error}</p>}
+      <Fold hidden={!open}><Calculator point={decimals > 0} counting={isSum(text)} onPress={type} onDone={finish} /></Fold>
     </div>
   );
 }
@@ -235,9 +281,14 @@ function leave(dialog: HTMLDialogElement) {
   panel.querySelectorAll('[popover]').forEach((element) => element.remove());
   ghost.append(panel);
   document.body.append(ghost);
+  // A popover stands over everything, as the window did: over the bar at the bottom and another open window.
+  if ('popover' in ghost) {
+    ghost.popover = 'manual';
+    ghost.showPopover();
+  }
   const body = panel.querySelector('.editor__body');
   if (body) body.scrollTop = dialog.querySelector('.editor__body')!.scrollTop;
-  window.setTimeout(() => ghost.remove(), 220);
+  window.setTimeout(() => ghost.remove(), 300);
 }
 
 /**
@@ -270,12 +321,14 @@ function followKeyboard(dialog: HTMLDialogElement) {
 }
 
 /** A modal: rises from the bottom on phones, sits in the middle on larger screens. */
-export function Sheet({ title, action, dock, icon, note, fixed, onClose, children }: {
+export function Sheet({ title, action, dock, narrow, icon, note, fixed, onClose, children }: {
   title: string;
   /** A button beside the one that closes the window */
   action?: ReactNode;
   /** On a phone this window is a card in the middle of the screen, not a sheet at its bottom */
   dock?: boolean;
+  /** Never wider than the window of the email */
+  narrow?: boolean;
   /** Stands before the title. Such a window has no round button in the corner, but its own way out */
   icon?: ReactNode;
   /** A line under the title of a window with an icon */
@@ -317,6 +370,7 @@ export function Sheet({ title, action, dock, icon, note, fixed, onClose, childre
       ref={ref}
       className="sheet"
       data-dock={dock ? '' : undefined}
+      data-narrow={narrow ? '' : undefined}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
@@ -329,7 +383,7 @@ export function Sheet({ title, action, dock, icon, note, fixed, onClose, childre
       onPointerDown={(event) => (pressedOutside.current = outside(event.target) && !ref.current!.querySelector('[popover]:popover-open'))}
       onClick={(event) => pressedOutside.current && outside(event.target) && !fixed && onClose()}
     >
-      <div className="sheet__panel">
+      <div className="sheet__panel" onSubmit={({ currentTarget }) => requestAnimationFrame(() => comeIntoView(currentTarget.querySelector('.field__error, .form-error')))}>
         <header className="sheet__head" data-icon={icon ? '' : undefined}>
           {icon}
           <h2 id={titleId}>{title}</h2>
@@ -342,6 +396,18 @@ export function Sheet({ title, action, dock, icon, note, fixed, onClose, childre
         {children}
       </div>
     </dialog>
+  );
+}
+
+/** The question before anything is deleted, with its two buttons, for the foot of a window (with data-asking). */
+export function AskDelete({ question, action, busy, onCancel, onDelete }: { question: string; /** What the button says instead of "Delete" */ action?: string; busy: boolean; onCancel: () => void; onDelete: () => void }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <p className="editor__confirm">{question}</p>
+      <Button variant="danger" busy={busy} busyLabel={t('common.deleting')} onClick={onDelete}>{action ?? t('common.delete')}</Button>
+      <Button variant="line" autoFocus disabled={busy} onClick={onCancel}>{t('common.cancel')}</Button>
+    </>
   );
 }
 
@@ -388,7 +454,7 @@ export function Skeleton({ rows = 4 }: { rows?: number }) {
 }
 
 export const FormError = ({ children }: { children: ReactNode }) => (
-  <div role="alert" className="alert">{children && <p className="form-error">{children}</p>}</div>
+  <div role="alert" className="alert">{children && <p ref={comeIntoView} className="form-error">{children}</p>}</div>
 );
 
 export const Swatch = ({ color, label, checked, name, onChange }: {

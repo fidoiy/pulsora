@@ -1,11 +1,11 @@
 /**
- * Debts with names and days, records that come again, and limits. The owner has hidden them for now (2026-12-25): the page, the reminders and their fields in the form.
+ * Debts with names and days, and records that come again. The owner has hidden them for now (2026-12-25): their lists on the page of plans, the reminders and their fields in the form.
  * The server and the database keep working. Before they are shown again, the privacy policy has to name them in all three languages.
  */
-export const PLANS = false as boolean;
+export const LENDING = false as boolean;
 
 /** Pages of the app; without an account they lead to the sign-in. */
-export const PRIVATE_PAGES = ['/', '/income', '/expenses', '/stats', '/categories', ...(PLANS ? ['/plans'] : []), '/settings', '/account'];
+export const PRIVATE_PAGES = ['/', '/income', '/expenses', '/stats', '/categories', '/plans', '/settings', '/account'];
 
 /** Every address that exists. Any other one is answered with 404, so search engines do not take it for a page. A new page has to be added here. */
 const PAGES = new Set([...PRIVATE_PAGES, '/admin', '/login', '/register', '/recover', '/privacy']);

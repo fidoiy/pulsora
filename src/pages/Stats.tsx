@@ -4,7 +4,7 @@ import { ExpenseIcon, IncomeIcon, StatsIcon } from '../components/icons';
 import { NEEDS } from '../../shared/categories';
 import { addDays, dayGridRange, daysBetween, periodOf, periodRange, rangeKey, shiftPeriod } from '../../shared/dates';
 import type { PeriodView, Summary, TransactionType } from '../../shared/types';
-import { Columns, type Column } from '../components/charts';
+import { Columns, Line, type Column } from '../components/charts';
 import { PeriodPicker } from '../components/DateField';
 import { DayGrid } from '../components/DayGrid';
 import { NEED_COLORS, NeedIcon } from '../components/NeedPicker';
@@ -13,6 +13,7 @@ import { lastSlotOf, Stat, useChange } from '../components/tiles';
 import { Amount, Count, LoadError, Segmented, Skeleton, Trend } from '../components/ui';
 import { useI18n } from '../i18n';
 import { useData, useResource } from '../lib/data';
+import { isBalanceHidden } from '../lib/hiddenBalance';
 import { today, useFormat } from '../lib/format';
 
 /** What became of the income: a bar with the largest categories, the rest of the spending, then what is left. */
@@ -175,6 +176,56 @@ function Pace({ data, now, onOpen }: { data: Summary; now: string; onOpen: (mont
   );
 }
 
+/**
+ * How much money there was day by day, counted back from what the wallets hold now. It begins with the first record.
+ * Whoever covered the balance on the first page does not want it here either.
+ */
+function Balance({ data, now }: { data: Summary; now: string }) {
+  const { t } = useI18n();
+  const format = useFormat();
+  const wallets = useData().wallets.data?.wallets;
+  const [picked, setPicked] = useState<number | null>(null);
+  const { view, period, since, series, current, after } = data;
+  const { from } = periodRange(view, period);
+  const first = !since || since <= from ? 1 : view === 'year' ? Number(since.slice(5, 7)) : daysBetween(from, since) + 1;
+  const last = lastSlotOf(data, now);
+  if (!wallets || !since || last < first || isBalanceHidden()) return null;
+
+  const net = new Map(series.map(({ slot, income, expense }) => [slot, income - expense]));
+  const end = wallets.reduce((sum, { balance }) => sum + balance, 0) - (after.income - after.expense);
+  // A record dated tomorrow, from a place where that day has come, lies past the last slot and belongs to the end.
+  let amount = end - (current.income - current.expense);
+  const points = [{ label: '', tick: '', amount }];
+  for (let slot = first; slot <= last; slot++) {
+    amount += net.get(slot) ?? 0;
+    points.push({ label: format.slot(view, period, slot), tick: view === 'year' ? format.slotTick(view, period, slot) : format.shortDay(addDays(from, slot - 1)), amount });
+  }
+  // A picked day takes the place of the last one, and its change that of the whole period. A shorter period may have come meanwhile.
+  const active = picked !== null && picked < points.length ? picked : null;
+  const shown = points[active ?? points.length - 1]!;
+  const change = shown.amount - points[active === null ? 0 : active - 1]!.amount;
+  // Like the balance on the first page: from a million on "25.78 Mln", and the exact sum under it.
+  const large = format.large(shown.amount);
+  const number = large ? `${shown.amount < 0 ? '−' : ''}${large.number}` : format.number(shown.amount);
+  const largeChange = format.large(change);
+  const sign = change > 0 ? '+' : '−';
+  return (
+    <section className="card pace balance-card">
+      <header>
+        <h2>{t('overview.balance')}</h2>
+        {change !== 0 && (
+          <Trend up={change > 0} good={change > 0}><span>{largeChange ? `${sign}${largeChange.number}\u00a0${largeChange.word}` : <Amount text={format.money(Math.abs(change), sign)} />}</span></Trend>
+        )}
+      </header>
+      <div aria-live={active === null ? undefined : 'polite'}>
+        <p className="pace__sum" style={{ '--length': large ? 12 : format.money(shown.amount).length } as object}>{active === null ? <Count id="balance-line" text={number} /> : number} <small>{large?.word ?? format.unit}</small></p>
+        <p className="balance-card__day">{large && <><Amount text={format.money(shown.amount)} /> · </>}{shown.label}</p>
+      </div>
+      <Line key={`${view}${period}`} label={t('overview.balanceLine')} points={points} format={format} active={active} onPick={setPicked} />
+    </section>
+  );
+}
+
 /** Saves the report on the screen as a file. */
 function SaveStats({ data }: { data: Summary }) {
   const { t, categoryName } = useI18n();
@@ -296,6 +347,8 @@ function Report({ data, stale, now, onOpen }: { data: Summary; stale: boolean; n
       {expense > 0 && <Needs data={data} />}
 
       <Pace data={data} now={now} onOpen={onOpen} />
+
+      <Balance data={data} now={now} />
     </div>
   );
 }

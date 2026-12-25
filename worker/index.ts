@@ -8,8 +8,11 @@ import { categories } from './categories';
 import { copy } from './copy';
 import { debts } from './debts';
 import type { AppEnv } from './env';
+import { frequent } from './frequent';
+import { goals } from './goals';
 import { fail, protectWrites, requireUser, tellCurrency } from './http';
 import { PHOTO_BODY, photos } from './photos';
+import { push, tellDevices } from './push';
 import { repeats } from './repeats';
 import { summary } from './summary';
 import { transactions } from './transactions';
@@ -37,7 +40,7 @@ app.use('*', (c, next) => (c.req.path === '/api/me/photo' ? photo : usual)(c, ne
 
 app.route('/', account);
 app.route('/', photos);
-for (const path of ['/transactions', '/categories', '/summary', '/transfers', '/wallets', '/copy', '/debts', '/repeats']) {
+for (const path of ['/transactions', '/categories', '/summary', '/transfers', '/wallets', '/copy', '/debts', '/repeats', '/goals', '/frequent', '/push']) {
   app.use(path, requireUser, tellCurrency);
   app.use(`${path}/*`, requireUser, tellCurrency);
 }
@@ -48,6 +51,9 @@ app.route('/transactions', transactions);
 app.route('/categories', categories);
 app.route('/copy', copy);
 app.route('/debts', debts);
+app.route('/frequent', frequent);
+app.route('/goals', goals);
+app.route('/push', push);
 app.route('/repeats', repeats);
 app.route('/summary', summary);
 app.route('/transfers', transfers);
@@ -83,5 +89,8 @@ export default {
     const headers = new Headers(page.headers);
     headers.delete('ETag');
     return new Response(page.body, { status: 404, headers });
+  },
+  async scheduled({ scheduledTime }, env) {
+    await tellDevices(env, scheduledTime);
   },
 } satisfies ExportedHandler<AppEnv['Bindings']>;

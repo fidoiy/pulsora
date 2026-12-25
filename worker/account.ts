@@ -300,7 +300,7 @@ account.delete('/me/data', async (c) => {
   const denied = await confirmPassword(c, (await readBody(c)).key);
   if (denied) return denied;
   const { id } = c.var.user;
-  await c.env.DB.batch(['transactions', 'transfers', 'wallets', 'repeats'].map((table) => c.env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)));
+  await c.env.DB.batch(['transactions', 'transfers', 'wallets', 'repeats', 'goals'].map((table) => c.env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)));
   return c.body(null, 204);
 });
 

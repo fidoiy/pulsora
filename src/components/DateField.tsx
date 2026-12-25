@@ -47,8 +47,20 @@ export function Popup({ id, popover, size = SIZE, title, onClose, children }: {
     element.dataset.right = String(right);
   }
 
+  // What is inside stays until the window has faded out.
+  const closing = useRef(0);
+  function closed() {
+    window.clearTimeout(closing.current);
+    closing.current = 0;
+    setOpen(false);
+    onClose?.();
+  }
+  useEffect(() => () => window.clearTimeout(closing.current), []);
+
   function beforeToggle(event: ToggleEvent<HTMLDivElement>) {
     if (event.newState !== 'open') return;
+    // Opened again before it was gone: it starts anew.
+    if (closing.current) flushSync(closed);
     place(event.currentTarget);
     // Drawn before it shows, so it never flashes empty.
     flushSync(() => setOpen(true));
@@ -75,10 +87,7 @@ export function Popup({ id, popover, size = SIZE, title, onClose, children }: {
   return (
     <div ref={popover} id={id} popover="auto" className="calendar" data-small={size !== SIZE && size !== RANGE} role="dialog" aria-label={title ?? t('calendar.title')}
       onBeforeToggle={beforeToggle} onToggle={(event) => {
-        if (event.newState === 'closed') {
-          setOpen(false);
-          onClose?.();
-        }
+        if (event.newState === 'closed') closing.current = window.setTimeout(closed, 180);
         // Only now is it on screen and able to take the keyboard.
         else focusIn(event.currentTarget);
       }}>

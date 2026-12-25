@@ -13,7 +13,7 @@ interface Options {
   /** The pages in their order */
   pages: string[];
   path: string;
-  /** On a page outside that order, like the settings: the page a finger moved to the right leads back to */
+  /** On a page outside that order, like the settings and what opens from them: the page a finger moved to the right leads back to */
   back?: string;
   /** The page beside this one that is already drawn */
   beside: Beside | null;

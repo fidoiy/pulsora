@@ -3,6 +3,7 @@ import type { User } from '../../shared/types';
 import { errorCode, setCurrencyHandler, setSignedOutHandler } from './api';
 import * as device from './device';
 import { dropEarly, rememberSignedIn, startEarly } from './early';
+import { endPush } from './push';
 import { ask } from './request';
 
 interface Session {
@@ -42,6 +43,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setExpired(false);
     setUserState(next);
     void (next ? device.claim(next) : device.forget());
+    if (!next) void endPush();
   }, []);
 
   const timer = useRef<number>(undefined);

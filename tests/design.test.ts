@@ -99,7 +99,7 @@ describe('the fraction of a sum', () => {
   });
 
   it('is never caught by a rule for the small text around a sum', () => {
-    expect(rules.map((rule) => rule.selector).filter((selector) => /\.(wallet-picker|total__wallets) small(?!:not\(\.cents\)|\[)/.test(selector))).toEqual([]);
+    expect(rules.map((rule) => rule.selector).filter((selector) => /\.(wallet-picker|total__wallets|month__pair) small(?!:not\(\.cents\)|\[)/.test(selector))).toEqual([]);
   });
 });
 

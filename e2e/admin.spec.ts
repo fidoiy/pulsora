@@ -162,6 +162,6 @@ test('the admin panel in the browser: a person, a code for a forgotten password,
   await expect(sheet(page).getByText('Enter your password.')).toBeVisible();
   await sheet(page).getByLabel('Your password', { exact: true }).fill(PASSWORD);
   await sheet(page).getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page.getByText('Account deleted')).toBeVisible();
+  await expect(page.locator('.toast')).toHaveText('Deleted');
   expect((await person.call('POST', '/auth/login', { email, key: key() })).status).toBe(401);
 });

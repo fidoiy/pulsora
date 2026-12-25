@@ -121,7 +121,7 @@ export async function isKept() {
 }
 export const hasCopy = () => copied;
 export const waiting = () => count;
-export const canAnswer = (path: string) => copied && /^\/(summary|transactions|categories|wallets|repeats|debts|me\/rates)(\?|$)/.test(path);
+export const canAnswer = (path: string) => copied && /^\/(summary|transactions|categories|wallets|repeats|debts|goals|frequent|me\/rates)(\?|$)/.test(path);
 
 /** The answer of the device, with the changes that wait, or undefined when it has none */
 export async function answer(path: string): Promise<unknown> {

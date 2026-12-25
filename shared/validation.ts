@@ -1,5 +1,6 @@
 import { CATEGORY_COLORS, CATEGORY_ICONS, NEEDS, type Need } from './categories';
 import { isDate } from './dates';
+import { isGoalIcon, type GoalIcon } from './goals';
 import { MAX_AMOUNT } from './money';
 import type { TransactionType } from './types';
 import { modernUzbek } from './uzbek';
@@ -133,6 +134,28 @@ export function checkCategory(body: Record<string, unknown>): Checked<CategoryIn
     if (limit > MAX_AMOUNT) return { ok: false, field: 'limit', error: 'amount_too_big' };
   }
   return { ok: true, value: { name, icon: icon as string, color: color as string, need: need as Need | null, limit } };
+}
+
+export interface GoalInput {
+  name: string;
+  icon: GoalIcon;
+  target: number;
+  saved: number;
+}
+
+export function checkGoal(body: Record<string, unknown>): Checked<GoalInput> {
+  const fail = (field: string, error: string) => ({ ok: false, field, error }) as const;
+  const name = text(body.name);
+  if (!name) return fail('name', 'category_name_required');
+  if (name.length > LIMITS.category) return fail('name', 'too_long');
+  const { icon, target, saved } = body;
+  if (!isGoalIcon(icon)) return fail('icon', 'invalid_request');
+  if (typeof target !== 'number' || !Number.isSafeInteger(target) || target <= 0) return fail('target', 'amount_required');
+  if (target > MAX_AMOUNT) return fail('target', 'amount_too_big');
+  if (typeof saved !== 'number' || !Number.isSafeInteger(saved)) return fail('saved', 'invalid_request');
+  if (saved < 0) return fail('saved', 'goal_too_little');
+  if (saved > MAX_AMOUNT) return fail('saved', 'amount_too_big');
+  return { ok: true, value: { name, icon, target, saved } };
 }
 
 /** The browser makes a photo much smaller than this (src/lib/photo.ts). */
