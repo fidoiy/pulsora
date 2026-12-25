@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { describe, expect, it, vi } from 'vitest';
 import { limitsOf, newsOfLimits } from '../shared/limits';
 import { CURRENCIES } from '../shared/money';
+import { NEWS } from '../shared/news';
 import type { Category } from '../shared/types';
 import { encrypt, fromBase64, isPushAddress, publicKey, sign, toBase64 } from '../worker/webpush';
 
@@ -39,12 +40,12 @@ async function service() {
   };
   const pair = (await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify'])) as CryptoKeyPair;
   const env = { DB, VAPID_KEY: JSON.stringify(await crypto.subtle.exportKey('jwk', pair.privateKey)) };
-  /** Somebody with one expense on `date` and a phone in Tashkent */
+  /** Somebody with one expense on `date` and a phone in Tashkent that has heard all the news */
   const add = (id: string, date: string) => {
     base.prepare("INSERT INTO users (id, email, name, salt, password_hash, created_at) VALUES (?1, ?1, ?1, '', '', 0)").run(id);
     base.prepare('INSERT INTO sessions (token_hash, user_id, created_at, expires_at) VALUES (?1, ?1, 0, 9e15)').run(id);
     base.prepare("INSERT INTO transactions (id, user_id, type, amount, currency, date, created_at, updated_at) VALUES (?1, ?1, 'expense', 5, 'UZS', ?2, 0, 0)").run(id, date);
-    base.prepare("INSERT INTO pushes (endpoint, user_id, session, p256dh, auth, zone, created_at) VALUES (?1, ?2, ?2, ?3, ?4, 'Asia/Tashkent', 0)").run(`https://fcm.googleapis.com/${id}`, id, phone.p256dh, phone.auth);
+    base.prepare("INSERT INTO pushes (endpoint, user_id, session, p256dh, auth, zone, news, created_at) VALUES (?1, ?2, ?2, ?3, ?4, 'Asia/Tashkent', ?5, 0)").run(`https://fcm.googleapis.com/${id}`, id, phone.p256dh, phone.auth, NEWS);
   };
   return { base, state, DB, add, tell: (time: string) => tellDevices(env, Date.parse(`${time}:00+05:00`)) };
 }
@@ -107,6 +108,26 @@ describe('notifications', () => {
       expect(await at('2026-12-02T12:00')).toEqual([]);
       expect(base.prepare('SELECT DISTINCT month FROM pushes').all()).toEqual([{ month: '2026-11' }]);
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('tell news once, by day, only to a device that has not heard them', async () => {
+    const { base, add, tell } = await service();
+    add('heard', '2026-12-05');
+    add('waits', '2026-12-05');
+    base.prepare("UPDATE pushes SET news = ? WHERE user_id = 'waits'").run(NEWS - 1);
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => { if (url.startsWith('https://fcm.')) sent.push(url.split('/').pop()!); return new Response(null, { status: 201 }); });
+    const silence = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const at = async (time: string) => { sent.length = 0; await tell(time); return [...sent]; };
+      expect(await at('2026-12-07T09:55')).toEqual([]);
+      expect(await at('2026-12-07T21:00')).toEqual([]);
+      expect(await at('2026-12-08T10:00')).toEqual(['waits']);
+      expect(await at('2026-12-08T10:05')).toEqual([]);
+    } finally {
+      silence.mockRestore();
       vi.unstubAllGlobals();
     }
   });
