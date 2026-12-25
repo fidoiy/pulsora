@@ -295,12 +295,12 @@ account.post('/me/verify', async (c) => {
   return user ? c.json({ user }) : fail(c, 400, 'wrong_verify_code', 'code');
 });
 
-/** Erases every record, transfer and card, so cash is 0 again. The account, its categories and settings stay. */
+/** Erases every record, also those that come again, every transfer and card, so cash is 0 again. The account, its categories and settings stay. */
 account.delete('/me/data', async (c) => {
   const denied = await confirmPassword(c, (await readBody(c)).key);
   if (denied) return denied;
   const { id } = c.var.user;
-  await c.env.DB.batch(['transactions', 'transfers', 'wallets'].map((table) => c.env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)));
+  await c.env.DB.batch(['transactions', 'transfers', 'wallets', 'repeats'].map((table) => c.env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id)));
   return c.body(null, 204);
 });
 

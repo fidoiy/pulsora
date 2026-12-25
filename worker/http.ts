@@ -10,6 +10,15 @@ export const fail = (c: Context, status: FailStatus, error: string, field?: stri
 /** An id made by the browser */
 export const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value);
 
+/**
+ * Whether a change was made on top of the version that is stored. `seen` is the version the person had before them, `rev` the name of the new one:
+ * a change sent again after a lost answer finds itself. Pages opened before there were versions send none, and write as they did.
+ */
+export const isStale = (stored: string, body: Record<string, unknown>) => typeof body.seen === 'string' && body.seen !== stored && body.rev !== stored;
+/** The same inside a query, for the moment between reading and writing. Both are parameters, `seen` null when there is none. */
+export const isCurrent = (seen: string, rev: string) => `(${seen} IS NULL OR rev = ${seen} OR rev = ${rev})`;
+export const versionsOf = (body: Record<string, unknown>) => ({ seen: typeof body.seen === 'string' ? body.seen : null, rev: isId(body.rev) ? body.rev : null });
+
 export async function readBody(c: Context): Promise<Record<string, unknown>> {
   try {
     const body: unknown = await c.req.json();

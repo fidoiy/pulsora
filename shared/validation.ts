@@ -2,6 +2,7 @@ import { CATEGORY_COLORS, CATEGORY_ICONS, NEEDS, type Need } from './categories'
 import { isDate } from './dates';
 import { MAX_AMOUNT } from './money';
 import type { TransactionType } from './types';
+import { modernUzbek } from './uzbek';
 import { isWallet, type WalletId } from './wallets';
 
 /**
@@ -50,6 +51,10 @@ export interface TransactionInput {
   wallet: WalletId | null;
   /** Left out: a new expense follows its category, an old one stays as it is */
   need: Need | null;
+  /** With whom a debt is. Left out by a page opened before there were names: an old record then keeps its name and its day */
+  person: string | null;
+  /** The day a debt is to be given back */
+  due: string | null;
 }
 
 /** `latest` is the last date allowed: records describe money that has already moved. */
@@ -66,8 +71,12 @@ export function checkTransaction(body: Record<string, unknown>, latest: string):
   if (body.wallet !== undefined && !isWallet(body.wallet)) return fail('wallet', 'wallet_not_found');
   const need = body.need ?? null;
   if (need !== null && !(NEEDS as readonly unknown[]).includes(need)) return fail('need', 'invalid_request');
+  const person = body.person === undefined || body.person === null ? null : modernUzbek({ name: text(body.person), lastName: '' }).name;
+  if (person && person.length > LIMITS.name) return fail('person', 'too_long');
+  const due = body.due || null;
+  if (due !== null && !isDate(due)) return fail('due', 'invalid_date');
   const categoryId = typeof body.categoryId === 'string' && body.categoryId ? body.categoryId : null;
-  return { ok: true, value: { type, amount, date, note, categoryId, wallet: body.wallet ?? null, need: type === 'expense' ? need as Need | null : null } };
+  return { ok: true, value: { type, amount, date, note, categoryId, wallet: body.wallet ?? null, need: type === 'expense' ? need as Need | null : null, person, due } };
 }
 
 export interface TransferInput {
@@ -105,6 +114,8 @@ export interface CategoryInput {
   color: string;
   /** Left out by a page opened before there were any */
   need: Need | null;
+  /** For one month; null takes it away, and one left out stays as it was */
+  limit: number | null | undefined;
 }
 
 export function checkCategory(body: Record<string, unknown>): Checked<CategoryInput> {
@@ -116,7 +127,12 @@ export function checkCategory(body: Record<string, unknown>): Checked<CategoryIn
   if (!(CATEGORY_COLORS as readonly unknown[]).includes(color)) return { ok: false, field: 'color', error: 'invalid_request' };
   const need = body.need ?? null;
   if (need !== null && !(NEEDS as readonly unknown[]).includes(need)) return { ok: false, field: 'need', error: 'invalid_request' };
-  return { ok: true, value: { name, icon: icon as string, color: color as string, need: need as Need | null } };
+  const { limit } = body;
+  if (limit !== undefined && limit !== null) {
+    if (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit <= 0) return { ok: false, field: 'limit', error: 'amount_required' };
+    if (limit > MAX_AMOUNT) return { ok: false, field: 'limit', error: 'amount_too_big' };
+  }
+  return { ok: true, value: { name, icon: icon as string, color: color as string, need: need as Need | null, limit } };
 }
 
 /** The browser makes a photo much smaller than this (src/lib/photo.ts). */

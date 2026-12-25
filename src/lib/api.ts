@@ -46,7 +46,7 @@ export async function api<T = void>(path: string, options: Options = {}): Promis
   }
 
   // Everything else needs the server, and comes after the changes made before it.
-  if (/^\/(wallets|categories|me|auth\/logout)/.test(path)) await device.sendFirst();
+  if (/^\/(wallets|categories|repeats|me|auth\/logout)/.test(path)) await device.sendFirst();
   const data = await ask<T>(path, options);
   device.outdated();
   return data;

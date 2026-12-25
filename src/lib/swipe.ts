@@ -13,6 +13,8 @@ interface Options {
   /** The pages in their order */
   pages: string[];
   path: string;
+  /** On a page outside that order, like the settings: the page a finger moved to the right leads back to */
+  back?: string;
   /** The page beside this one that is already drawn */
   beside: Beside | null;
   /** Draws the page beside this one, or takes it away: at once, or when there is time between the frames */
@@ -77,7 +79,9 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
     const pull = (next?: string) => {
       const dock = document.querySelector<HTMLElement>('.dock');
       if (!dock) return;
-      const { pages, path } = latest.current;
+      const { pages, path, back } = latest.current;
+      // Outside the order the bar is away, and its capsule already waits at the page to go back to.
+      if (back) return;
       // The plus takes the third of the five places.
       const slot = (page: string) => pages.indexOf(page) + (pages.indexOf(page) > 1 ? 1 : 0);
       dock.toggleAttribute('data-pulled', Boolean(next));
@@ -85,7 +89,8 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
       else dock.style.removeProperty('--at');
     };
     const pageAt = (side: 1 | -1) => {
-      const { pages, path } = latest.current;
+      const { pages, path, back } = latest.current;
+      if (back) return side < 0 ? back : undefined;
       return pages[pages.indexOf(path) + side];
     };
 
@@ -106,7 +111,7 @@ export function useSwipe(main: RefObject<HTMLElement | null>, options: Options) 
       start = null;
       const touch = event.touches[0]!;
       // The edges of the screen belong to "back" of the phone.
-      if (event.touches.length > 1 || !phone.matches || !latest.current.pages.includes(latest.current.path)
+      if (event.touches.length > 1 || !phone.matches || !(latest.current.back || latest.current.pages.includes(latest.current.path))
         || touch.clientX < 24 || touch.clientX > window.innerWidth - 24 || target.closest(OWN)) return;
       start = { x: touch.clientX, y: touch.clientY, at: event.timeStamp, chart: Boolean(target.closest(CHARTS)) };
       moving = false;

@@ -1,12 +1,14 @@
 import type { Need } from '../../shared/categories';
-import { comparisonEnd, dayGridRange, daysBetween, periodRange, shiftPeriod } from '../../shared/dates';
+import { daysBetween } from '../../shared/dates';
+import { debtsOf } from '../../shared/debts';
+import { isUntouched, later, pageOf, readQuery, searchText, summaryRanges, sumsOf } from '../../shared/ledger';
 import { conversionFactor, convert } from '../../shared/money';
-import type { Copy, PeriodView, SeriesPoint, Summary, Totals, Transaction, TransactionPage, Transfer, Wallet } from '../../shared/types';
+import type { Copy, PeriodView, SeriesPoint, Summary, Totals, Transaction, TransactionPage, Wallet } from '../../shared/types';
 import type { WalletId } from '../../shared/wallets';
 
 /**
- * What the server would answer, counted on the device from the copy kept there. The rules are those of worker/summary.ts,
- * transactions.ts, transfers.ts and wallets.ts; e2e/api.spec.ts compares the two.
+ * What the server would answer, counted on the device from the copy kept there. The rules both sides share are in shared/ledger.ts and shared/debts.ts;
+ * the sums, which the server leaves to its database (worker/summary.ts, transactions.ts, wallets.ts), are added up here. e2e/api.spec.ts compares the two.
  */
 
 /** A record or a transfer that was added, changed or deleted, as it is sent to the server */
@@ -25,12 +27,6 @@ type Row = Kept | Moved;
 const PATH = /^\/(transactions|transfers)(?:\/([^/?]+))?$/;
 /** Only these can wait for the internet. Each names its record, so sending it twice does no harm. */
 export const canWait = (method: string, path: string) => method !== 'GET' && PATH.test(path);
-
-const later = (one: Row, two: Row) => {
-  const [a, b] = [one, two].map((row) => [row.date, row.createdAt, row.id] as const) as [readonly [string, number, string], readonly [string, number, string]];
-  const i = a.findIndex((part, at) => part !== b[at]);
-  return i < 0 ? 0 : a[i]! < b[i]! ? 1 : -1;
-};
 
 /** The copy with the changes in it. A change that is already there changes nothing. */
 export function withChanges(copy: Copy, changes: Change[]): Copy {
@@ -101,19 +97,22 @@ export function withChanges(copy: Copy, changes: Change[]): Copy {
   };
 }
 
+const revOf = (body: Record<string, unknown>, old: { rev: string } | undefined) => (body.rev as string | undefined) ?? old?.rev ?? '';
+
 function recordOf(body: Record<string, unknown>, id: string, old: Kept | undefined, wallets: Map<WalletId, Wallet>, main: string, at: number): Kept {
   const { type, amount: typed, categoryId, note, date, need } = body as unknown as Transaction;
   const wallet = (body.wallet as WalletId | null) ?? old?.wallet ?? 'cash';
   const purse = wallets.get(wallet);
   const card = purse && purse.currency !== main ? purse : null;
   const inCard = card !== null && body.currency === card.currency;
-  // The same sum as before keeps both its values: a new rate is no reason to change an old record.
-  const untouched = old && old.wallet === wallet && typed === (inCard ? old.walletAmount : old.amount);
+  const { amount, walletAmount } = old && isUntouched(old, { typed, wallet, currency: main, inCard }) ? old : sumsOf(typed, inCard ? card.rate : 1, card && (inCard ? 1 : 1 / card.rate));
+  // A page opened before there were names sends none.
+  const named = body.person === undefined || body.person === null ? old : { person: body.person as string, due: (body.due as string | null) ?? null };
   return {
     id, type, categoryId, note, date, wallet, currency: main,
-    amount: untouched ? old.amount : inCard ? convert(typed, card.rate, 1) : typed,
-    walletAmount: untouched ? old.walletAmount : !card ? null : inCard ? typed : convert(typed, 1 / card.rate, 1),
+    amount, walletAmount,
     need: type === 'expense' ? need ?? old?.need ?? null : null,
+    person: named?.person ?? '', due: named?.due ?? null, rev: revOf(body, old),
     createdAt: old?.createdAt ?? at,
   };
 }
@@ -128,6 +127,7 @@ function transferOf(body: Record<string, unknown>, id: string, old: Moved | unde
     amount: untouched ? old.amount : convert(amount, wallets.get(from)?.rate ?? 1, 1),
     from: { wallet: from, amount, currency },
     to: { wallet: to, amount: currency === receivedCurrency ? amount : received ?? amount, currency: receivedCurrency },
+    rev: revOf(body, old),
     createdAt: old?.createdAt ?? at,
   };
 }
@@ -140,7 +140,12 @@ export function answerFrom(copy: Copy, path: string): unknown {
   if (pathname === '/wallets') return { wallets: copy.wallets, transfers: copy.transfers.length > 0 };
   if (pathname === '/me/rates') return copy.rates ?? undefined;
   if (pathname === '/summary') return summaryOf(copy, query.view as PeriodView, query.period!, query.today!);
-  if (pathname === '/transactions') return pageOf(copy, query);
+  if (pathname === '/transactions') return listOf(copy, query);
+  if (pathname === '/repeats') return copy.repeats && { repeats: copy.repeats };
+  if (pathname === '/debts') {
+    const slugs = new Map(copy.categories.map(({ id, slug }) => [id, slug]));
+    return { debts: debtsOf(copy.records.map((row) => ({ ...row, slug: slugs.get(row.categoryId ?? '') ?? '', person: row.person ?? '', due: row.due ?? null }))) };
+  }
   return undefined;
 }
 
@@ -162,10 +167,7 @@ function sumBy<K>(rows: Kept[], keyOf: (row: Kept) => K) {
 function summaryOf(copy: Copy, view: PeriodView, period: string, today: string): Summary {
   const { records } = copy;
   const between = (from: string, to: string) => records.filter(({ date }) => date >= from && date <= to);
-  const current = periodRange(view, period);
-  const previous = periodRange(view, shiftPeriod(view, period, -1));
-  const comparison = comparisonEnd(view, period, today);
-  const grid = dayGridRange(view, period, today);
+  const { current, previous, comparison, grid } = summaryRanges(view, period, today);
   const now = between(current.from, current.to);
   const series = (rows: Kept[], from: string): SeriesPoint[] => {
     const slots = new Map<number, SeriesPoint>();
@@ -194,29 +196,23 @@ function summaryOf(copy: Copy, view: PeriodView, period: string, today: string):
   };
 }
 
-function pageOf(copy: Copy, query: Record<string, string>): TransactionPage {
+function listOf(copy: Copy, query: Record<string, string>): TransactionPage {
   const need = needOf(copy);
-  const search = query.q?.trim().slice(0, 100).toLowerCase();
-  const matching = new Set((query.matching ?? '').split(',').filter(Boolean));
+  const { limit, search, matching, plain } = readQuery(query);
   const found = copy.records.filter((row) => (!query.type || row.type === query.type)
     && (!query.from || row.date >= query.from) && (!query.to || row.date <= query.to)
     && (!query.category || (query.category === 'none' ? row.categoryId === null : row.categoryId === query.category))
     && (!query.need || need(row) === query.need)
     && (!query.wallet || (query.wallet === 'card' ? row.wallet !== 'cash' : row.wallet === query.wallet))
-    && (!search || row.note.toLowerCase().includes(search) || matching.has(row.categoryId ?? '')));
-  // Transfers have no type and no category to filter by.
-  const plain = !['type', 'from', 'to', 'category', 'need', 'wallet'].some((name) => query[name]);
+    && (!search || searchText(row.note, row.person ?? '').includes(search) || matching.includes(row.categoryId ?? '')));
   const moved = query.transfers && plain ? copy.transfers.filter(({ note }) => !search || query.transfers === 'all' || note.toLowerCase().includes(search)) : [];
   let rows: Row[] = moved.length ? [...found, ...moved].sort(later) : found;
   if (query.cursor) {
     const [date, createdAt, id] = query.cursor.split('|') as [string, string, string];
     rows = rows.filter((row) => later(row, { ...row, date, createdAt: Number(createdAt), id }) > 0);
   }
-  const limit = Math.min(Math.max(Math.trunc(Number(query.limit)) || 40, 1), 100);
-  const last = rows.length > limit ? rows[limit - 1] : undefined;
   return {
-    items: rows.slice(0, limit).map(({ createdAt: _, ...item }) => item as Transaction | Transfer),
-    nextCursor: last ? `${last.date}|${last.createdAt}|${last.id}` : null,
+    ...pageOf(rows, limit) as Pick<TransactionPage, 'items' | 'nextCursor'>,
     total: query.cursor ? null : { count: found.length, amount: found.reduce((sum, { amount }) => sum + amount, 0) },
     wallets: query.cursor ? null : sumBy(found, ({ wallet }) => wallet).map(([id, amount]) => ({ id, amount })).sort((a, b) => b.amount - a.amount),
   };

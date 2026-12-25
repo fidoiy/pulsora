@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
-import { comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
+import { isDate, isPeriod } from '../shared/dates';
+import { summaryRanges } from '../shared/ledger';
 import type { Need } from '../shared/categories';
 import type { SeriesPoint, Summary, Totals } from '../shared/types';
 import type { AppEnv } from './env';
@@ -17,10 +18,7 @@ summary.get('/', async (c) => {
 
   const { user } = c.var;
   const db = c.env.DB;
-  const current = periodRange(view, period);
-  const previous = periodRange(view, shiftPeriod(view, period, -1));
-  const comparison = comparisonEnd(view, period, today);
-  const grid = dayGridRange(view, period, today);
+  const { current, previous, comparison, grid } = summaryRanges(view, period, today);
   // `from` is a checked date, so it is safe inside the query.
   const slot = (from: string) => view === 'month' ? 'CAST(substr(date, 9, 2) AS INTEGER)'
     : view === 'year' ? 'CAST(substr(date, 6, 2) AS INTEGER)'

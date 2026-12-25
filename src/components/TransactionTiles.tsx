@@ -75,11 +75,7 @@ function useSlide(items: (Transaction | Transfer)[]) {
 }
 
 /** Records as tiles: the category, the amount in colour, then the day and the description. */
-export function TransactionTiles({ items, month }: {
-  items: (Transaction | Transfer)[];
-  /** The income of one month: its records, expenses too, then show how large they are next to it. */
-  month?: { period: string; income: number };
-}) {
+export function TransactionTiles({ items }: { items: (Transaction | Transfer)[] }) {
   const { t } = useI18n();
   const format = useFormat();
   const record = useRecord();
@@ -89,8 +85,6 @@ export function TransactionTiles({ items, month }: {
       {items.map((item) => {
         const { color, debt, icon, name, day, paid, paidLabel, sign, fresh, show } = record(item);
         const amount = sign + format.number(item.amount);
-        const share = item.type !== 'transfer' && month?.income && item.date.startsWith(month.period) ? item.amount / month.income : 0;
-        const percent = format.percent(share);
         return (
           <li key={item.id}>
             <button type="button" className="record" data-color={color} data-debt={debt} data-fresh={fresh} style={{ '--length': amount.length } as object} onClick={show}>
@@ -98,12 +92,7 @@ export function TransactionTiles({ items, month }: {
               {icon}
               <span className="record__name">{name}</span>
               <span className="record__amount" data-type={item.type}><Amount text={amount} /> <span>{format.unit}</span></span>
-              {share > 0 && (
-                <span className="record__share" title={t('overview.shareIncome')}>
-                  {percent}<span className="sr-only"> {t('overview.shareIncome')}</span>
-                </span>
-              )}
-              <span className="record__note">{day}{paid && <> · <span className="sr-only">{paidLabel} </span>{paid}</>}{item.note && ` · ${item.note}`}</span>
+              <span className="record__note">{day}{paid && <> · <span className="sr-only">{paidLabel} </span>{paid}</>}{item.type !== 'transfer' && item.person && ` · ${item.person}`}{item.note && ` · ${item.note}`}</span>
             </button>
           </li>
         );

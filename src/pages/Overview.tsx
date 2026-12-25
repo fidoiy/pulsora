@@ -1,12 +1,14 @@
-import { ArrowLeftRight, Eye, EyeOff, PencilLine, Plus, Search, X } from 'lucide-react';
+import { ArrowLeftRight, Eye, EyeOff, Pencil, Plus, Search, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'wouter';
 import { periodOf } from '../../shared/dates';
 import { CURRENCIES } from '../../shared/money';
+import { PLANS } from '../../shared/pages';
 import type { Summary } from '../../shared/types';
 import { Cover, Fold } from '../components/Cover';
 import { CategoryIcon, ExpenseIcon, IncomeIcon } from '../components/icons';
 import { useEditor } from '../components/Layout';
+import { Reminders } from '../components/Plans';
 import { TransactionTiles } from '../components/TransactionTiles';
 import { WalletEditor, WalletRow, type WalletTarget } from '../components/Wallets';
 import { Amount, Button, Count, LoadError, Skeleton, Words } from '../components/ui';
@@ -37,7 +39,7 @@ function useHidden() {
 }
 
 /** The latest records, or those a search finds: by a word, or by a category with one press. */
-function Latest({ month }: { month: { period: string; income: number } }) {
+function Latest() {
   const { t, categoryName, error: errorText } = useI18n();
   const { version, categories, wallets } = useData();
   const [open, setOpen] = useState(false);
@@ -85,7 +87,7 @@ function Latest({ month }: { month: { period: string; income: number } }) {
       )}
       {page ? (
         <div data-stale={first.loading && search ? true : undefined}>
-          {items.length ? <TransactionTiles items={items} month={month} /> : <p className="empty-line">{t('overview.notFound')}</p>}
+          {items.length ? <TransactionTiles items={items} /> : <p className="empty-line">{t('overview.notFound')}</p>}
           {more.error && <p className="form-error" role="alert">{errorText(more.error)}</p>}
           {cursor && <Button variant="line" busy={more.busy} busyLabel={`${t('common.loading')}…`} onClick={more.load}>{t('history.more')}</Button>}
         </div>
@@ -148,7 +150,7 @@ export function Overview() {
       <section className="balance">
         <div className="balance__name">
           <h2>{t('overview.balance')}</h2>
-          <button type="button" className="balance__edit" aria-label={t('wallet.edit')} onClick={() => setWallet('total')}><PencilLine size={16} aria-hidden="true" /></button>
+          <button type="button" className="balance__edit" aria-label={t('wallet.edit')} onClick={() => setWallet('total')}><Pencil size={16} aria-hidden="true" /></button>
         </div>
         <p className="balance__value" data-hidden={hidden || undefined} style={{ '--length': length } as object}>
           <Cover hidden={hidden}>{value}</Cover>
@@ -180,6 +182,8 @@ export function Overview() {
       <WalletRow wallets={purses} hidden={hidden} onOpen={setWallet} />
       {wallet && <WalletEditor wallets={purses} target={wallet} onClose={() => setWallet(null)} />}
 
+      {PLANS && <Reminders summary={data} />}
+
       {noRecords && !wallets.data!.transfers ? (
         <section className="card welcome">
           <h2><Words text={t('overview.welcome')} /></h2>
@@ -190,7 +194,7 @@ export function Overview() {
           </div>
         </section>
       ) : (
-        <Latest month={{ period: data.period, income: data.current.income }} />
+        <Latest />
       )}
     </div>
   );

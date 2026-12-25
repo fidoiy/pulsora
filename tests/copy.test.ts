@@ -4,9 +4,9 @@ import { answerFrom, canWait, mended, withChanges, type Change } from '../src/li
 
 const wallet = (id: string, more: Partial<Wallet> = {}) => ({ id, kind: id.split('-')[0], name: '', balance: 0, own: 0, rate: 1, currency: 'UZS', count: 0, usedAt: 0, date: null, ...more }) as Wallet;
 const record = (id: string, more: object = {}) => ({
-  id, type: 'expense', amount: 100, currency: 'UZS', categoryId: 'food', note: '', date: '2026-12-10', wallet: 'cash', walletAmount: null, need: null, createdAt: 10, ...more,
+  id, type: 'expense', amount: 100, currency: 'UZS', categoryId: 'food', note: '', date: '2026-12-10', wallet: 'cash', walletAmount: null, need: null, person: '', due: null, rev: '', createdAt: 10, ...more,
 }) as Copy['records'][number];
-const category = (id: string, more: object = {}) => ({ id, type: 'expense', slug: null, name: id, icon: 'dots', color: 'blue', need: 'need', count: 0, ...more }) as Copy['categories'][number];
+const category = (id: string, more: object = {}) => ({ id, type: 'expense', slug: null, name: id, icon: 'dots', color: 'blue', need: 'need', count: 0, limit: null, ...more }) as Copy['categories'][number];
 const copy = (more: Partial<Copy> = {}): Copy => ({
   user: { id: 'u', email: '', name: 'A', lastName: '', photo: '', currency: 'UZS', locale: 'en', admin: 0, verified: 1, locked: 0 },
   records: [], transfers: [], categories: [category('food'), category('fun', { need: 'want' }), category('salary', { type: 'income', need: null })],
@@ -48,6 +48,20 @@ describe('changes made without the internet', () => {
     const gone = withChanges(start, [{ method: 'DELETE', path: '/transactions/a', at: 30 }]);
     expect(gone.records).toEqual([]);
     expect(purse(gone, 'cash').own).toBe(1100);
+  });
+  it('every change gives the record a new version, so the next one is made on top of it', () => {
+    const start = copy({ records: [record('a', { rev: 'one' })] });
+    const put = (rev?: string): Change => ({ method: 'PUT', path: '/transactions/a', body: body('a', { rev }), at: 30 });
+    expect(withChanges(start, [put('two')]).records[0]!.rev).toBe('two');
+    expect(withChanges(start, [put('two'), put('three')]).records[0]!.rev).toBe('three');
+    // A page opened before there were versions sends none.
+    expect(withChanges(start, [put()]).records[0]!.rev).toBe('one');
+  });
+  it('a debt keeps its name and day when an old page sends none', () => {
+    const start = copy({ records: [record('a', { person: 'Ali', due: '2026-12-30' })] });
+    const put = (more: object): Change => ({ method: 'PUT', path: '/transactions/a', body: body('a', more), at: 30 });
+    expect(withChanges(start, [put({})]).records[0]).toMatchObject({ person: 'Ali', due: '2026-12-30' });
+    expect(withChanges(start, [put({ person: 'Vali', due: null })]).records[0]).toMatchObject({ person: 'Vali', due: null });
   });
   it('a change of a record that is gone is left out', () => {
     const next = withChanges(copy(), [{ method: 'PUT', path: '/transactions/no', body: body('no'), at: 1 }, { method: 'PUT', path: '/transfers/no', body: {}, at: 1 }, { method: 'DELETE', path: '/transfers/no', at: 1 }]);
@@ -93,6 +107,9 @@ describe('answers from the copy', () => {
     expect(answerFrom(state, '/me/rates')).toBe(state.rates);
     expect(answerFrom(copy({ rates: null }), '/me/rates')).toBeUndefined();
     expect(answerFrom(state, '/admin')).toBeUndefined();
+    // A copy made before there were any does not know them.
+    expect(answerFrom(state, '/repeats')).toBeUndefined();
+    expect(answerFrom(copy({ repeats: [] }), '/repeats')).toEqual({ repeats: [] });
   });
   it('filters like the server', () => {
     expect(ids('type=expense')).toEqual(['d', 'c', 'b']);

@@ -94,6 +94,10 @@ describe('the fraction of a sum', () => {
     }
   });
 
+  it('is not dimmed further in the coloured sums of the month', () => {
+    expect(rules.find((rule) => rule.selector === ':root .balance__month .cover__in')?.declarations[0]?.slice(0, 2)).toEqual(['--cents', 'inherit']);
+  });
+
   it('is never caught by a rule for the small text around a sum', () => {
     expect(rules.map((rule) => rule.selector).filter((selector) => /\.(wallet-picker|total__wallets) small(?!:not\(\.cents\)|\[)/.test(selector))).toEqual([]);
   });

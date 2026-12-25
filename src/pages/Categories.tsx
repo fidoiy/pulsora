@@ -1,4 +1,4 @@
-import { PencilLine, Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import type { Category, TransactionType } from '../../shared/types';
 import { CategoryEditor } from '../components/CategoryEditor';
@@ -35,7 +35,7 @@ export function Categories() {
                     <span className="row__title">{categoryName(category)}</span>
                     <span className="row__sub">{plural('history.records', category.count)}{category.need && ` · ${t(`needs.${category.need}`)}`}</span>
                   </span>
-                  <PencilLine size={16} aria-hidden="true" className="row__edit" />
+                  <Pencil size={16} aria-hidden="true" className="row__edit" />
                   <span className="sr-only">{t('common.edit')}</span>
                 </button>
               </li>

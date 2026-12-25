@@ -1,4 +1,5 @@
 import type { Need } from './categories';
+import type { Every } from './repeats';
 import type { WalletId, WalletKind } from './wallets';
 
 export type TransactionType = 'income' | 'expense';
@@ -61,6 +62,8 @@ export interface Category {
   /** Null for income, and for expenses not sorted yet */
   need: Need | null;
   count: number;
+  /** How much it may take in a month, in the currency of the person; null: as much as it does */
+  limit: number | null;
 }
 
 export interface Transaction {
@@ -76,6 +79,20 @@ export interface Transaction {
   walletAmount: number | null;
   /** Chosen by hand for this expense; null follows its category */
   need: Need | null;
+  /** With whom, when it is a debt; empty when not said */
+  person: string;
+  /** The day a debt is to be given back */
+  due: string | null;
+  /** The version of this record: a random id that comes with every change */
+  rev: string;
+}
+
+/** A record that comes again. It is offered on its day, and written only when the person confirms. */
+export interface Repeat extends Pick<Transaction, 'id' | 'type' | 'amount' | 'currency' | 'categoryId' | 'note' | 'wallet' | 'need'> {
+  every: Every;
+  /** The day of the month it belongs to, also when `next` is in a shorter month */
+  day: number;
+  next: string;
 }
 
 /** One end of a transfer, in the currency of its wallet. The wallet is null once its card was removed. */
@@ -96,6 +113,7 @@ export interface Transfer {
   date: string;
   from: TransferSide;
   to: TransferSide;
+  rev: string;
 }
 
 /** Cash or a card. Cash always comes first. */
@@ -143,6 +161,8 @@ export interface Copy {
   /** The days chosen by hand for money that came in, and when they were chosen: only later income moves them */
   dates: { id: string; date: string | null; setAt: number }[];
   rates: Rates | null;
+  /** Missing in a copy made before there were any */
+  repeats?: Repeat[];
 }
 
 export interface Totals {

@@ -121,7 +121,7 @@ export async function isKept() {
 }
 export const hasCopy = () => copied;
 export const waiting = () => count;
-export const canAnswer = (path: string) => copied && /^\/(summary|transactions|categories|wallets|me\/rates)(\?|$)/.test(path);
+export const canAnswer = (path: string) => copied && /^\/(summary|transactions|categories|wallets|repeats|debts|me\/rates)(\?|$)/.test(path);
 
 /** The answer of the device, with the changes that wait, or undefined when it has none */
 export async function answer(path: string): Promise<unknown> {
@@ -257,6 +257,8 @@ async function deliver(change: Change, key: number): Promise<boolean> {
       try {
         const copy = await ask<Copy>('/copy');
         await use('readwrite', (kept) => void kept.put(copy, 'copy'));
+        // Changed on another device since: only its owner can say which of the two is right.
+        if (errorCode(error) === 'record_changed') throw error;
         const better = mended(change, copy);
         if (!better) throw error;
         await post(better);
@@ -264,7 +266,8 @@ async function deliver(change: Change, key: number): Promise<boolean> {
       } catch (again) {
         if (passes(again)) return false;
         // Only a deletion has no body: there is nothing to enter again.
-        if (change.body) refused = [...refused, change];
+        // Of several changes of one record only the last one matters.
+        if (change.body) refused = [...refused.filter((one) => one.method === 'POST' || one.path !== change.path), change];
         await use('readwrite', (kept, queue) => {
           kept.put(refused, 'refused');
           queue.delete(key);

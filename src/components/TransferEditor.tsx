@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calendar, NotebookText, PencilLine } from 'lucide-react';
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Calendar, NotebookText, Pencil } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { latestToday } from '../../shared/dates';
 import { amountToInput, convert, currencyDecimals, currencyWord, groupAmountInput, parseAmount } from '../../shared/money';
@@ -43,6 +43,7 @@ function Form({ existing, start, onClose }: { existing?: Transfer; start: Wallet
   const [error, setError] = useState<{ code: string; field?: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [newId] = useState(() => crypto.randomUUID());
+  const [rev] = useState(() => crypto.randomUUID());
   const fieldError = (field: string) => (error?.field === field ? errorText(error.code) : null);
 
   function pickFrom(id: WalletId) {
@@ -65,7 +66,7 @@ function Form({ existing, start, onClose }: { existing?: Transfer; start: Wallet
     setError(null);
     try {
       const { transfer } = await api<{ transfer: { id: string } }>(existing ? `/transfers/${existing.id}` : '/transfers', {
-        method: existing ? 'PUT' : 'POST', body: { ...checked.value, currency, receivedCurrency: into, id: existing ? undefined : newId },
+        method: existing ? 'PUT' : 'POST', body: { ...checked.value, currency, receivedCurrency: into, id: existing ? undefined : newId, rev, seen: existing?.rev },
       });
       changed();
       notify(t(existing ? 'editor.updated' : 'transfer.added'), transfer.id);
@@ -74,7 +75,7 @@ function Form({ existing, start, onClose }: { existing?: Transfer; start: Wallet
       const code = errorCode(reason);
       setError({ code, field: reason instanceof ApiError ? reason.field : undefined });
       setBusy(false);
-      if (['not_found', 'wallet_not_found', 'currency_changed'].includes(code)) changed();
+      if (['not_found', 'wallet_not_found', 'currency_changed', 'record_changed'].includes(code)) changed();
     }
   }
 
@@ -171,7 +172,7 @@ function Saved({ transfer, onClose }: { transfer: Transfer; onClose: () => void 
       <TrashButton label={t('common.delete')} onClick={() => setConfirming(true)} />
       {/* Without one of its cards there is nothing to change it to. */}
       {transfer.from.wallet && transfer.to.wallet && (
-        <button type="button" className="round-btn" aria-label={t('common.edit')} onClick={() => setReading(false)}><PencilLine size={20} aria-hidden="true" /></button>
+        <button type="button" className="round-btn" aria-label={t('common.edit')} onClick={() => setReading(false)}><Pencil size={20} aria-hidden="true" /></button>
       )}
     </>}>
       {reading ? <>

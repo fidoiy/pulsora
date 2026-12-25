@@ -1,25 +1,26 @@
 import { Hono, type Context } from 'hono';
 import { NEEDS } from '../shared/categories';
 import { isDate, latestToday } from '../shared/dates';
+import { isUntouched, later, pageOf, readQuery, searchText, sumsOf } from '../shared/ledger';
 import type { Transaction, TransactionPage, Transfer } from '../shared/types';
-import { convert, MAX_AMOUNT } from '../shared/money';
+import { MAX_AMOUNT } from '../shared/money';
 import { checkTransaction, isType } from '../shared/validation';
 import { isWallet, type WalletId } from '../shared/wallets';
 import type { AppEnv } from './env';
-import { fail, isId, readBody } from './http';
+import { fail, isCurrent, isId, isStale, readBody, versionsOf } from './http';
 import { listTransfers } from './transfers';
 import { cardCurrency, factorBetween } from './wallets';
 
 /** How much an expense is needed: as chosen for it by hand, or as its category says */
 export const NEED = 'COALESCE(transactions.need, (SELECT categories.need FROM categories WHERE categories.id = transactions.category_id))';
 
-export const COLUMNS = 'id, type, amount, currency, category_id AS categoryId, note, date, wallet, wallet_amount AS walletAmount, need';
-const PAGE = 40;
+export const COLUMNS = 'id, type, amount, currency, category_id AS categoryId, note, date, wallet, wallet_amount AS walletAmount, need, person, due, rev';
 
 export const transactions = new Hono<AppEnv>();
 
 transactions.get('/', async (c) => {
   const query = c.req.query();
+  const { limit, search, matching, plain } = readQuery(query);
   const { user } = c.var;
   const where = ['user_id = ?', 'currency = ?'];
   const values: (string | number)[] = [user.id, user.currency];
@@ -49,13 +50,12 @@ transactions.get('/', async (c) => {
     if (!isWallet(query.wallet)) return fail(c, 400, 'invalid_request');
     add('wallet = ?', query.wallet);
   }
-  const search = query.q?.trim().slice(0, 100);
   if (search) {
     // Category names are translated in the browser, so it sends the ids of those that match the search.
     add(
       '(instr(note_search, ?) > 0 OR category_id IN (SELECT value FROM json_each(?)))',
-      search.toLowerCase(),
-      JSON.stringify((query.matching ?? '').split(',').filter(Boolean).slice(0, 200)),
+      search,
+      JSON.stringify(matching),
     );
   }
   const filter = [...where];
@@ -68,16 +68,14 @@ transactions.get('/', async (c) => {
     cursor = [date, Number(createdAt), id];
     add('(date, created_at, id) < (?, ?, ?)', date, Number(createdAt), id);
   }
-  const limit = Math.min(Math.max(Math.trunc(Number(query.limit)) || PAGE, 1), 100);
   const list = c.env.DB.prepare(
-    `SELECT ${COLUMNS}, created_at FROM transactions WHERE ${where.join(' AND ')}
+    `SELECT ${COLUMNS}, created_at AS createdAt FROM transactions WHERE ${where.join(' AND ')}
      ORDER BY date DESC, created_at DESC, id DESC LIMIT ?`,
   ).bind(...values, limit + 1);
 
-  type Row = (Transaction | Transfer) & { created_at: number };
+  type Row = (Transaction | Transfer) & { createdAt: number };
   // `transfers=1` adds them to the list, never to the totals; with `all` a search does not leave any out. They have no type and no category to filter by.
-  const plain = !['type', 'from', 'to', 'category', 'need', 'wallet'].some((name) => query[name]);
-  const moved = query.transfers && plain ? listTransfers(c.env.DB, user.id, search && query.transfers !== 'all' ? search.toLowerCase() : null, cursor, limit + 1) : [];
+  const moved = query.transfers && plain ? listTransfers(c.env.DB, user.id, query.transfers !== 'all' ? search : null, cursor, limit + 1) : [];
   let rows: Row[];
   let total: TransactionPage['total'] = null;
   let wallets: TransactionPage['wallets'] = null;
@@ -95,22 +93,8 @@ transactions.get('/', async (c) => {
     wallets = parts.map(({ id, amount }) => ({ id, amount }));
   }
   const others = await moved;
-  if (others.length) {
-    const place = (row: Row) => [row.date, row.created_at, row.id] as const;
-    rows = [...rows, ...others].sort((one, two) => {
-      const [a, b] = [place(one), place(two)];
-      const i = a.findIndex((part, at) => part !== b[at]);
-      return i < 0 ? 0 : a[i]! < b[i]! ? 1 : -1;
-    });
-  }
-  const last = rows.length > limit ? rows[limit - 1] : undefined;
-  const response: TransactionPage = {
-    items: rows.slice(0, limit).map(({ created_at: _, ...item }) => item as Transaction | Transfer),
-    nextCursor: last ? `${last.date}|${last.created_at}|${last.id}` : null,
-    total,
-    wallets,
-  };
-  return c.json(response);
+  if (others.length) rows = [...rows, ...others].sort(later);
+  return c.json({ ...pageOf(rows, limit) as Pick<TransactionPage, 'items' | 'nextCursor'>, total, wallets } satisfies TransactionPage);
 });
 
 /** A record may only use a category of the same person and of the same type. */
@@ -139,8 +123,7 @@ async function sums(c: Context<AppEnv>, typed: number, currency: unknown, card: 
   if (typedIn !== main && typedIn !== card) return fail(c, 409, 'currency_changed');
   const [toMain, toCard] = await Promise.all([factorBetween(c.env.DB, typedIn, main), card ? factorBetween(c.env.DB, typedIn, card) : 1]);
   if (toMain === null || toCard === null) return fail(c, 503, 'rates_unavailable');
-  const amount = convert(typed, toMain, 1);
-  const walletAmount = card ? convert(typed, toCard, 1) : null;
+  const { amount, walletAmount } = sumsOf(typed, toMain, card ? toCard : null);
   if (amount > MAX_AMOUNT || (walletAmount ?? 0) > MAX_AMOUNT) return fail(c, 400, 'amount_too_big', 'amount');
   return { amount, walletAmount, typedIn };
 }
@@ -150,22 +133,24 @@ transactions.post('/', async (c) => {
   const body = await readBody(c);
   const checked = checkTransaction(body, latestToday(Date.now()));
   if (!checked.ok) return fail(c, 400, checked.error, checked.field);
-  const { type, categoryId, note, date, wallet, need } = checked.value;
+  const { type, categoryId, note, date, wallet, need, due } = checked.value;
+  const person = checked.value.person ?? '';
   const card = await cardCurrency(c.env.DB, c.var.user.id, wallet ?? 'cash');
   const sum = await sums(c, checked.value.amount, body.currency, card);
   if (sum instanceof Response) return sum;
   const now = Date.now();
   const transaction = await c.env.DB.prepare(
-    `INSERT INTO transactions (id, user_id, type, amount, currency, category_id, note, date, created_at, updated_at, origin_amount, origin_currency, note_search, wallet, wallet_amount, need)
-     SELECT ?4, ?2, ?3, ?5, ?6, ?1, ?7, ?8, ?9, ?9, ?12, ?13, ?10, ?11, ?14, ?16
+    `INSERT INTO transactions (id, user_id, type, amount, currency, category_id, note, date, created_at, updated_at, origin_amount, origin_currency, note_search, wallet, wallet_amount, need, person, due, rev)
+     SELECT ?4, ?2, ?3, ?5, ?6, ?1, ?7, ?8, ?9, ?9, ?12, ?13, ?10, ?11, ?14, ?16, ?17, ?18, ?19
      WHERE ${CATEGORY_IS_VALID} AND ${walletIsValid('?11')} AND ${cardIsSame('?11', '?15')} AND EXISTS (SELECT 1 FROM users WHERE id = ?2 AND currency = ?6)
      ON CONFLICT (id) DO UPDATE SET type = excluded.type, amount = excluded.amount, currency = excluded.currency, category_id = excluded.category_id,
        note = excluded.note, date = excluded.date, updated_at = excluded.updated_at, origin_amount = excluded.origin_amount,
-       origin_currency = excluded.origin_currency, note_search = excluded.note_search, wallet = excluded.wallet, wallet_amount = excluded.wallet_amount, need = excluded.need
+       origin_currency = excluded.origin_currency, note_search = excluded.note_search, wallet = excluded.wallet, wallet_amount = excluded.wallet_amount, need = excluded.need,
+       person = excluded.person, due = excluded.due, rev = excluded.rev
      WHERE user_id = excluded.user_id
      RETURNING ${COLUMNS}`,
   )
-    .bind(categoryId, c.var.user.id, type, isId(body.id) ? body.id : crypto.randomUUID(), sum.amount, c.var.user.currency, note, date, now, note.toLowerCase(), wallet ?? 'cash', checked.value.amount, sum.typedIn, sum.walletAmount, card, need)
+    .bind(categoryId, c.var.user.id, type, isId(body.id) ? body.id : crypto.randomUUID(), sum.amount, c.var.user.currency, note, date, now, searchText(note, person), wallet ?? 'cash', checked.value.amount, sum.typedIn, sum.walletAmount, card, need, person, due, versionsOf(body).rev ?? '')
     .first<Transaction>();
   if (transaction) return c.json({ transaction }, 201);
   const user = await c.env.DB.prepare('SELECT currency FROM users WHERE id = ?').bind(c.var.user.id).first<{ currency: string }>();
@@ -178,29 +163,36 @@ transactions.put('/:id', async (c) => {
   if (!checked.ok) return fail(c, 400, checked.error, checked.field);
   const { type, amount: typed, categoryId, note, date, wallet, need } = checked.value;
   const id = c.req.param('id');
-  const old = await c.env.DB.prepare('SELECT amount, currency, wallet, wallet_amount AS walletAmount FROM transactions WHERE id = ? AND user_id = ?')
-    .bind(id, c.var.user.id).first<Pick<Transaction, 'amount' | 'currency' | 'wallet' | 'walletAmount'>>();
+  const find = () => c.env.DB.prepare('SELECT amount, currency, wallet, wallet_amount AS walletAmount, person, due, rev FROM transactions WHERE id = ? AND user_id = ?')
+    .bind(id, c.var.user.id).first<Pick<Transaction, 'amount' | 'currency' | 'wallet' | 'walletAmount' | 'person' | 'due' | 'rev'>>();
+  const old = await find();
   if (!old) return fail(c, 404, 'not_found');
+  if (isStale(old.rev, body)) return fail(c, 409, 'record_changed');
+  const { seen, rev } = versionsOf(body);
+  const { person, due } = checked.value.person === null ? old : { person: checked.value.person, due: checked.value.due };
   const place = wallet ?? old.wallet;
   const card = await cardCurrency(c.env.DB, c.var.user.id, place);
   const sum = await sums(c, typed, body.currency, card);
   if (sum instanceof Response) return sum;
-  // The same sum as before keeps both its values: a new rate is no reason to change an old record.
-  const untouched = place === old.wallet && old.currency === c.var.user.currency && typed === (card && sum.typedIn === card ? old.walletAmount : old.amount);
+  const untouched = isUntouched(old, { typed, wallet: place, currency: c.var.user.currency, inCard: card !== null && sum.typedIn === card });
   const { amount, walletAmount } = untouched ? old : sum;
   // Two sums in the currency of the card may be the same one in that of the person, so there an equal `amount` does not mean that nothing new was typed.
   const keepsOrigin = untouched || sum.typedIn === c.var.user.currency;
   const transaction = await c.env.DB.prepare(
-    `UPDATE transactions SET type = ?3, amount = ?5, category_id = ?1, note = ?6, date = ?7, updated_at = ?8, note_search = ?9, wallet = ?11, wallet_amount = ?12,
+    `UPDATE transactions SET type = ?3, amount = ?5, category_id = ?1, note = ?6, date = ?7, updated_at = ?8, note_search = ?9, wallet = ?11, wallet_amount = ?12, person = ?18, due = ?19, rev = COALESCE(?20, rev),
        need = CASE ?3 WHEN 'expense' THEN COALESCE(?16, need) END,
        origin_amount = CASE WHEN ?17 AND amount = ?5 THEN origin_amount ELSE ?13 END,
        origin_currency = CASE WHEN ?17 AND amount = ?5 THEN origin_currency ELSE ?14 END
-     WHERE id = ?4 AND user_id = ?2 AND currency = ?10 AND ${CATEGORY_IS_VALID} AND ${walletIsValid('?11')} AND ${cardIsSame('?11', '?15')}
+     WHERE id = ?4 AND user_id = ?2 AND currency = ?10 AND ${CATEGORY_IS_VALID} AND ${walletIsValid('?11')} AND ${cardIsSame('?11', '?15')} AND ${isCurrent('?21', '?20')}
      RETURNING ${COLUMNS}`,
   )
-    .bind(categoryId, c.var.user.id, type, id, amount, note, date, Date.now(), note.toLowerCase(), c.var.user.currency, place, walletAmount, typed, sum.typedIn, card, need, keepsOrigin ? 1 : 0)
+    .bind(categoryId, c.var.user.id, type, id, amount, note, date, Date.now(), searchText(note, person), c.var.user.currency, place, walletAmount, typed, sum.typedIn, card, need, keepsOrigin ? 1 : 0, person, due, rev, seen)
     .first<Transaction>();
   if (transaction) return c.json({ transaction });
+  // Another device may have been faster by a moment.
+  const now = await find();
+  if (!now) return fail(c, 404, 'not_found');
+  if (isStale(now.rev, body)) return fail(c, 409, 'record_changed');
   return refusal(c, wallet, old.currency);
 });
 

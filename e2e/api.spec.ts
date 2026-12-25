@@ -38,7 +38,7 @@ test('every private address refuses strangers', async ({ playwright }) => {
   for (const [method, path] of [
     ['GET', '/transactions'], ['POST', '/transactions'], ['PUT', '/transactions/x'], ['DELETE', '/transactions/x'],
     ['GET', '/categories'], ['POST', '/categories'], ['PUT', '/categories/x'], ['DELETE', '/categories/x'],
-    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['PUT', '/me/photo'], ['DELETE', '/me/photo'], ['GET', '/photos/x'], ['GET', '/me/rates'], ['GET', '/wallets'], ['GET', '/copy'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['POST', '/transfers'], ['PUT', '/transfers/x'], ['DELETE', '/transfers/x'], ['GET', '/admin'], ['POST', '/admin/people/x/recovery'], ['DELETE', '/admin/people/x'],
+    ['GET', `/summary?view=month&period=2026-12&today=${today}`], ['PATCH', '/me'], ['DELETE', '/me'], ['DELETE', '/me/data'], ['POST', '/me/password'], ['PUT', '/me/photo'], ['DELETE', '/me/photo'], ['GET', '/photos/x'], ['GET', '/me/rates'], ['GET', '/wallets'], ['GET', '/copy'], ['GET', '/debts'], ['GET', '/repeats'], ['PUT', '/repeats/x'], ['POST', '/repeats/x/next'], ['DELETE', '/repeats/x'], ['PUT', '/wallets/humo'], ['DELETE', '/wallets/humo'], ['POST', '/transfers'], ['PUT', '/transfers/x'], ['DELETE', '/transfers/x'], ['GET', '/admin'], ['POST', '/admin/people/x/recovery'], ['DELETE', '/admin/people/x'],
   ] as const) {
     expect((await stranger.call(method, path)).status, `${method} ${path}`).toBe(401);
   }
@@ -819,10 +819,15 @@ test('the device counts the same as the server, with changes made without the in
   const a = await client(playwright);
   const email = await a.register();
   const [food, salary] = [await a.category('expense', 'food'), await a.category('income', 'salary')];
+  const [lent, returned] = [await a.category('expense', 'debtLent'), await a.category('income', 'debtReturned')];
   const month = today.slice(0, 7);
   const last = `${Number(today.slice(0, 4)) - 1}-12-05`;
   expect((await a.call('PUT', '/wallets/visa', { balance: 50000, from: 0, currency: 'UZS', into: 'USD', name: 'Trips' })).status).toBe(204);
   expect((await a.call('PUT', '/wallets/humo', { balance: 700000, from: 0, currency: 'UZS' })).status).toBe(204);
+  for (const sent of [record({ amount: 90000, categoryId: lent.id, person: 'Ali', due: today }), record({ type: 'income', amount: 20000, categoryId: returned.id, person: 'ali' })]) {
+    expect((await a.call('POST', '/transactions', { ...sent, rev: crypto.randomUUID() })).status).toBe(201);
+  }
+  expect((await a.call('PUT', `/repeats/${crypto.randomUUID()}`, { ...record({ categoryId: food.id }), currency: 'UZS', every: 'month', next: today })).status).toBe(204);
   const ids = Array.from({ length: 8 }, () => crypto.randomUUID());
   for (const [index, change] of [
     { type: 'income', amount: 900000, categoryId: salary.id, date: `${month}-01`, note: 'Oylik MAOŞ' }, { amount: 12000, categoryId: food.id },
@@ -832,7 +837,7 @@ test('the device counts the same as the server, with changes made without the in
   expect((await a.call('POST', '/transfers', { ...move, id: ids[4] })).status).toBe(201);
 
   const paths = [
-    '/categories', '/wallets', '/me/rates', ...['month', 'year'].map((view) => `/summary?view=${view}&period=${today.slice(0, view === 'month' ? 7 : 4)}&today=${today}`),
+    '/categories', '/wallets', '/me/rates', '/debts', '/repeats', '/transactions?q=ali', ...['month', 'year'].map((view) => `/summary?view=${view}&period=${today.slice(0, view === 'month' ? 7 : 4)}&today=${today}`),
     `/summary?view=range&period=${last}_${today}&today=${today}`, '/transactions?limit=15&transfers=1', '/transactions?transfers=1&q=trip', '/transactions?transfers=all&q=maoş',
     `/transactions?type=expense&from=${month}-01&to=${today}`, '/transactions?wallet=card', '/transactions?category=none', '/transactions?need=want', `/transactions?q=zzz&matching=${food.id}`,
   ];
@@ -851,7 +856,7 @@ test('the device counts the same as the server, with changes made without the in
   const rest = `/transactions?limit=50&transfers=1&cursor=${encodeURIComponent(first.nextCursor)}`;
   const second = answerFrom(copy, rest) as typeof first;
   expect((await a.call('GET', rest)).body).toEqual(second);
-  expect(new Set([...first.items, ...second.items].map(({ id }) => id)).size).toBe(5);
+  expect(new Set([...first.items, ...second.items].map(({ id }) => id)).size).toBe(7);
 
   const changes: Omit<Change, 'at'>[] = [
     { method: 'POST', path: '/transactions', body: { ...record({ amount: 777, categoryId: food.id, wallet: 'visa', note: 'offline' }), currency: 'USD', id: ids[5] } },
@@ -870,6 +875,56 @@ test('the device counts the same as the server, with changes made without the in
   // Sent once more, as after a lost answer: nothing is counted twice, on either side.
   for (const { method, path, body } of changes) await a.call(method, path, body);
   await compare(withChanges(changed, waiting));
+});
+
+test('a change made on top of an older version is refused, and one sent again is not', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  await a.call('PUT', '/wallets/humo', { balance: 100, from: 0, currency: 'UZS' });
+  const [one, two, three] = Array.from({ length: 3 }, () => crypto.randomUUID());
+  const move = { from: 'cash', to: 'humo', amount: 5, received: null, currency: 'UZS', receivedCurrency: 'UZS', note: '', date: today };
+  for (const [path, body] of [['/transactions', record()], ['/transfers', move]] as const) {
+    const id = crypto.randomUUID();
+    expect((await a.call('POST', path, { ...body, id, rev: one })).status).toBe(201);
+    const put = (more: object) => a.call('PUT', `${path}/${id}`, { ...body, ...more });
+    expect((await put({ seen: one, rev: two, note: 'first' })).status).toBe(200);
+    expect((await put({ seen: one, rev: two, note: 'first' })).status).toBe(200);
+    expect(await put({ seen: one, rev: three, note: 'late' })).toMatchObject({ status: 409, body: { error: 'record_changed' } });
+    expect((await a.call('GET', '/transactions?transfers=1')).body.items.find((item: { id: string }) => item.id === id)).toMatchObject({ note: 'first', rev: two });
+    // A page opened before there were versions still works.
+    expect((await put({ note: 'old page' })).status).toBe(200);
+  }
+});
+
+test('a record that comes again waits for its day and moves on once', async ({ playwright }) => {
+  const [a, b] = await Promise.all([client(playwright), client(playwright)]);
+  await Promise.all([a.register(), b.register()]);
+  const id = crypto.randomUUID();
+  const body = { ...record({ note: 'Rent' }), currency: 'UZS', every: 'month', next: '2026-01-31' };
+  expect((await a.call('PUT', `/repeats/${id}`, body)).status).toBe(204);
+  expect((await b.call('PUT', `/repeats/${id}`, body)).status).toBe(404);
+  expect((await b.call('POST', `/repeats/${id}/next`, { from: '2026-01-31' })).status).toBe(404);
+  expect((await b.call('DELETE', `/repeats/${id}`)).status).toBe(404);
+  for (let i = 0; i < 2; i++) expect((await a.call('POST', `/repeats/${id}/next`, { from: '2026-01-31' })).status).toBe(204);
+  expect((await a.call('GET', '/repeats')).body.repeats).toMatchObject([{ id, next: '2026-02-28', day: 31, note: 'Rent' }]);
+  expect((await a.call('GET', '/transactions')).body.items).toEqual([]);
+  expect((await a.call('PUT', `/repeats/${id}`, { ...body, every: 'day' })).status).toBe(400);
+  expect((await a.call('DELETE', `/repeats/${id}`)).status).toBe(204);
+});
+
+test('a limit of a category is kept, and stays when the category is changed', async ({ playwright }) => {
+  const a = await client(playwright);
+  await a.register();
+  const food = await a.category('expense', 'food');
+  const put = (more: object) => a.call('PUT', `/categories/${food.id}`, { name: 'Food', icon: 'paw', color: 'teal', ...more });
+  const limit = async () => (await a.call('GET', '/categories')).body.categories.find((one: { id: string }) => one.id === food.id).limit;
+  expect(await limit()).toBeNull();
+  await put({ limit: 100000, currency: 'UZS' });
+  await put({});
+  expect(await limit()).toBe(100000);
+  expect((await put({ limit: 5, currency: 'USD' })).status).toBe(409);
+  await put({ limit: null });
+  expect(await limit()).toBeNull();
 });
 
 test('only a confirmed account gets a copy for its device', async ({ playwright }) => {

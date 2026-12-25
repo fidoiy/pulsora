@@ -15,7 +15,7 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 - One test: `npx vitest run -t "name"`, `npx playwright test e2e/api.spec.ts -g "name"`.
 - The end-to-end tests use their own port (8799), database and fixed exchange rates (`e2e/setup.sql`).
 - GitHub runs the types, the build and all tests on every push to `main` and every pull request (`.github/workflows/ci.yml`). It never publishes. Look at the result before `npm run deploy`: `gh run list`.
-- `npm run deploy` also applies migrations to the live database. Back it up first, outside the repository: `npx wrangler d1 export pulsora --remote --output ../backups/name.sql`.
+- `npm run deploy` also applies migrations to the live database. Back it up first: `powershell -ExecutionPolicy Bypass -File scripts/backup.ps1`. It writes into `../backups` and, each time it runs, deletes copies older than 30 days, as the privacy policy promises. With `-Install` it runs every day at 13:00; the owner wants that only on the computer at home, not on the one at work (2026-12-25). Never put a backup on GitHub: the repository is public.
 
 ## Rules of the product
 
@@ -37,13 +37,15 @@ Free personal finance web app. Live at https://pulsora.uz; the first address, ht
 - `categories.need` sorts expenses into must, need and want (`shared/categories.ts`); income has none. An expense may have its own, chosen by hand (`transactions.need`, null follows the category); always read it through `NEED` (`worker/transactions.ts`).
 - `date` is the day the person chose, as `YYYY-MM-DD`, without a time zone. Use `shared/dates.ts`.
 - A photo of a person is a row of `photos`: a square JPEG of 288 px made in the browser (`src/lib/photo.ts`), at most `PHOTO_BYTES`. `User.photo` is its random version and address; only its owner and the admin get it. `users.avatar` is not used any more.
+- Every change of a record or a transfer carries `rev`, a new random id, and `seen`, the one it was made on top of; when the stored one is neither, the answer is 409 `record_changed` (`worker/http.ts`). A change that waited offline is then put aside and shown to the person. A deletion always goes through.
+- Debts are records of the four debt categories with `person` and `due`; what is left is counted by `shared/debts.ts`, never stored. `repeats` are only offered on their day and written when the person confirms. A monthly limit is `categories.limit_amount`, in `limit_currency`. The page is `/plans`; what is due stands on Overview (`src/components/Plans.tsx`). All of it is hidden for now by the owner: `PLANS` in `shared/pages.ts`; before showing it again, name it in the privacy policy and in README.
 - Names go through `modernUzbek` (`shared/uzbek.ts`): old Uzbek letters become the new ones, foreign names stay.
 - SQLite lowers only Latin letters, so search uses `note_search`, lowered in JavaScript.
 - Return people only through `USER_COLUMNS` (`worker/security.ts`), so hashes never leave the server.
 - Errors are `fail(c, status, code, field?)`; every code has a text in `errors` in `src/i18n/en.ts`.
 - Migrations are numbered and never edited after they were applied. Back up a database before changing its data.
 - Every visible word lives in `src/i18n/en.ts`, and the same key in `ru.ts` and `uz.ts` (Uzbek in the new alphabet: ö, ğ, ş, ç). English is the default.
-- Without the internet a confirmed person goes on: `GET /api/copy` gives their device a copy of everything (`src/lib/device.ts`, IndexedDB), `src/lib/copy.ts` answers from it, and records and transfers wait in a queue. All else needs the server. A change in how the server counts sums, lists or wallets goes into `copy.ts` too; the test "the device counts the same as the server" compares them. Signing out deletes the copy. Requests go through `api()`, never `ask()`, which skips the copy.
+- Without the internet a confirmed person goes on: `GET /api/copy` gives their device a copy of everything (`src/lib/device.ts`, IndexedDB), `src/lib/copy.ts` answers from it, and records and transfers wait in a queue. All else needs the server. Rules both sides follow are written once, in `shared/ledger.ts` and `shared/debts.ts`; put new ones there. Only the adding up is done twice, so a change in it goes into `copy.ts` too; the test "the device counts the same as the server" compares them. Signing out deletes the copy. Requests go through `api()`, never `ask()`, which skips the copy.
 - Pages open without an account (`/`, `/register`, `/privacy`) get their title, description, canonical address and plain text from `vite.config.ts`; a new one also goes into `public/sitemap.xml` and `run_worker_first` in `wrangler.jsonc`. Every address of the app is listed in `shared/pages.ts`; any other one is answered with 404. Never add ratings or reviews that nobody wrote.
 - Run `npm test` from PowerShell: in Git Bash the small letter of the drive breaks Vitest.
 - The Content Security Policy (`public/_headers`) forbids inline scripts.

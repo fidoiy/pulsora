@@ -5,7 +5,7 @@ import type { Transfer } from '../shared/types';
 import { checkTransfer } from '../shared/validation';
 import type { WalletId } from '../shared/wallets';
 import type { AppEnv } from './env';
-import { fail, isId, readBody } from './http';
+import { fail, isCurrent, isId, isStale, readBody, versionsOf } from './http';
 import { factorBetween } from './wallets';
 
 export const transfers = new Hono<AppEnv>();
@@ -15,23 +15,23 @@ interface Side { wallet: WalletId | null; amount: number; origin: number; origin
 
 const side = (name: 'from' | 'to') => `${name}_wallet AS ${name}Wallet, ${name}_amount AS ${name}Amount, ${name}_origin_amount AS ${name}Origin, ${name}_origin_currency AS ${name}OriginCurrency,
   ${name}_wallet_amount AS ${name}Own, (SELECT wallets.currency FROM wallets WHERE wallets.user_id = transfers.user_id AND wallets.id = ${name}_wallet) AS ${name}Card`;
-const COLUMNS = `id, currency, note, date, created_at, ${side('from')}, ${side('to')}`;
+const COLUMNS = `id, currency, note, date, rev, created_at AS createdAt, ${side('from')}, ${side('to')}`;
 
-type Row = Pick<Transfer, 'id' | 'currency' | 'note' | 'date'> & { created_at: number } & Record<string, unknown>;
+type Row = Pick<Transfer, 'id' | 'currency' | 'note' | 'date' | 'rev'> & { createdAt: number } & Record<string, unknown>;
 
 const sideOf = (row: Row, name: 'from' | 'to') => ({
   wallet: row[`${name}Wallet`], amount: row[`${name}Amount`], origin: row[`${name}Origin`], originCurrency: row[`${name}OriginCurrency`], own: row[`${name}Own`], card: row[`${name}Card`],
 }) as Side;
 
 /** What the browser gets: each end in the currency of its wallet. A card that is gone has none, so there it is what was typed. */
-function shown(row: Row): Transfer & { created_at: number } {
+function shown(row: Row): Transfer & { createdAt: number } {
   const end = (name: 'from' | 'to') => {
     const { wallet, amount, origin, originCurrency, own, card } = sideOf(row, name);
     if (!wallet) return { wallet, amount: origin, currency: originCurrency };
     return own !== null && card ? { wallet, amount: own, currency: card } : { wallet, amount, currency: row.currency };
   };
-  const { id, currency, note, date, created_at } = row;
-  return { id, type: 'transfer', amount: row.fromAmount as number, currency, note, date, from: end('from'), to: end('to'), created_at };
+  const { id, currency, note, date, rev, createdAt } = row;
+  return { id, type: 'transfer', amount: row.fromAmount as number, currency, note, date, from: end('from'), to: end('to'), rev, createdAt };
 }
 
 /** The latest transfers for the list of records. `search` looks in the notes. */
@@ -53,6 +53,7 @@ async function save(c: Context<AppEnv>, body: Record<string, unknown>, id: strin
   const checked = checkTransfer(body, latestToday(Date.now()));
   if (!checked.ok) return fail(c, 400, checked.error, checked.field);
   const { from, to, amount, received, note, date } = checked.value;
+  const { seen, rev } = versionsOf(body);
   const { user } = c.var;
   const db = c.env.DB;
   const { results } = await db.prepare('SELECT id, currency FROM wallets WHERE user_id = ? AND id IN (?, ?)').bind(user.id, from, to).all<{ id: string; currency: string | null }>();
@@ -82,21 +83,23 @@ async function save(c: Context<AppEnv>, body: Record<string, unknown>, id: strin
   const present = (wallet: string, card: string) => `(${wallet} = 'cash' OR EXISTS (SELECT 1 FROM wallets WHERE user_id = ?2 AND id = ${wallet})) AND (SELECT currency FROM wallets WHERE user_id = ?2 AND id = ${wallet}) IS ${card}`;
   const saved = await db.prepare(
     `INSERT INTO transfers (id, user_id, currency, from_wallet, from_amount, from_origin_amount, from_origin_currency, from_wallet_amount,
-       to_wallet, to_amount, to_origin_amount, to_origin_currency, to_wallet_amount, note, note_search, date, created_at, updated_at)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17
+       to_wallet, to_amount, to_origin_amount, to_origin_currency, to_wallet_amount, note, note_search, date, created_at, updated_at, rev)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17, COALESCE(?21, '')
      WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2 AND currency = ?3) AND ${present('?4', '?18')} AND ${present('?9', '?19')}
-       AND (?20 = 0 OR EXISTS (SELECT 1 FROM transfers WHERE id = ?1 AND user_id = ?2))
+       AND (?20 = 0 OR EXISTS (SELECT 1 FROM transfers WHERE id = ?1 AND user_id = ?2 AND ${isCurrent('?22', '?21')}))
      ON CONFLICT (id) DO UPDATE SET currency = excluded.currency, from_wallet = excluded.from_wallet, from_amount = excluded.from_amount, from_origin_amount = excluded.from_origin_amount,
        from_origin_currency = excluded.from_origin_currency, from_wallet_amount = excluded.from_wallet_amount, to_wallet = excluded.to_wallet, to_amount = excluded.to_amount,
        to_origin_amount = excluded.to_origin_amount, to_origin_currency = excluded.to_origin_currency, to_wallet_amount = excluded.to_wallet_amount,
-       note = excluded.note, note_search = excluded.note_search, date = excluded.date, updated_at = excluded.updated_at
+       note = excluded.note, note_search = excluded.note_search, date = excluded.date, updated_at = excluded.updated_at, rev = COALESCE(?21, transfers.rev)
      WHERE user_id = excluded.user_id
      RETURNING id`,
   ).bind(id, user.id, user.currency, a.wallet, a.amount, a.origin, a.originCurrency, a.own, b.wallet, b.amount, b.origin, b.originCurrency, b.own,
-    note, note.toLowerCase(), date, Date.now(), a.card, b.card, change ? 1 : 0).first<{ id: string }>();
+    note, note.toLowerCase(), date, Date.now(), a.card, b.card, change ? 1 : 0, rev, seen).first<{ id: string }>();
   if (saved) return c.json({ transfer: saved }, old ? 200 : 201);
   // Deleted from another device at the same moment: a change must not bring it back.
-  return change && !(await find(c, id)) ? fail(c, 404, 'not_found') : fail(c, 409, 'currency_changed');
+  const now = change ? await find(c, id) : null;
+  if (change && !now) return fail(c, 404, 'not_found');
+  return fail(c, 409, now && isStale(now.rev, body) ? 'record_changed' : 'currency_changed');
 }
 
 /** The form names its transfer, so sending it again after a lost answer does not move the money twice. */
@@ -111,7 +114,9 @@ transfers.put('/:id', async (c) => {
   if (!old) return fail(c, 404, 'not_found');
   // One of its cards is gone: such a transfer can only be read or deleted.
   if (!old.fromWallet || !old.toWallet) return fail(c, 400, 'wallet_not_found');
-  return save(c, await readBody(c), old.id, old, true);
+  const body = await readBody(c);
+  if (isStale(old.rev, body)) return fail(c, 409, 'record_changed');
+  return save(c, body, old.id, old, true);
 });
 
 transfers.delete('/:id', async (c) => {

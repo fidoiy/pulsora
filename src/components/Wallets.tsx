@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, PencilLine, Plus, TriangleAlert } from 'lucide-react';
+import { ArrowLeftRight, Check, ChevronLeft, ChevronRight, Pencil, Plus, TriangleAlert } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type MouseEvent, type PointerEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { amountToInput, conversionFactor, convert, CURRENCIES, currencyDecimals, MAX_AMOUNT, parseAmount } from '../../shared/money';
@@ -433,7 +433,7 @@ export function WalletEditor({ wallets, target, onClose }: { wallets: Wallet[]; 
                 <button type="button" className="amount__line amount__open" style={{ '--length': Math.max(amount.length, 5) + format.unitOf(currency).length * 1.1 + 2 /* the pencil */ } as object} onClick={() => flushSync(() => setEditing(true))}>
                   <span><Amount text={amount || '0'} /></span> <span className="amount__word">{format.unitOf(currency)}</span>
                   <span className="sr-only">. {t('wallet.editSum')}</span>
-                  <PencilLine size={16} aria-hidden="true" />
+                  <Pencil size={16} aria-hidden="true" />
                 </button>
               )}
             {target !== 'new' && <Fold hidden={!editing && !difference}><p className="caution"><strong><TriangleAlert size={16} aria-hidden="true" />{t('wallet.caution')}</strong> <span>{t(target === 'total' ? 'wallet.cautionTotal' : 'wallet.cautionOne')}</span> <span>{t('wallet.cautionNext')}</span></p></Fold>}

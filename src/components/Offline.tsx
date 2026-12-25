@@ -1,19 +1,32 @@
-import { useEffect, useState } from 'react';
+import { Wifi } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../i18n';
 import type { Change } from '../lib/copy';
 import { forgetRefused, useDevice } from '../lib/device';
 import { useFormat } from '../lib/format';
-import { Signal } from './icons';
 import { Button, Sheet } from './ui';
 
 /** How long the note is read before only its sign and the number stay, so the logo is not covered. */
 const READ = 4000;
+/** How long it takes to go up and away (app.css) */
+const AWAY = 450;
 
-/** Stays at the top while there is no internet, and until everything made without it was sent. */
+/** Stays at the top while there is no internet, in red, and until everything made without it was sent. When the internet is back it says so in green for a moment. */
 export function OfflineNote() {
   const { t } = useI18n();
   const { offline, waiting } = useDevice();
-  const words = [offline && t('app.offline'), waiting > 0 && t('offline.waiting', { count: waiting })].filter(Boolean);
+  const [before, setBefore] = useState(offline);
+  const [back, setBack] = useState(false);
+  if (before !== offline) {
+    setBefore(offline);
+    setBack(!offline);
+  }
+  useEffect(() => {
+    if (!back) return;
+    const timer = setTimeout(() => setBack(false), READ);
+    return () => clearTimeout(timer);
+  }, [back]);
+  const words = [offline ? t('app.offline') : back && t('app.online'), waiting > 0 && t('offline.waiting', { count: waiting })].filter(Boolean);
   const text = words.join(' · ');
   const [seen, setSeen] = useState('');
   useEffect(() => {
@@ -21,10 +34,29 @@ export function OfflineNote() {
     const timer = setTimeout(() => setSeen(text), READ);
     return () => clearTimeout(timer);
   }, [text]);
-  const short = seen === text;
+  const short = seen === text && !back;
+  const now = text ? { text, short, waiting, state: offline ? 'lost' : back ? 'back' : undefined } : null;
+  // What it said last stays drawn while it leaves.
+  const last = useRef(now);
+  if (now) last.current = now;
+  const here = now !== null;
+  const [gone, setGone] = useState(!here);
+  useEffect(() => {
+    if (here) return setGone(false);
+    const timer = setTimeout(() => setGone(true), AWAY);
+    return () => clearTimeout(timer);
+  }, [here]);
+  const drawn = now ?? (gone ? null : last.current);
   return (
     <div className="offline-note" role="status">
-      {text && <span data-short={short || undefined}><Signal size={20} /><span className={short ? 'sr-only' : undefined}>{text}</span>{short && waiting > 0 && <b aria-hidden="true">{waiting}</b>}</span>}
+      {/* One element for all it says, so it grows and shrinks from one state into the next. */}
+      {drawn && (
+        <span data-short={drawn.short || undefined} data-state={drawn.state} data-leaving={!here || undefined}>
+          <Wifi className={drawn.state === 'back' ? undefined : 'signal'} size={20} aria-hidden="true" />
+          <span className="offline-note__text"><span>{drawn.text}</span></span>
+          {drawn.short && drawn.waiting > 0 && <b aria-hidden="true">{drawn.waiting}</b>}
+        </span>
+      )}
     </div>
   );
 }

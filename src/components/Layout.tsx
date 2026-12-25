@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import { createContext, startTransition, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation } from 'wouter';
+import { PLANS } from '../../shared/pages';
 import { Avatar } from './Avatar';
 import { useI18n } from '../i18n';
 import { preload, useData } from '../lib/data';
@@ -20,7 +21,7 @@ import { TransferEditor } from './TransferEditor';
 const EditorContext = createContext<(target: EditorTarget) => void>(() => {});
 export const useEditor = () => useContext(EditorContext);
 
-/** Safari slides the page by itself when a finger pulls it back from the edge: it must not slide twice. */
+/** Safari slides the page by itself when a finger pulls it back from the edge, and so does our own swipe: it must not slide twice. */
 let slid = false;
 window.addEventListener('popstate', (event) => {
   slid = event.hasUAVisualTransition;
@@ -100,6 +101,8 @@ export function Layout({ pageAt, otherAt }: { pageAt: (path: string) => ReactNod
   useSwipe(main, {
     pages: links.map((link) => link.href),
     path,
+    // The settings are left with a finger too, for the page they were opened from.
+    back: path === '/settings' ? links[at]!.href : undefined,
     beside,
     // Drawn in small pieces between the frames, so the finger never waits for it.
     show: (next, now) => (now ? flushSync(() => {
@@ -107,10 +110,14 @@ export function Layout({ pageAt, otherAt }: { pageAt: (path: string) => ReactNod
       if (!next) setComing(null);
     }) : startTransition(() => setBeside(next))),
     coming: (next) => flushSync(() => setComing(next)),
-    go: (next) => flushSync(() => {
-      setBeside(null);
-      navigate(next);
-    }),
+    go: (next) => {
+      slid = true;
+      flushSync(() => {
+        setBeside(null);
+        navigate(next);
+      });
+      slid = false;
+    },
   });
   useEffect(() => {
     if (current < 0 || !window.matchMedia('(max-width: 860px)').matches) return;
@@ -119,11 +126,11 @@ export function Layout({ pageAt, otherAt }: { pageAt: (path: string) => ReactNod
   }, [current, version]);
   // The same elements every time: a page is not drawn again only because the one beside it comes or goes.
   const drawn = useMemo(() => new Map(['/', '/income', '/expenses', '/stats'].map((one) => [one, pageAt(one)])), [pageAt]);
-  const others = [{ href: '/settings', label: t('nav.settings') }, { href: '/account', label: t('settings.manage') }, { href: '/categories', label: t('nav.categories') }, { href: '/privacy', label: t('privacy.title') },
+  const others = [{ href: '/settings', label: t('nav.settings') }, { href: '/account', label: t('settings.manage') }, { href: '/categories', label: t('nav.categories') }, ...(PLANS ? [{ href: '/plans', label: t('plans.title') }] : []), { href: '/privacy', label: t('privacy.title') },
     ...(user?.admin ? [{ href: '/admin', label: t('admin.title') }] : [])];
   // The settings and what opens from them: no bar at the bottom, a button back in the header.
-  const isOther = others.some((page) => page.href === path);
   const named = coming ?? path;
+  const isOther = others.some((page) => page.href === named);
   const title = named === '/' ? undefined : [...links, ...others].find((link) => link.href === named)?.label;
   const TitleIcon = named === '/income' ? IncomeIcon : named === '/expenses' ? ExpenseIcon : named === '/stats' ? StatsIcon : null;
 
@@ -148,7 +155,7 @@ export function Layout({ pageAt, otherAt }: { pageAt: (path: string) => ReactNod
         {/* The account page has the same photo, large, right below: this one goes, and the way back takes its place */}
         <div className="header__end" data-alone={path === '/account' ? '' : undefined}>
           {isOther && <BackButton href={path === '/settings' ? links[at]!.href : '/settings'} />}
-          <Link href="/settings" className="round-btn header__account" inert={path === '/account'} aria-label={t('nav.settings')} aria-current={isCurrent('/settings') ? 'page' : undefined}>
+          <Link href="/settings" className="round-btn header__account" inert={path === '/account'} aria-label={t('nav.settings')} aria-current={named === '/settings' ? 'page' : undefined}>
             <Avatar user={user} />
           </Link>
         </div>

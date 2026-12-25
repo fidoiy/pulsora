@@ -97,7 +97,7 @@ describe('picked dates', () => {
 describe('validation', () => {
   const good = { type: 'expense', amount: 5000, categoryId: null, note: '  tea \n and  bread ', date: '2026-12-01' };
   it('cleans a good record', () => {
-    expect(checkTransaction(good, '2026-12-23')).toEqual({ ok: true, value: { ...good, note: 'tea and bread', wallet: null, need: null } });
+    expect(checkTransaction(good, '2026-12-23')).toEqual({ ok: true, value: { ...good, note: 'tea and bread', wallet: null, need: null, person: null, due: null } });
     expect(checkTransaction({ ...good, wallet: 'humo' }, '2026-12-23')).toMatchObject({ ok: true, value: { wallet: 'humo' } });
     expect(checkTransaction({ ...good, wallet: 'amex' }, '2026-12-23')).toMatchObject({ ok: false, field: 'wallet' });
   });

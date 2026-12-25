@@ -179,8 +179,8 @@ export function PeriodPicker({ mode, value, since, max, onChange }: {
 }
 
 /** A date that can be typed, or picked from our own calendar. Weeks start on Monday. */
-export function DateField({ label, value, min, max, error, onChange }: {
-  label: string; value: string; min: string; max: string; error?: string | null; onChange: (value: string) => void;
+export function DateField({ label, value, min, max, error, optional, onChange }: {
+  label: string; value: string; min: string; max: string; error?: string | null; /** May be left empty: the calendar then offers that instead of today and yesterday */ optional?: boolean; onChange: (value: string) => void;
 }) {
   const { t } = useI18n();
   const id = useId();
@@ -188,7 +188,7 @@ export function DateField({ label, value, min, max, error, onChange }: {
 
   return (
     <div className={supported ? 'date-field' : undefined}>
-      <Field label={label} type="date" name="date" value={value} min={min} max={max} required error={error}
+      <Field label={label} type="date" name="date" value={value} min={min} max={max} required={!optional} error={error}
         onChange={(event) => onChange(event.target.value)}
         onClick={(event) => supported && event.preventDefault()}
         onKeyDown={(event) => {
@@ -203,7 +203,7 @@ export function DateField({ label, value, min, max, error, onChange }: {
               <CalendarIcon size={20} viewBox="0 -.8 24 24" aria-hidden="true" />
             </button>
             <Popup id={id} popover={popover}>
-              <Calendar mode="day" value={value} min={min} max={max} onPick={(date) => {
+              <Calendar mode="day" value={value} min={min} max={max} optional={optional} onPick={(date) => {
                 onChange(date);
                 popover.current?.hidePopover();
               }} />
@@ -216,8 +216,8 @@ export function DateField({ label, value, min, max, error, onChange }: {
 }
 
 /** Picks a day, or a first and a last day; `value` and the answer are a date or a range key. */
-function Calendar({ mode, value, min, max, onPick }: {
-  mode: 'day' | 'range'; value: string; min: string; max: string; onPick: (value: string) => void;
+function Calendar({ mode, value, min, max, optional, onPick }: {
+  mode: 'day' | 'range'; value: string; min: string; max: string; optional?: boolean; onPick: (value: string) => void;
 }) {
   const { t } = useI18n();
   const format = useFormat();
@@ -281,7 +281,7 @@ function Calendar({ mode, value, min, max, onPick }: {
 
   const [y, m] = month.split('-').map(Number) as [number, number];
   const offset = (new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 6) % 7;
-  const quick = [{ key: now, label: t('common.today') }, { key: addDays(now, -1), label: t('common.yesterday') }];
+  const quick = optional ? [{ key: '', label: t('calendar.none') }] : [{ key: now, label: t('common.today') }, { key: addDays(now, -1), label: t('common.yesterday') }];
   return (
     <>
       <div className="calendar__head">

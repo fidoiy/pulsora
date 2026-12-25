@@ -1,7 +1,8 @@
 import {
-  Camera, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Languages, LockKeyhole, LogOut, Mail, MonitorSmartphone, ShieldCheck, ShieldUser, Moon, Trash2, TriangleAlert, UserRound,
+  CalendarClock, Camera, Check, ChevronLeft, ChevronRight, ChevronsUpDown, CircleDollarSign, Languages, LockKeyhole, LogOut, Mail, MonitorSmartphone, ShieldCheck, ShieldUser, Moon, Trash2, TriangleAlert, UserRound,
 } from 'lucide-react';
 import { Link } from 'wouter';
+import { PLANS } from '../../shared/pages';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { CURRENCIES } from '../../shared/money';
 import type { Rates, User } from '../../shared/types';
@@ -333,6 +334,7 @@ export function Settings() {
           </Link>
         </li>
         <li><button type="button" onClick={() => setOpen('currency')}><CircleDollarSign size={20} data-color="green" aria-hidden="true" /><span>{t('settings.currency')}</span><span className="settings__value">{user!.currency}</span>{arrow}</button></li>
+        {PLANS && <li><Link href="/plans" state={INSIDE}><CalendarClock size={20} data-color="amber" aria-hidden="true" /><span>{t('plans.title')}</span>{arrow}</Link></li>}
       </ul>
       <ul className="settings__group">
         <li><button type="button" onClick={() => setOpen('password')}><LockKeyhole size={20} data-color="blue" aria-hidden="true" /><span>{t('settings.password')}</span>{arrow}</button></li>

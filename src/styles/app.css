@@ -347,6 +347,8 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
    the main ink has plenty. Each share keeps the fraction above 4.5 to 1, as WCAG AA asks. */
 :root[data-theme='dark'] { --cents: 86%; }
 :root .cover__in { --cents: 75%; }
+/* The sums of the month are coloured, unlike the balance above them. */
+:root .balance__month .cover__in { --cents: inherit; }
 :root :is(.figure:not([data-type]), .total__wallets, .warning__sum) { --cents: 65%; }
 /* Whoever asks the system for more contrast gets the whole colour. */
 @media (prefers-contrast: more) { .cents { color: inherit; } }
@@ -401,7 +403,7 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
 [data-theme='dark'] .total { --low: 3%; --high: 15%; }
 .balance { container-type: inline-size; padding: clamp(20px, 5vh, 64px) 0 clamp(32px, 5vh, 56px); text-align: center; }
 .balance__name { display: flex; justify-content: center; align-items: center; margin-bottom: 4px; color: var(--ink-2); }
-.balance__name h2 { padding-left: 40px; font-size: var(--text-15); font-weight: 400; letter-spacing: .015em; color: var(--ink-2); }
+.balance__name h2 { font-size: var(--text-15); font-weight: 400; letter-spacing: .015em; color: var(--ink-2); }
 .balance__value { display: flex; justify-content: center; align-items: baseline; height: 1em; font-size: min(7.5rem, calc((100cqi - 8px) / (var(--length) * .52))); font-weight: 400; line-height: 1; letter-spacing: -.05em; white-space: nowrap; }
 .balance__sign { margin-right: .04em; }
 .balance__word { margin-left: .22em; font-size: inherit; }
@@ -440,7 +442,8 @@ input[type='password'] { font-family: -apple-system, 'Pulsora Dots', var(--font)
 .balance__eye { display: grid; place-items: center; width: 40px; height: 44px; margin-left: 2px; border-radius: 50%; color: var(--ink-2); }
 .balance__add { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--ink); color: var(--on-ink); transition: transform .15s var(--ease); }
 .balance__add:active { transform: scale(.94); }
-.balance__edit { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; transition: transform .15s var(--ease), color .15s; }
+/* The pencil stands close to its word, and the two together are in the middle; the room to press reaches over both sides. */
+.balance__edit { margin: 0 -12px 0 -4px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; transition: transform .15s var(--ease), color .15s; }
 .balance__edit:active { transform: scale(.9); }
 @media (hover: hover) { .balance__edit:hover { color: var(--ink); } }
 
@@ -816,6 +819,27 @@ button.wallet:active { transform: scale(.97); }
 .row__title, .row__sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row__sub { font-size: var(--text-14); color: var(--ink-2); }
 .row__edit { color: var(--ink-2); }
+/* ---------- Plans: debts, records that come again, limits ---------- */
+.plans__head { display: flex; align-items: center; justify-content: space-between; min-height: var(--h-touch); margin-bottom: 4px; }
+.plans__head h2, .reminders h2 { margin: 0 4px; letter-spacing: .015em; font-size: var(--text-15); font-weight: 400; color: var(--ink-2); }
+.plans__group { margin-bottom: 24px; }
+.plans__hint { margin: 0 4px; font-size: var(--text-14); line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.settings__group.plans__list:empty { display: none; }
+.settings__group li.plan { display: flex; align-items: center; }
+.settings__group li.plan > .row { flex: 1; width: auto; min-width: 0; min-height: 64px; padding: 8px 20px; }
+.settings__group li.plan > .round-btn { flex: none; width: var(--h-touch); min-height: var(--h-touch); margin-right: 8px; padding: 0; justify-content: center; border-radius: 50%; }
+.settings__group li.plan .tile svg { color: inherit; }
+.plan .row:has(+ .round-btn) { padding-right: 4px; }
+.plan .row__sub { white-space: normal; }
+.plan .row__sub[data-late] { color: var(--bad); }
+.plan__sum { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.plan__bar { height: 4px; margin-top: 6px; overflow: hidden; border-radius: var(--r-full); background: var(--soft); }
+.plan__bar > i { display: block; height: 100%; border-radius: inherit; background: var(--good); }
+.plan__bar[data-late] > i { background: var(--bad); }
+.reminders { margin-bottom: 20px; }
+.reminders__head { display: flex; align-items: center; justify-content: space-between; min-height: var(--h-small); color: var(--ink-2); }
+.debt-fields { display: grid; grid-template-columns: minmax(0, 1fr) 180px; gap: 16px; }
+.debt-fields[data-alone] { grid-template-columns: minmax(0, 1fr); }
 @media (hover: hover) { .row:hover .row__edit { color: var(--ink); } }
 .history { display: grid; gap: 24px; justify-items: center; }
 .history .records { width: 100%; }
@@ -865,8 +889,6 @@ button.wallet:active { transform: scale(.97); }
 .home .record__note { grid-area: 2 / 2; }
 .home .record__amount { grid-area: 1 / 3 / span 2; margin: 0; font-size: var(--text-18); }
 .home .record__amount > span { display: none; }
-.home .record:has(.record__share) .record__amount { grid-row: 1; }
-.record__share { grid-area: 2 / 3; justify-self: end; font-size: var(--text-14); color: var(--ink-2); }
 /* Under the pointer a record rises a little. */
 @media (hover: hover) and (pointer: fine) {
   .record:hover { transform: translateY(-2px) scale(1.015); background-color: var(--raised); }
@@ -1020,10 +1042,15 @@ html:has(> body .splash) { scrollbar-color: transparent transparent; }
 .signal path:nth-child(4) { --i: 1; } .signal path:nth-child(3) { --i: 2; } .signal path:nth-child(2) { --i: 3; }
 @keyframes signal { 0%, 60%, 100% { opacity: 1; } 30% { opacity: .2; } }
 .offline-note { position: fixed; inset: calc(14px + env(safe-area-inset-top)) 0 auto; z-index: 39; display: grid; justify-items: center; pointer-events: none; }
-.offline-note > span { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-radius: var(--r-full); background: var(--ink); color: var(--on-ink); font-size: var(--text-14); box-shadow: var(--shadow); animation: note-in .3s var(--ease); }
-.offline-note > [data-short] { gap: 4px; padding: 8px; animation-name: note-short; }
-.offline-note b { min-width: 12px; padding-right: 4px; text-align: center; font-weight: 500; }
-@keyframes note-short { from { opacity: 0; transform: scale(.9); } }
+.offline-note > span { display: flex; align-items: center; padding: 12px 16px; border-radius: var(--r-full); background: var(--ink); color: var(--on-ink); font-size: var(--text-14); box-shadow: var(--shadow); animation: note-in .45s var(--ease); transition: padding .6s var(--ease), background-color .45s var(--ease), opacity .45s var(--ease), transform .45s var(--ease); }
+/* The text folds up beside its sign, and unfolds again. */
+.offline-note__text { display: grid; grid-template-columns: 1fr; transition: grid-template-columns .6s var(--ease), opacity .4s var(--ease); }
+.offline-note__text > span { min-width: 0; overflow: hidden; padding-left: 8px; white-space: nowrap; transition: padding .6s var(--ease); }
+.offline-note > [data-short] .offline-note__text { grid-template-columns: 0fr; opacity: 0; } .offline-note > [data-short] .offline-note__text > span { padding-left: 0; }
+.offline-note > [data-leaving] { opacity: 0; transform: translateY(-64px); }
+.offline-note > [data-state='lost'] { background: var(--danger); } .offline-note > [data-state='back'] { background: var(--good); }
+.offline-note > [data-short] { padding: 8px; }
+.offline-note b { min-width: 12px; margin-left: 4px; padding-right: 4px; text-align: center; font-weight: 500; }
 @keyframes note-in { from { opacity: 0; transform: translateY(-100%); } }
 /* What was made without the internet and then refused */
 .refused li { display: grid; gap: 4px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -1284,6 +1311,8 @@ body:has(.offline) .offline-note { display: none; }
   .editor__foot > .btn { flex: 1 1 0; } .editor__foot > .editor__confirm { flex-basis: 100%; }
   .choices legend { margin-bottom: 8px; }
   .editor__pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .debt-fields:not([data-alone]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 8px; }
+  .debt-fields .field input { padding-inline: 12px; } .debt-fields .date-field input { padding-right: 0; }
   .editor__pair .field input { padding-inline: 12px; } .editor__pair .date-field input { padding-right: 0; }
   .toolbar > .segmented { flex: 1 1 100%; }
 }

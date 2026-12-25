@@ -6,9 +6,11 @@ import { account } from './account';
 import { admin } from './admin';
 import { categories } from './categories';
 import { copy } from './copy';
+import { debts } from './debts';
 import type { AppEnv } from './env';
 import { fail, protectWrites, requireUser, tellCurrency } from './http';
 import { PHOTO_BODY, photos } from './photos';
+import { repeats } from './repeats';
 import { summary } from './summary';
 import { transactions } from './transactions';
 import { transfers } from './transfers';
@@ -35,7 +37,7 @@ app.use('*', (c, next) => (c.req.path === '/api/me/photo' ? photo : usual)(c, ne
 
 app.route('/', account);
 app.route('/', photos);
-for (const path of ['/transactions', '/categories', '/summary', '/transfers', '/wallets', '/copy']) {
+for (const path of ['/transactions', '/categories', '/summary', '/transfers', '/wallets', '/copy', '/debts', '/repeats']) {
   app.use(path, requireUser, tellCurrency);
   app.use(`${path}/*`, requireUser, tellCurrency);
 }
@@ -45,6 +47,8 @@ app.route('/admin', admin);
 app.route('/transactions', transactions);
 app.route('/categories', categories);
 app.route('/copy', copy);
+app.route('/debts', debts);
+app.route('/repeats', repeats);
 app.route('/summary', summary);
 app.route('/transfers', transfers);
 app.route('/wallets', wallets);
