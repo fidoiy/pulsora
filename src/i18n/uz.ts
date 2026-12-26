@@ -421,7 +421,7 @@ export const uz: Translation = {
     limit: '{name}: limitning {percent}',
     month: 'Qancha mablag‘ qolgani va pul nimaga sarflangani.',
     newsTitle: 'Pulsora yangiliklari',
-    news: 'O‘zbek tili yangilandi!',
+    news: 'Endi Google orqali kirishingiz mumkin.',
     failed: 'Saytda xatolik',
     failedText: 'Yangi xatolar: {count}. Tafsilotlar admin panelida.',
   },

@@ -425,7 +425,7 @@ export const ru: Translation = {
     limit: '{name}: {percent} лимита',
     month: 'Сколько осталось и на что ушли деньги.',
     newsTitle: 'Новое в Pulsora',
-    news: 'Узбекский язык обновлен!',
+    news: 'Теперь можно войти через Google-аккаунт.',
     failed: 'Сбой на сайте',
     failedText: 'Новых ошибок: {count}. Подробности в админ-панели.',
   },
