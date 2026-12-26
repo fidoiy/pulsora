@@ -43,6 +43,16 @@ tests/, e2e/  Tests
 
 In the evening a phone is told of monthly limits that are nearly used up, once each, and on the first day of a month it is offered the summary of the one before, if notifications are on in the settings. The server encrypts them, so the services of the browsers that carry them cannot read them. A copy of the app needs a key of its own: a P-256 key as JWK in the secret `VAPID_KEY` (`npx wrangler secret put VAPID_KEY`, on a computer `.dev.vars`). Without it there are no notifications.
 
+## Publishing
+
+`npm run deploy` publishes only what GitHub has tested: `scripts/ready.mjs` stops it when something is not committed or the tests of this commit did not pass. Before anything changes it writes the version of the site and the bookmark of the database into `.wrangler/published.log`.
+
+### Going back
+
+1. **The site is broken, the data is fine**: `npx wrangler rollback <version>`, with the version from the last line of `.wrangler/published.log`. It takes seconds and leaves the database alone. It works because migrations only add: one that removes or renames something is published later than the code that stopped using it.
+2. **The data is broken**: first look how it was, then `npx wrangler d1 time-travel restore pulsora --bookmark=<bookmark>`. Everything people wrote after the bookmark is lost, so this is the last resort. The command prints the bookmark of the moment before it, to undo it. Cloudflare keeps 7 days on the free plan.
+3. Open the site, sign in, add a record and delete it. Then look at the errors in the admin panel.
+
 ## Known limits
 
 - Debts are only categories: nobody is reminded.

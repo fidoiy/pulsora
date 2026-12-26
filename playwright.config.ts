@@ -10,7 +10,8 @@ export default defineConfig({
   workers: CI ? 2 : 4,
   timeout: 45_000,
   expect: { timeout: 8_000 },
-  reporter: 'list',
+  // On GitHub the reason of a failure also stands on the page of the run, open to anyone, not only in its log.
+  reporter: CI ? [['list'], ['github']] : 'list',
   use: { baseURL: `http://localhost:${PORT}`, serviceWorkers: 'block', trace: 'retain-on-failure', locale: 'en-GB', actionTimeout: CI ? 15_000 : 6_000 },
   projects: [
     { name: 'api', testMatch: 'api.spec.ts' },

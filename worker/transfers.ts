@@ -4,6 +4,7 @@ import { convert, MAX_AMOUNT } from '../shared/money';
 import type { Transfer } from '../shared/types';
 import { checkTransfer } from '../shared/validation';
 import type { WalletId } from '../shared/wallets';
+import { deleteOne, isNotDeleted, whyNotAdded } from './deleted';
 import type { AppEnv } from './env';
 import { fail, isCurrent, isId, isStale, readBody, versionsOf } from './http';
 import { factorBetween } from './wallets';
@@ -86,23 +87,25 @@ async function save(c: Context<AppEnv>, body: Record<string, unknown>, id: strin
        to_wallet, to_amount, to_origin_amount, to_origin_currency, to_wallet_amount, note, note_search, date, created_at, updated_at, rev)
      SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?17, COALESCE(?21, '')
      WHERE EXISTS (SELECT 1 FROM users WHERE id = ?2 AND currency = ?3) AND ${present('?4', '?18')} AND ${present('?9', '?19')}
-       AND (?20 = 0 OR EXISTS (SELECT 1 FROM transfers WHERE id = ?1 AND user_id = ?2 AND ${isCurrent('?22', '?21')}))
+       AND (?20 = 0 OR EXISTS (SELECT 1 FROM transfers WHERE id = ?1 AND user_id = ?2 AND ${isCurrent('?22', '?21')})) AND ${isNotDeleted('?1')}
      ON CONFLICT (id) DO UPDATE SET currency = excluded.currency, from_wallet = excluded.from_wallet, from_amount = excluded.from_amount, from_origin_amount = excluded.from_origin_amount,
        from_origin_currency = excluded.from_origin_currency, from_wallet_amount = excluded.from_wallet_amount, to_wallet = excluded.to_wallet, to_amount = excluded.to_amount,
        to_origin_amount = excluded.to_origin_amount, to_origin_currency = excluded.to_origin_currency, to_wallet_amount = excluded.to_wallet_amount,
        note = excluded.note, note_search = excluded.note_search, date = excluded.date, updated_at = excluded.updated_at, rev = COALESCE(?21, transfers.rev)
-     WHERE user_id = excluded.user_id
+     WHERE user_id = excluded.user_id AND (?20 = 1 OR ?21 IS NULL OR rev = ?21)
      RETURNING id`,
   ).bind(id, user.id, user.currency, a.wallet, a.amount, a.origin, a.originCurrency, a.own, b.wallet, b.amount, b.origin, b.originCurrency, b.own,
     note, note.toLowerCase(), date, Date.now(), a.card, b.card, change ? 1 : 0, rev, seen).first<{ id: string }>();
   if (saved) return c.json({ transfer: saved }, old ? 200 : 201);
+  const known = change ? null : await whyNotAdded(db, 'transfers', user.id, id, rev);
+  if (known) return fail(c, known === 'not_found' ? 404 : 409, known);
   // Deleted from another device at the same moment: a change must not bring it back.
   const now = change ? await find(c, id) : null;
   if (change && !now) return fail(c, 404, 'not_found');
   return fail(c, 409, now && isStale(now.rev, body) ? 'record_changed' : 'currency_changed');
 }
 
-/** The form names its transfer, so sending it again after a lost answer does not move the money twice. */
+/** The form names its transfer, so sending it again after a lost answer does not move the money twice. One changed or deleted since then stays so. */
 transfers.post('/', async (c) => {
   const body = await readBody(c);
   const id = isId(body.id) ? body.id : crypto.randomUUID();
@@ -120,6 +123,5 @@ transfers.put('/:id', async (c) => {
 });
 
 transfers.delete('/:id', async (c) => {
-  const { meta } = await c.env.DB.prepare('DELETE FROM transfers WHERE id = ? AND user_id = ?').bind(c.req.param('id'), c.var.user.id).run();
-  return meta.changes ? c.body(null, 204) : fail(c, 404, 'not_found');
+  return (await deleteOne(c.env.DB, 'transfers', c.var.user.id, c.req.param('id'))) ? c.body(null, 204) : fail(c, 404, 'not_found');
 });

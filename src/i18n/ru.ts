@@ -423,7 +423,9 @@ export const ru: Translation = {
     limit: '{name}: {percent} лимита',
     month: 'Сколько осталось и на что ушли деньги.',
     newsTitle: 'Новое в Pulsora',
-    news: 'Приложение обновилось.',
+    news: 'Узбекский язык обновлен!',
+    failed: 'Сбой на сайте',
+    failedText: 'Новых ошибок: {count}. Подробности в админ-панели.',
   },
   devices: {
     title: 'Мои устройства',

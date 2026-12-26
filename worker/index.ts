@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
-import { describeError } from '../shared/errors';
+import { placeOf } from '../shared/errors';
 import { isPage, rightAddress } from '../shared/pages';
 import { account } from './account';
 import { admin } from './admin';
@@ -12,8 +12,10 @@ import { frequent } from './frequent';
 import { goals } from './goals';
 import { fail, protectWrites, requireUser, tellCurrency } from './http';
 import { PHOTO_BODY, photos } from './photos';
-import { push, tellDevices } from './push';
+import { push, tellAdmin, tellDevices } from './push';
+import { checkRates } from './rates';
 import { repeats } from './repeats';
+import { report } from './report';
 import { removeExpired } from './security';
 import { summary } from './summary';
 import { transactions } from './transactions';
@@ -62,13 +64,7 @@ app.route('/wallets', wallets);
 
 app.notFound((c) => fail(c, 404, 'not_found'));
 app.onError((error, c) => {
-  console.error(error);
-  const { place, message } = describeError(c.req.method, c.req.path, error);
-  // For the monitoring page. A hundred an hour tell enough: a flood must not fill the database.
-  c.executionCtx.waitUntil(
-    c.env.DB.prepare('INSERT INTO errors (at, place, message) SELECT ?1, ?2, ?3 WHERE (SELECT count(*) FROM errors WHERE at > ?1 - 3600000) < 100')
-      .bind(Date.now(), place, message).run().catch(console.error),
-  );
+  c.executionCtx.waitUntil(report(c.env.DB, placeOf(c.req.method, c.req.path), error));
   return fail(c, 500, 'server_error');
 });
 
@@ -96,7 +92,14 @@ export default {
   },
   async scheduled({ scheduledTime, cron }, env) {
     // Apart from the notifications, which already ask the database as much as one run may.
-    if (cron === CLEANING) await removeExpired(env.DB);
-    else await tellDevices(env, scheduledTime);
+    const work = cron === CLEANING
+      ? [['Cleaning', removeExpired(env.DB)], ['Rates', checkRates(env.DB, scheduledTime)]] as const
+      : [['Notifications', tellDevices(env, scheduledTime)]] as const;
+    const done = await Promise.allSettled(work.map(([, one]) => one));
+    for (const [index, one] of done.entries()) if (one.status === 'rejected') await report(env.DB, work[index]![0], one.reason);
+    if (cron === CLEANING) await tellAdmin(env, scheduledTime);
+    // Cloudflare counts the run as failed, too.
+    const failed = done.find((one) => one.status === 'rejected');
+    if (failed) throw failed.reason;
   },
 } satisfies ExportedHandler<AppEnv['Bindings']>;

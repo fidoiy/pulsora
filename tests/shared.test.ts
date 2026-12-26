@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deviceOf, keepModel } from '../shared/devices';
-import { describeError } from '../shared/errors';
-import { addDays, comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, shiftPeriod } from '../shared/dates';
+import { messageOf, placeOf } from '../shared/errors';
+import { addDays, comparisonEnd, dayGridRange, isDate, isPeriod, periodRange, ratesAreOld, shiftPeriod } from '../shared/dates';
 import { isPage, rightAddress } from '../shared/pages';
 import { amountToInput, commaToPoint, conversionFactor, groupAmountInput, MAX_AMOUNT, parseAmount } from '../shared/money';
 import { newRecoveryCode, readRecoveryCode } from '../shared/recovery';
@@ -58,6 +58,11 @@ describe('money', () => {
 });
 
 describe('dates', () => {
+  it('exchange rates are old after ten days, longer than any holidays', () => {
+    expect(ratesAreOld('2026-12-16', '2026-12-26')).toBe(false);
+    expect(ratesAreOld('2026-12-15', '2026-12-26')).toBe(true);
+    expect(ratesAreOld(null, '2026-12-26')).toBe(true);
+  });
   it('accepts only real calendar days', () => {
     expect(isDate('2028-02-29')).toBe(true);
     for (const bad of ['2027-02-29', '2026-13-01', '2026-00-10', '2026-1-1', '', null, 20260101]) expect(isDate(bad)).toBe(false);
@@ -146,9 +151,8 @@ it('a recovery code is read the way people type it', () => {
 });
 
 it('a recorded error keeps no ids, addresses or values', () => {
-  const { place, message } = describeError('PUT', '/api/transactions/3f2b9c1e-aa', new Error('Bad "my salary" of aziza@example.com, 7654321'));
-  expect(place).toBe('PUT /api/transactions/…');
-  expect(message).toBe('Error: Bad … of … …');
+  expect(placeOf('PUT', '/api/transactions/3f2b9c1e-aa')).toBe('PUT /api/transactions/…');
+  expect(messageOf(new Error('Bad "my salary" of aziza@example.com, 7654321'))).toBe('Error: Bad … of … …');
 });
 
 describe('a new total', () => {

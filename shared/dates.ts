@@ -25,6 +25,9 @@ export function addDays(date: string, days: number): string {
 
 export const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 
+/** The bank sets none on days off; the longest holidays are shorter than this. */
+export const ratesAreOld = (date: string | null, today: string) => !date || daysBetween(date, today) > 10;
+
 /** The key of a stretch of days: "2026-11-05_2026-12-10" */
 export const rangeKey = (from: string, to: string) => `${from}_${to}`;
 

@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import { getCookie, setCookie } from 'hono/cookie';
 import { deviceOf, DEVICES_MAX, keepModel } from '../shared/devices';
 import type { User } from '../shared/types';
+import { REMEMBERED } from './deleted';
 import type { AppEnv } from './env';
 
 const DAY = 86_400_000;
@@ -120,6 +121,7 @@ export async function removeExpired(db: D1Database) {
     db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(now),
     db.prepare('DELETE FROM attempts WHERE reset_at <= ?').bind(now),
     db.prepare('DELETE FROM errors WHERE at <= ?').bind(now - 30 * 24 * HOUR),
+    db.prepare('DELETE FROM deleted WHERE at <= ?').bind(now - REMEMBERED),
     db.prepare('DELETE FROM users WHERE must_verify = 1 AND verified_at = 0 AND admin = 0 AND created_at <= ?').bind(now - 24 * HOUR),
   ]);
 }

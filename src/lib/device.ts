@@ -246,6 +246,9 @@ async function send() {
 const passes = (error: unknown) => !(error instanceof ApiError) || error.status === 0 || error.status >= 500 || [401, 403, 429].includes(error.status);
 const post = ({ path, method, body }: Change) => ask(path, { method, body }, PATIENCE);
 
+/** It came the first time, only the answer was lost, and it was changed or deleted since then: nothing is left to do and nobody has to be told. */
+const cameBefore = ({ method }: Change, error: unknown) => method === 'POST' && ['record_changed', 'not_found'].includes(errorCode(error));
+
 /** True when the change has left the queue: accepted, or refused and put aside for the person to see. */
 async function deliver(change: Change, key: number): Promise<boolean> {
   try {
@@ -258,7 +261,7 @@ async function deliver(change: Change, key: number): Promise<boolean> {
         const copy = await ask<Copy>('/copy');
         await use('readwrite', (kept) => void kept.put(copy, 'copy'));
         // Changed on another device since: only its owner can say which of the two is right.
-        if (errorCode(error) === 'record_changed') throw error;
+        if (errorCode(error) === 'record_changed' || cameBefore(change, error)) throw error;
         const better = mended(change, copy);
         if (!better) throw error;
         await post(better);
@@ -267,7 +270,7 @@ async function deliver(change: Change, key: number): Promise<boolean> {
         if (passes(again)) return false;
         // Only a deletion has no body: there is nothing to enter again.
         // Of several changes of one record only the last one matters.
-        if (change.body) refused = [...refused.filter((one) => one.method === 'POST' || one.path !== change.path), change];
+        if (change.body && !cameBefore(change, again)) refused = [...refused.filter((one) => one.method === 'POST' || one.path !== change.path), change];
         await use('readwrite', (kept, queue) => {
           kept.put(refused, 'refused');
           queue.delete(key);

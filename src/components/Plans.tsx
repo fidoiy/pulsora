@@ -1,4 +1,4 @@
-import { ChevronRight, SkipForward } from 'lucide-react';
+import { ChevronRight, Plus, SkipForward } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import { DEBTS, NEEDS } from '../../shared/categories';
@@ -225,6 +225,9 @@ export function RepeatEditor({ repeat, onClose }: { repeat: Repeat; onClose: () 
 
 export const pictureOf = (icon: GoalIcon) => ({ icon, color: goalColor(icon) });
 
+/** On the tile that adds a goal or a category of one's own */
+export const OwnIcon = () => <span className="tile tile--small" data-color="slate" aria-hidden="true"><Plus size={16} /></span>;
+
 /** The name and the picture of what a person adds in a window of the plans: a goal, or a category for a limit. The colour comes with the picture. */
 export function OwnName({ label, placeholder, name, icons, picture, error, onName, onPicture }: {
   label: string; placeholder?: string; name: string; icons: readonly GoalIcon[]; picture: GoalIcon; error: string | null; onName: (name: string) => void; onPicture: (icon: GoalIcon) => void;
@@ -315,7 +318,7 @@ export function LimitEditor({ category: given, onClose }: { category?: Category;
                 ))}
                 <label className="choice choice--own">
                   <input type="radio" name="limited" checked={own} onChange={() => { setId(''); setError(null); }} />
-                  <span className="choice__box"><CategoryIcon category={pictureOf(picture)} small /><span className="choice__name">{t('plans.ownCategory')}</span></span>
+                  <span className="choice__box"><OwnIcon /><span className="choice__name">{t('plans.ownCategory')}</span></span>
                 </label>
               </div>
             </fieldset>

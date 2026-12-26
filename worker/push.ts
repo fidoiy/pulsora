@@ -12,6 +12,7 @@ import { listCategories } from './categories';
 import type { AppEnv } from './env';
 import { fail, readBody } from './http';
 import { readRates } from './rates';
+import { report } from './report';
 import { allowAttempt } from './security';
 import { encrypt, isPushAddress, publicKey, sign } from './webpush';
 
@@ -19,6 +20,8 @@ const WORDS = { en, ru, uz };
 const HOUR = 60 * 60_000;
 /** Between these hours of the device the evening is spoken of, and news may come. */
 const EVENING = [18, 22] as const, DAYTIME = [10, 21] as const;
+/** When the admin may hear of failures */
+const AWAKE = [8, 23] as const;
 /** So many devices at a time, every five minutes: the free plan allows 50 questions to the database in one go, a device takes up to five and finding them up to six. */
 const AT_ONCE = 8;
 const MAX_DEVICES = 10;
@@ -28,8 +31,8 @@ export const push = new Hono<AppEnv>();
 interface Device { endpoint: string; p256dh: string; auth: string }
 interface Note { title: string; body: string; tag: string; url: string }
 
-/** Sends one notification. A device that is gone is forgotten. Says whether the service took it. */
-async function send(env: AppEnv['Bindings'], device: Device, note: Note, seconds: number): Promise<boolean> {
+/** Sends one notification. A device that is gone is forgotten. Gives the answer of the service, or 0 without one. */
+async function send(env: AppEnv['Bindings'], device: Device, note: Note, seconds: number): Promise<number> {
   try {
     const answer = await fetch(device.endpoint, {
       method: 'POST',
@@ -40,12 +43,14 @@ async function send(env: AppEnv['Bindings'], device: Device, note: Note, seconds
     await answer.body?.cancel();
     if (answer.status === 404 || answer.status === 410) await env.DB.prepare('DELETE FROM pushes WHERE endpoint = ?').bind(device.endpoint).run();
     else if (!answer.ok) console.error(`Push service: ${answer.status}`);
-    return answer.ok;
+    return answer.status;
   } catch (error) {
     console.error('Push service:', error);
-    return false;
+    return 0;
   }
 }
+
+const isTaken = (status: number) => status >= 200 && status < 300;
 
 const wordsOf = (locale: string) => WORDS[isLocale(locale) ? locale : 'en'];
 
@@ -114,14 +119,15 @@ async function tellLimits(env: AppEnv['Bindings'], row: Row) {
   const line = ({ category, share }: (typeof news.limits)[number]) => words.push.limit.replace(/\{(name|percent)\}/g, (_, part) => (part === 'name' ? nameOf(category, words) : `${Math.round(share * 100)}%`));
   const [first, ...others] = news.limits;
   // The fullest is the title, the others stand under it.
-  const sent = await send(env, row, { title: line(first!), body: others.slice(0, 3).map(line).join('\n'), tag: 'limits', url: '/plans' }, 4 * 60 * 60);
-  if (sent) await db.prepare('UPDATE pushes SET told = ? WHERE endpoint = ?').bind(news.told, row.endpoint).run();
+  const status = await send(env, row, { title: line(first!), body: others.slice(0, 3).map(line).join('\n'), tag: 'limits', url: '/plans' }, 4 * 60 * 60);
+  if (isTaken(status)) await db.prepare('UPDATE pushes SET told = ? WHERE endpoint = ?').bind(news.told, row.endpoint).run();
+  return status;
 }
 
 async function tellNews(env: AppEnv['Bindings'], row: Row) {
   const { meta } = await env.DB.prepare('UPDATE pushes SET news = ?1 WHERE endpoint = ?2 AND news < ?1').bind(NEWS, row.endpoint).run();
   const words = wordsOf(row.locale).push;
-  if (meta.changes) await send(env, row, { title: words.newsTitle, body: words.news, tag: 'news', url: '/' }, 3 * 24 * 60 * 60);
+  if (meta.changes) return send(env, row, { title: words.newsTitle, body: words.news, tag: 'news', url: '/' }, 3 * 24 * 60 * 60);
 }
 
 /** Offers what the month that has just ended came to. No sums: a locked phone shows this to everyone. */
@@ -133,7 +139,7 @@ async function tellMonth(env: AppEnv['Bindings'], row: Row) {
   const any = await env.DB.prepare('SELECT 1 FROM transactions WHERE user_id = ? AND currency = ? AND date BETWEEN ? AND ? LIMIT 1').bind(row.userId, row.currency, from, to).first();
   if (!any) return;
   const words = wordsOf(row.locale);
-  await send(env, row, { title: words.month.title.replace('{month}', monthWords(isLocale(row.locale) ? row.locale : 'en', month).of), body: words.push.month, tag: 'month', url: `/?month=${month}` }, 24 * 60 * 60);
+  return send(env, row, { title: words.month.title.replace('{month}', monthWords(isLocale(row.locale) ? row.locale : 'en', month).of), body: words.push.month, tag: 'month', url: `/?month=${month}` }, 24 * 60 * 60);
 }
 
 /** Every five minutes (`triggers` in wrangler.jsonc): whoever has their evening hears of their limits, during the first day of a month of the one before, and during any day of news. */
@@ -141,7 +147,7 @@ export async function tellDevices(env: AppEnv['Bindings'], now: number) {
   if (!env.VAPID_KEY) return;
   const { results: zones } = await env.DB.prepare('SELECT DISTINCT zone FROM pushes').all<{ zone: string }>();
   const clocks = zones.map(({ zone }) => ({ zone, ...clockOf(zone, now) }));
-  const jobs: (() => Promise<void>)[] = [];
+  const jobs: (() => Promise<number | void>)[] = [];
   /** Finds the devices whose clock is right and who have not heard yet, as long as there is room for them in this run. */
   const tell = async (clocks: { zone: string; day: string; hour: number }[], [from, to]: readonly [number, number], which: string, how: typeof tellLimits) => {
     const places = clocks.filter(({ hour }) => hour >= from && hour < to);
@@ -160,5 +166,30 @@ export async function tellDevices(env: AppEnv['Bindings'], now: number) {
   await tell(clocks.filter(({ day }) => day.endsWith('-01')), DAYTIME, "month < strftime('%Y-%m', place.value ->> 'day', '-1 day')", tellMonth);
   if (NEWS) await tell(clocks, DAYTIME, `news < ${NEWS}`, tellNews);
   // One that fails must not stop the others.
-  for (const done of await Promise.allSettled(jobs.map((job) => job()))) if (done.status === 'rejected') console.error('Notification:', done.reason);
+  const failed: unknown[] = [];
+  for (const done of await Promise.allSettled(jobs.map((job) => job()))) {
+    if (done.status === 'rejected') failed.push(done.reason);
+    // A device that is gone is no failure.
+    else if (done.value !== undefined && !isTaken(done.value) && ![404, 410].includes(done.value)) failed.push(`The service answered ${done.value || 'nothing'}`);
+  }
+  // Once for all of them: one run may ask the database only so much.
+  if (failed.length) await report(env.DB, 'Notifications', failed[0]);
+}
+
+/** Once an hour, by day: the devices of the admin hear that something went wrong since the last time. What it was stands in the admin panel. */
+export async function tellAdmin(env: AppEnv['Bindings'], now: number) {
+  if (!env.VAPID_KEY) return;
+  const db = env.DB;
+  const { count } = (await db.prepare('SELECT count(*) AS count FROM errors WHERE told = 0 AND at > ?').bind(now - 24 * HOUR).first<{ count: number }>())!;
+  if (!count) return;
+  const { results } = await db.prepare(
+    'SELECT endpoint, p256dh, auth, zone, locale FROM pushes JOIN users ON users.id = pushes.user_id AND admin = 1 JOIN sessions ON token_hash = session AND expires_at > ?',
+  ).bind(now).all<Device & { zone: string; locale: string }>();
+  const awake = results.filter(({ zone }) => { const { hour } = clockOf(zone, now); return hour >= AWAKE[0] && hour < AWAKE[1]; });
+  if (!awake.length) return;
+  await db.prepare('UPDATE errors SET told = 1 WHERE told = 0').run();
+  await Promise.all(awake.map((device) => {
+    const words = wordsOf(device.locale).push;
+    return send(env, device, { title: words.failed, body: words.failedText.replace('{count}', String(count)), tag: 'failed', url: '/admin' }, 12 * 60 * 60);
+  }));
 }

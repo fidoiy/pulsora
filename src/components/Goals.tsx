@@ -11,7 +11,7 @@ import { useFormat } from '../lib/format';
 import { Fold } from './Cover';
 import { CurrencySelect } from './CurrencySelect';
 import { CategoryIcon } from './icons';
-import { Bar, OwnName, pictureOf, Row, useSave } from './Plans';
+import { OwnIcon, Bar, OwnName, pictureOf, Row, useSave } from './Plans';
 import { Amount, AmountInput, AskDelete, Button, FormError, Sheet, TrashButton } from './ui';
 
 export const useGoals = () => useResource<{ goals: Goal[] }>('/goals', useData().version);
@@ -139,7 +139,7 @@ export function GoalEditor({ goal, onClose }: { goal?: Goal; onClose: () => void
                 {[...Object.keys(GOAL_PRESETS) as GoalPreset[], null].map((one) => (
                   <label key={one} className="choice">
                     <input type="radio" name="goal" checked={preset === one} onChange={() => { setPreset(one); setError(null); }} />
-                    <span className="choice__box"><CategoryIcon category={pictureOf(one ?? picture)} small /><span className="choice__name">{t(`goals.${one ?? 'own'}`)}</span></span>
+                    <span className="choice__box">{one ? <CategoryIcon category={pictureOf(one)} small /> : <OwnIcon />}<span className="choice__name">{t(`goals.${one ?? 'own'}`)}</span></span>
                   </label>
                 ))}
               </div>

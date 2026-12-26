@@ -87,7 +87,8 @@ export function Popup({ id, popover, size = SIZE, title, onClose, children }: {
   return (
     <div ref={popover} id={id} popover="auto" className="calendar" data-small={size !== SIZE && size !== RANGE} role="dialog" aria-label={title ?? t('calendar.title')}
       onBeforeToggle={beforeToggle} onToggle={(event) => {
-        if (event.newState === 'closed') closing.current = window.setTimeout(closed, 180);
+        // Drawn at once: opened again a moment later, it would otherwise keep the day the keyboard was on before.
+        if (event.newState === 'closed') closing.current = window.setTimeout(() => flushSync(closed), 180);
         // Only now is it on screen and able to take the keyboard.
         else focusIn(event.currentTarget);
       }}>

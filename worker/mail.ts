@@ -3,6 +3,7 @@ import { en } from '../src/i18n/en';
 import { ru } from '../src/i18n/ru';
 import { uz } from '../src/i18n/uz';
 import type { AppEnv } from './env';
+import { report } from './report';
 
 const WORDS = { en, ru, uz };
 
@@ -34,7 +35,7 @@ export async function mailCode(env: AppEnv['Bindings'], to: string, code: string
   const { mail, verify, recovery } = WORDS[language];
   const words = reason === 'verify' ? { title: verify.title, text: mail.text, note: mail.note } : { title: recovery.title, text: mail.recoveryText, note: mail.recoveryNote };
   if (!env.RESEND_KEY) {
-    console.error('No RESEND_KEY: letters cannot be sent');
+    await report(env.DB, 'Mail', 'No RESEND_KEY: letters cannot be sent');
     return false;
   }
   const html = letter(language, words.title, code, words.note, reason === 'verify' ? 8 : 4);
@@ -45,11 +46,11 @@ export async function mailCode(env: AppEnv['Bindings'], to: string, code: string
       body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject: mail.subject.replace('{code}', code), html, text: `${words.text}\n\n${code}\n\n${words.note}` }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (!answer.ok) console.error(`Mail service: ${answer.status}`);
+    if (!answer.ok) await report(env.DB, 'Mail', `The service answered ${answer.status}`);
     await answer.body?.cancel();
     return answer.ok;
   } catch (error) {
-    console.error('Mail service:', error);
+    await report(env.DB, 'Mail', error);
     return false;
   }
 }

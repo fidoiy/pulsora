@@ -6,6 +6,7 @@ import type { Transaction, TransactionPage, Transfer } from '../shared/types';
 import { MAX_AMOUNT } from '../shared/money';
 import { checkTransaction, isType } from '../shared/validation';
 import { isWallet, type WalletId } from '../shared/wallets';
+import { deleteOne, isNotDeleted, whyNotAdded } from './deleted';
 import type { AppEnv } from './env';
 import { fail, isCurrent, isId, isStale, readBody, versionsOf } from './http';
 import { listTransfers } from './transfers';
@@ -128,7 +129,10 @@ async function sums(c: Context<AppEnv>, typed: number, currency: unknown, card: 
   return { amount, walletAmount, typedIn };
 }
 
-/** The form names its record, so sending it again after a lost answer changes that record instead of adding a second one. */
+/**
+ * The form names its record, so sending it again after a lost answer changes that record instead of adding a second one.
+ * Only as long as it is still the one that was sent: what was changed or deleted since then stays so.
+ */
 transactions.post('/', async (c) => {
   const body = await readBody(c);
   const checked = checkTransaction(body, latestToday(Date.now()));
@@ -139,20 +143,24 @@ transactions.post('/', async (c) => {
   const sum = await sums(c, checked.value.amount, body.currency, card);
   if (sum instanceof Response) return sum;
   const now = Date.now();
+  const id = isId(body.id) ? body.id : crypto.randomUUID();
+  const { rev } = versionsOf(body);
   const transaction = await c.env.DB.prepare(
     `INSERT INTO transactions (id, user_id, type, amount, currency, category_id, note, date, created_at, updated_at, origin_amount, origin_currency, note_search, wallet, wallet_amount, need, person, due, rev)
      SELECT ?4, ?2, ?3, ?5, ?6, ?1, ?7, ?8, ?9, ?9, ?12, ?13, ?10, ?11, ?14, ?16, ?17, ?18, ?19
-     WHERE ${CATEGORY_IS_VALID} AND ${walletIsValid('?11')} AND ${cardIsSame('?11', '?15')} AND EXISTS (SELECT 1 FROM users WHERE id = ?2 AND currency = ?6)
+     WHERE ${CATEGORY_IS_VALID} AND ${walletIsValid('?11')} AND ${cardIsSame('?11', '?15')} AND EXISTS (SELECT 1 FROM users WHERE id = ?2 AND currency = ?6) AND ${isNotDeleted('?4')}
      ON CONFLICT (id) DO UPDATE SET type = excluded.type, amount = excluded.amount, currency = excluded.currency, category_id = excluded.category_id,
        note = excluded.note, date = excluded.date, updated_at = excluded.updated_at, origin_amount = excluded.origin_amount,
        origin_currency = excluded.origin_currency, note_search = excluded.note_search, wallet = excluded.wallet, wallet_amount = excluded.wallet_amount, need = excluded.need,
        person = excluded.person, due = excluded.due, rev = excluded.rev
-     WHERE user_id = excluded.user_id
+     WHERE user_id = excluded.user_id AND (?19 = '' OR rev = ?19)
      RETURNING ${COLUMNS}`,
   )
-    .bind(categoryId, c.var.user.id, type, isId(body.id) ? body.id : crypto.randomUUID(), sum.amount, c.var.user.currency, note, date, now, searchText(note, person), wallet ?? 'cash', checked.value.amount, sum.typedIn, sum.walletAmount, card, need, person, due, versionsOf(body).rev ?? '')
+    .bind(categoryId, c.var.user.id, type, id, sum.amount, c.var.user.currency, note, date, now, searchText(note, person), wallet ?? 'cash', checked.value.amount, sum.typedIn, sum.walletAmount, card, need, person, due, rev ?? '')
     .first<Transaction>();
   if (transaction) return c.json({ transaction }, 201);
+  const known = await whyNotAdded(c.env.DB, 'transactions', c.var.user.id, id, rev);
+  if (known) return fail(c, known === 'not_found' ? 404 : 409, known);
   const user = await c.env.DB.prepare('SELECT currency FROM users WHERE id = ?').bind(c.var.user.id).first<{ currency: string }>();
   return refusal(c, wallet, user?.currency);
 });
@@ -197,8 +205,5 @@ transactions.put('/:id', async (c) => {
 });
 
 transactions.delete('/:id', async (c) => {
-  const { meta } = await c.env.DB.prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?')
-    .bind(c.req.param('id'), c.var.user.id)
-    .run();
-  return meta.changes ? c.body(null, 204) : fail(c, 404, 'not_found');
+  return (await deleteOne(c.env.DB, 'transactions', c.var.user.id, c.req.param('id'))) ? c.body(null, 204) : fail(c, 404, 'not_found');
 });

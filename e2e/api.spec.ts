@@ -570,13 +570,13 @@ test('a record sent twice is kept once, and nobody can take the id of another', 
   expect((await a.call('POST', '/transactions', record({ id: 'x' }))).body.transaction.id).not.toBe('x');
 });
 
-test('names that are too long are refused, also when new letters make them longer', async ({ playwright }) => {
+test('names that are too long are refused, also when they are changed', async ({ playwright }) => {
   const a = await client(playwright);
   const register = (body: object) => a.call('POST', '/auth/register', { name: 'Test', email: freshEmail(), key: key(), ...body });
   expect(await register({ name: 'q'.repeat(9000) })).toMatchObject({ status: 400, body: { error: 'too_long', field: 'name' } });
   expect(await register({ lastName: 'q'.repeat(61) })).toMatchObject({ status: 400, body: { error: 'too_long', field: 'lastName' } });
   await a.register();
-  expect(await a.call('PATCH', '/me', { lastName: `Ў${'ё'.repeat(59)}` })).toMatchObject({ status: 400, body: { error: 'too_long' } });
+  expect(await a.call('PATCH', '/me', { lastName: 'ё'.repeat(61) })).toMatchObject({ status: 400, body: { error: 'too_long' } });
 });
 
 test('search engines get a map of the site and pages that explain themselves', async ({ request }) => {

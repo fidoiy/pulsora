@@ -41,6 +41,15 @@ describe('the door of the server', () => {
     base.exec('DROP TABLE goals');
     expect(await me.refused('GET', '/goals')).toEqual([500, 'server_error']);
     expect(base.prepare('SELECT place FROM errors').all()).toHaveLength(1);
+    // A flood of them does not fill the database
+    for (let i = 0; i < 105; i++) await me.call('GET', '/goals');
+    expect(base.prepare('SELECT place FROM errors').all()).toHaveLength(100);
+  });
+  it('a cleaning that fails is written down, and the run counts as failed', async () => {
+    const { base, cron } = await person();
+    base.exec('DROP TABLE attempts');
+    await expect(cron('7 * * * *')).rejects.toThrow();
+    expect(base.prepare("SELECT count(*) AS n FROM errors WHERE place = 'Cleaning'").get()).toEqual({ n: 1 });
   });
   it('gives the pages, leads to the right address and answers 404 for others', async () => {
     const { open } = server();
@@ -230,6 +239,29 @@ describe('records', () => {
     expect(await me.refused('DELETE', `/transactions/${one.id}`)).toEqual([404, 'not_found']);
     expect(await me.refused('PUT', `/transactions/${one.id}`, one)).toEqual([404, 'not_found']);
   });
+  it('sent again after a lost answer, bring back neither an older sum nor what was deleted', async () => {
+    const { me, record, card, base } = await person();
+    await card('humo', 5000);
+    const move = { from: 'cash', to: 'humo', amount: 5, received: null, currency: 'UZS', receivedCurrency: 'UZS', note: '', date: today };
+    for (const [path, first] of [['/transactions', record({ rev: id() })], ['/transfers', { ...move, id: id(), rev: id() }]] as const) {
+      const stored = async () => (await me.call('GET', '/transactions?transfers=1')).body.items.find((one: { id: string }) => one.id === first.id);
+      expect((await me.call('POST', path, first)).status).toBe(201);
+      // The same window, with the sum corrected before trying again
+      expect((await me.call('POST', path, { ...first, amount: 40 })).status).toBeLessThan(300);
+      expect((await stored()).amount).toBe(40);
+      expect((await me.call('PUT', `${path}/${first.id}`, { ...first, amount: 70, seen: first.rev, rev: id() })).status).toBe(200);
+      expect(await me.refused('POST', path, first)).toEqual([409, 'record_changed']);
+      expect((await stored()).amount).toBe(70);
+      expect((await me.call('DELETE', `${path}/${first.id}`)).status).toBe(204);
+      expect(await me.refused('POST', path, first)).toEqual([404, 'not_found']);
+      expect(await stored()).toBeUndefined();
+    }
+    const last = record({ rev: id() });
+    await me.call('POST', '/transactions', last);
+    expect((await me.call('DELETE', '/me/data', { key: key() })).status).toBe(204);
+    expect(await me.refused('POST', '/transactions', last)).toEqual([404, 'not_found']);
+    expect(Object.keys(base.prepare('SELECT * FROM deleted').get()!)).toEqual(['id', 'at']);
+  });
   it('are refused with the reason', async () => {
     const { me, record, income } = await person();
     const post = (more: object) => me.refused('POST', '/transactions', record(more));
@@ -256,6 +288,8 @@ describe('records', () => {
     expect(await other.refused('POST', '/transactions', record())).toEqual([400, 'invalid_category', 'category']);
     for (const path of [`/transactions/${mine.id}`, `/categories/${expense}`]) expect(await other.refused('DELETE', path)).toEqual([404, 'not_found']);
     expect((await me.call('GET', '/transactions')).body.items[0]).toMatchObject({ id: mine.id, amount: 1000 });
+    // Nor does trying to delete it make its owner's own sending count as deleted
+    expect((await me.call('POST', '/transactions', mine)).status).toBeLessThan(300);
   });
   it('are found by every filter, and come in pages without gaps', async () => {
     const { me, record, card, income, expense } = await person();

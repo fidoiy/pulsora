@@ -1,5 +1,7 @@
+import { ratesAreOld } from '../shared/dates';
 import { CURRENCIES } from '../shared/money';
 import type { Rates } from '../shared/types';
+import { report } from './report';
 
 /** The Central Bank of Uzbekistan: free, no key, new rates every working day. Nothing about people is sent. */
 const SOURCE = 'https://cbu.uz/en/arkhiv-kursov-valyut/json/';
@@ -21,6 +23,14 @@ async function fetchRates(): Promise<Rates> {
     date = row.Date.split('.').reverse().join('-');
   }
   return { uzs, date };
+}
+
+/** A source that is silent for an hour is nothing; rates that stay old for days are written down, once a day. */
+export async function checkRates(db: D1Database, now: number) {
+  const rates = await readRates(db);
+  if (!ratesAreOld(rates?.date ?? null, new Date(now).toISOString().slice(0, 10))) return;
+  const known = await db.prepare("SELECT 1 FROM errors WHERE place = 'Rates' AND at > ?").bind(now - 24 * 60 * 60_000).first();
+  if (!known) await report(db, 'Rates', 'The exchange rates are old');
 }
 
 /** Rates no older than an hour; if the source is silent, the last ones received; null if there are none. */

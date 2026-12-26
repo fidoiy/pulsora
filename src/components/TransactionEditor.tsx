@@ -49,7 +49,7 @@ function DebtFields({ person, due, begins, personError, dueError, onPerson, onDu
 }
 
 /** Everything about one record, only to read. */
-function Details({ record }: { record: Transaction }) {
+function Details({ record, title }: { record: Transaction; title: string }) {
   const { t, categoryName } = useI18n();
   const { categoryById, wallets } = useData();
   const format = useFormat();
@@ -74,7 +74,7 @@ function Details({ record }: { record: Transaction }) {
   if (record.due) parts.push({ name: t('editor.due'), value: format.day(record.due), icon: <CalendarClock {...icon} />, color: 'amber' });
   if (record.note) parts.push({ name: t('editor.note'), value: record.note, icon: <NotebookText {...icon} />, color: 'pink', wide: true });
   return (
-    <div className="details">
+    <div className="details" tabIndex={0} role="group" aria-label={title}>
       <span className="details__icon" data-color={category?.color ?? 'slate'}><CategoryIcon category={category} size={24} /></span>
       <p className="details__amount" data-type={record.type} style={{ '--length': amount.length } as object}><Amount text={amount} /> <span>{format.unitOf(record.currency)}</span></p>
       <dl className="parts">
@@ -324,7 +324,7 @@ export function TransactionEditor({ target, onClose }: { target: EditorTarget; o
         )}
       </>}>
         {existing && reading ? <>
-          <Details record={existing} />
+          <Details record={existing} title={title} />
           {/* Always here and closed, so it opens and closes smoothly. */}
           <div ref={ask} className="ask" data-open={confirming || undefined}>
             <footer className="editor__foot"><FormError>{error ? errorText(error.code) : null}</FormError>{question}</footer>

@@ -969,6 +969,18 @@ test('the settings come in without making the page longer', async ({ page }) => 
   await expect(page).toHaveURL('/');
 });
 
+test('a long record is read to its end by keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 480 });
+  await register(page);
+  await add(page, 'Expense', '1000', 'Groceries', 'long words '.repeat(15).trim());
+  await page.locator('.record').first().click();
+  const details = sheet(page).getByRole('group', { name: 'Expense' });
+  await details.focus();
+  await expect(details).toBeFocused();
+  await page.keyboard.press('End');
+  await expect.poll(() => details.evaluate((box) => box.scrollTop > 0 && box.scrollTop + box.clientHeight >= box.scrollHeight - 1)).toBe(true);
+});
+
 test('the kinds of debt stand behind one tile', async ({ page }) => {
   await register(page);
   await openAdd(page);
@@ -1284,6 +1296,37 @@ test('a record made without the internet survives a card deleted elsewhere, and 
   await expect(sheet(page)).toBeHidden();
   const { items } = await (await call('GET', '/transactions')).json();
   expect(items).toMatchObject([{ amount: 700000, wallet: 'cash' }]);
+});
+
+test('records whose answer was lost do not undo what another device did with them since', async ({ page, context }) => {
+  await register(page);
+  await expect.poll(() => onDevice(page)).toEqual([true, 0]);
+  const call = (method: string, path: string, body?: object) => context.request.fetch(`/api${path}`, { method, data: method === 'GET' ? undefined : body ?? {}, headers: { Origin: new URL(page.url()).origin } });
+  // The record reaches the server, but its answer does not come back.
+  let first = true;
+  await page.route('**/api/**', async (route) => {
+    if (first && route.request().method() === 'POST' && route.request().url().endsWith('/transactions')) {
+      first = false;
+      await route.fetch();
+    }
+    await route.abort();
+  });
+  await openAdd(page);
+  const form = sheet(page);
+  await form.getByRole('radio', { name: 'Expense' }).check();
+  await form.getByLabel('Amount').fill('1000');
+  await form.getByRole('button', { name: 'Add expense' }).click();
+  await expect(form).toBeHidden();
+  await expect(page.locator('.offline-note')).toContainText('Waiting: 1');
+  const { items: [one] } = await (await call('GET', '/transactions')).json();
+  expect((await call('PUT', `/transactions/${one.id}`, { ...one, amount: 900000, seen: one.rev, rev: crypto.randomUUID() })).ok()).toBe(true);
+
+  await page.unroute('**/api/**');
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect.poll(() => onDevice(page)).toEqual([true, 0]);
+  await expect(page.locator('.record')).toContainText('9,000');
+  await expect(page.getByText('Not saved')).toHaveCount(0);
+  expect((await (await call('GET', '/transactions')).json()).items).toMatchObject([{ id: one.id, amount: 900000 }]);
 });
 
 test('signing out leaves nothing of the person on the device', async ({ page }) => {

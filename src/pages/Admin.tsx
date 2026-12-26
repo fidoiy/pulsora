@@ -1,7 +1,7 @@
 import { Activity, ArrowDown, ArrowUp, ArrowUpDown, Ban, Banknote, CalendarDays, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, CircleDollarSign, Clock, Coins, Database, Mail, MonitorSmartphone, ReceiptText, RefreshCw, Search, Trash2, TriangleAlert, UsersRound } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useLocation } from 'wouter';
-import { daysBetween, toDateString } from '../../shared/dates';
+import { daysBetween, ratesAreOld, toDateString } from '../../shared/dates';
 import type { AdminReport } from '../../shared/types';
 import { fullName, LIMITS, PEOPLE_PAGE, PEOPLE_SIZES } from '../../shared/validation';
 import { Avatar } from '../components/Avatar';
@@ -16,8 +16,6 @@ import { passwordKey } from '../lib/password';
 import { useSearch } from '../lib/records';
 import { useSession } from '../lib/session';
 
-/** The bank sets no rates on days off; older than this means they stopped arriving. */
-const OLD_RATES = 10;
 /** 21:47: shorter than 09:47 PM, so it fits beside a balance. */
 const CLOCK = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
 
@@ -28,7 +26,6 @@ const stamp = (time: number) => {
   return `${two(at.getDate())}.${two(at.getMonth() + 1)}.${two(at.getFullYear() % 100)} • ${clock(at)}`;
 };
 
-const ratesAreOld = (date: string | null) => !date || daysBetween(date, today()) > OLD_RATES;
 
 /** Whether the email of a person is confirmed, in words. */
 function Status({ person }: { person: Pick<AdminReport['list'][number], 'verified'> }) {
@@ -141,7 +138,7 @@ function PersonSheet({ person, removing, moment, onClose, onDone }: { person: Pe
     return (
       <Sheet key="person" title={t('admin.user')} onClose={onClose}
         action={<TrashButton label={t('settings.deleteAccount')} onClick={() => (person.id === user?.id ? navigate('/account') : setAsking(true))} />}>
-        <div className="details person">
+        <div className="details person" tabIndex={0} role="group" aria-label={t('admin.user')}>
           <Avatar user={person} />
           <p className="person__name">{fullName(person)}</p>
           <PersonParts person={person} email moment={moment} />
@@ -204,7 +201,7 @@ export default function Admin() {
   useEffect(() => {
     if (data) setReadAt(dateFormat(locale, { ...CLOCK }).format(new Date()));
   }, [data, locale]);
-  const problem = !data ? null : data.errors.day ? plural('admin.failed', data.errors.day) : ratesAreOld(data.ratesDate) ? t('admin.ratesOld') : null;
+  const problem = !data ? null : data.errors.day ? plural('admin.failed', data.errors.day) : ratesAreOld(data.ratesDate, today()) ? t('admin.ratesOld') : null;
   return (
     <>
       <header className="page-head page-head--icon admin__head">
@@ -259,7 +256,7 @@ function Report({ data, page, text, onText, turned, stale, view, onView, onChang
   const size = database.bytes < 1e6 ? [database.bytes / 1e3, 'kilobyte'] as const : [database.bytes / 1e6, 'megabyte'] as const;
   const units = (value: number, unit: string, digits = 0) =>
     new Intl.NumberFormat(locale, { style: 'unit', unit, maximumFractionDigits: digits }).format(value);
-  const ratesOld = ratesAreOld(ratesDate);
+  const ratesOld = ratesAreOld(ratesDate, today());
   const icon = { size: 20, 'aria-hidden': true } as const;
 
   return (

@@ -426,7 +426,9 @@ export const en = {
     limit: '{name}: {percent} of limit',
     month: 'See what is left and where the money went.',
     newsTitle: 'New in Pulsora',
-    news: 'The app has been updated.',
+    news: 'Uzbek language has been updated!',
+    failed: 'Something failed',
+    failedText: 'New errors: {count}. See the admin panel.',
   },
   devices: {
     title: 'My devices',

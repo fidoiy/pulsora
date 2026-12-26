@@ -19,7 +19,8 @@ const phone = { p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXv
 /** The worker on an empty database with every migration. `asked` counts what the database was asked; `broken` is a value on which it fails. */
 async function service() {
   // The types of the worker are checked apart from those of the tests (tsconfig.worker.json), so its file has no types here.
-  const { tellDevices } = (await import('../worker/push' as string)) as { tellDevices: (env: object, now: number) => Promise<void> };
+  type Tell = (env: object, now: number) => Promise<void>;
+  const { tellDevices, tellAdmin } = (await import('../worker/push' as string)) as { tellDevices: Tell; tellAdmin: Tell };
   const folder = join(import.meta.dirname, '../migrations');
   const base = new DatabaseSync(':memory:');
   for (const file of readdirSync(folder).sort()) base.exec(readFileSync(join(folder, file), 'utf8'));
@@ -47,7 +48,7 @@ async function service() {
     base.prepare("INSERT INTO transactions (id, user_id, type, amount, currency, date, created_at, updated_at) VALUES (?1, ?1, 'expense', 5, 'UZS', ?2, 0, 0)").run(id, date);
     base.prepare("INSERT INTO pushes (endpoint, user_id, session, p256dh, auth, zone, news, created_at) VALUES (?1, ?2, ?2, ?3, ?4, 'Asia/Tashkent', ?5, 0)").run(`https://fcm.googleapis.com/${id}`, id, phone.p256dh, phone.auth, NEWS);
   };
-  return { base, state, DB, add, tell: (time: string) => tellDevices(env, Date.parse(`${time}:00+05:00`)) };
+  return { base, state, DB, add, tell: (time: string) => tellDevices(env, Date.parse(`${time}:00+05:00`)), alarm: (time: string) => tellAdmin(env, Date.parse(`${time}:00+05:00`)) };
 }
 
 describe('notifications', () => {
@@ -108,6 +109,40 @@ describe('notifications', () => {
       expect(await at('2026-12-02T12:00')).toEqual([]);
       expect(base.prepare('SELECT DISTINCT month FROM pushes').all()).toEqual([{ month: '2026-11' }]);
     } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('tell only the admin that something failed, once, and not at night', async () => {
+    const { base, add, alarm } = await service();
+    add('owner', '2026-12-05');
+    add('other', '2026-12-05');
+    base.exec("UPDATE users SET admin = 1 WHERE id = 'owner'");
+    const fail = (time: string) => base.prepare("INSERT INTO errors (at, place, message) VALUES (?, 'Mail', 'x')").run(Date.parse(`${time}:00+05:00`));
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => { sent.push(url.split('/').pop()!); return new Response(null, { status: 201 }); });
+    try {
+      const at = async (time: string) => { sent.length = 0; await alarm(time); return [...sent]; };
+      expect(await at('2026-12-07T12:07')).toEqual([]);
+      fail('2026-12-08T02:00');
+      expect(await at('2026-12-08T02:07')).toEqual([]);
+      expect(await at('2026-12-08T08:07')).toEqual(['owner']);
+      expect(await at('2026-12-08T09:07')).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('that no service takes are written down once for the whole run', async () => {
+    const { base, add, tell } = await service();
+    for (const id of ['a', 'b']) add(id, '2026-11-30');
+    vi.stubGlobal('fetch', async () => new Response(null, { status: 403 }));
+    const silence = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await tell('2026-12-01T10:00');
+      expect(base.prepare('SELECT place, message FROM errors').all()).toEqual([{ place: 'Notifications', message: 'The service answered 403' }]);
+    } finally {
+      silence.mockRestore();
       vi.unstubAllGlobals();
     }
   });

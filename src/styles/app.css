@@ -536,7 +536,7 @@ button.wallet:active { transform: var(--press); }
 .wallet-picker[data-list] > div { grid-template-columns: minmax(0, 1fr); }
 .wallet-picker button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: var(--h-row); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-16); text-align: left; transition: background-color .15s, transform var(--t-press) var(--ease); }
 .wallet-picker button .wallet-badge { grid-row: auto; } .wallet-picker button > :not(.wallet-badge) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wallet-picker button:active { background: var(--soft); transform: var(--press-wide); } @media (hover: hover) { .wallet-picker button:hover { background: var(--soft); } }
+.wallet-picker button:active { --cents: 100%; background: var(--soft); transform: var(--press-wide); } @media (hover: hover) { .wallet-picker button:hover { --cents: 100%; background: var(--soft); } }
 .wallet-picker small:not(.cents) { font-size: var(--text-14); color: var(--ink-2); }
 @media (max-width: 600px) { .wallet-picker small[data-long] { font-size: var(--text-12); } }
 .wallet-label { margin-bottom: 8px; font-size: var(--text-15); text-align: center; color: var(--ink-2); }
@@ -1728,8 +1728,6 @@ body:has(.offline) .offline-note { display: none; }
 [data-theme='dark'] :is(.sheet, .sheet-ghost__panel) { --card: #242424; --dock: #242424; --soft: #313131; --raised: #313131; --line: rgb(242 242 242 / .16); }
 /* Alone in its row, one's own category takes all of it. */
 [data-narrow] .choice--own:nth-child(3n + 1) { grid-column: 1 / -1; }
-/* "O‘zim belgilagan" takes two lines, so it is read whole. */
-.choices__grid .choice--own .choice__name, [data-narrow] .choice--own .choice__name { white-space: normal; overflow-wrap: normal; }
 [data-narrow] .choice--own:nth-child(3n + 1) .choice__box { flex-direction: row; gap: 8px; min-height: var(--h-control); }
 /* The summary of a month stands out from a light and a dark page alike: it is teal, its cards are a much darker teal, and the light colours of the dark theme stand on both. */
 [data-theme] :is(.sheet, .sheet-ghost__panel):has(.month) {
