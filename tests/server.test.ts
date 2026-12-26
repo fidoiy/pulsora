@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { key, LOCAL, server, SITE, today } from './server';
 
@@ -513,5 +514,101 @@ describe('the admin panel', () => {
     expect(base.prepare('SELECT count(*) AS n FROM sessions').get()!.n).toBe(0);
     await cron('*/5 * * * *');
     expect(base.prepare('SELECT count(*) AS n FROM users').get()!.n).toBe(1);
+  });
+});
+
+describe('signing in with Google', () => {
+  const KEYS = { GOOGLE_ID: 'our-client', GOOGLE_SECRET: 'our-secret' };
+  const part = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  /** Goes to Google and comes back as the person it names. `more` changes what Google says, `back` the address of the return. */
+  async function visit(app: ReturnType<typeof server>, said: object, { back = {}, status = 200, cookies = true }: { back?: Record<string, string>; status?: number; cookies?: boolean } = {}) {
+    const start = await app.open(`${SITE}/api/auth/google?locale=ru`);
+    const asked = new URL(start.headers.get('location')!).searchParams;
+    const cookie = start.headers.get('set-cookie')!.split(';')[0]!;
+    const sent: URLSearchParams[] = [];
+    vi.stubGlobal('fetch', async (_url: string, init: { body: URLSearchParams }) => {
+      sent.push(init.body);
+      const claims = { iss: 'https://accounts.google.com', aud: 'our-client', nonce: asked.get('nonce'), exp: Date.now() / 1000 + 60, email_verified: true, given_name: 'Ali', family_name: 'Valiyev', ...said };
+      return Response.json(status === 200 ? { id_token: `x.${part(claims)}.x` } : { error: 'invalid_client' }, { status });
+    });
+    const query = new URLSearchParams({ code: 'a-code', state: asked.get('state')!, ...back });
+    const answer = await app.open(`${SITE}/api/auth/google/back?${query}`, cookies ? { headers: { Cookie: cookie } } : {});
+    const session = answer.headers.getSetCookie().find((one) => one.startsWith('__Host-pulsora='))?.split(';')[0];
+    const user = session ? ((await (await app.open(`${SITE}/api/session`, { headers: { Cookie: session } })).json()) as { user: Record<string, unknown> }).user : null;
+    return { to: answer.headers.get('location'), user, session, asked, sent };
+  }
+  const gmail = { sub: '1', email: 'Ali@gmail.com' };
+
+  it('is offered only when the server has its keys', async () => {
+    expect((await server().client().call('GET', '/session')).body.google).toBeUndefined();
+    expect((await server().open(`${SITE}/api/auth/google`)).headers.get('location')).toBe('/login?google=google_failed');
+    expect((await server(KEYS).client().call('GET', '/session')).body).toEqual({ user: null, google: true });
+  });
+  it('opens an account with its categories, and finds it the next time even under another email', async () => {
+    const app = server(KEYS);
+    const { to, user, asked, sent } = await visit(app, gmail);
+    expect([to, user]).toEqual(['/', expect.objectContaining({ email: 'ali@gmail.com', name: 'Ali', lastName: 'Valiyev', locale: 'ru', verified: 1, locked: 0, noPassword: 1 })]);
+    expect([asked.get('redirect_uri'), asked.get('code_challenge_method'), sent[0]!.get('redirect_uri')]).toEqual([`${SITE}/api/auth/google/back`, 'S256', `${SITE}/api/auth/google/back`]);
+    expect(asked.toString()).not.toContain('our-secret');
+    expect(app.base.prepare('SELECT count(*) AS n FROM categories').get()!.n).toBeGreaterThan(5);
+    expect((await visit(app, { ...gmail, email: 'new@gmail.com' })).user!.id).toBe(user!.id);
+    // No password opens it
+    expect(await app.client().refused('POST', '/auth/login', { email: 'ali@gmail.com', key: key() })).toEqual([401, 'wrong_credentials']);
+  });
+  it('joins a confirmed account and leaves its password', async () => {
+    const app = server(KEYS);
+    const id = await app.client().register('ali@gmail.com');
+    expect((await visit(app, gmail)).user).toMatchObject({ id, noPassword: 0 });
+    expect((await app.client().call('POST', '/auth/login', { email: 'ali@gmail.com', key: key() })).status).toBe(200);
+  });
+  it('takes an account nobody confirmed away from whoever made it', async () => {
+    const app = server(KEYS);
+    const stranger = app.client();
+    await stranger.call('POST', '/auth/register', { name: 'Eve', email: 'ali@gmail.com', key: key() });
+    expect((await visit(app, gmail)).user).toMatchObject({ verified: 1, locked: 0, noPassword: 1 });
+    expect((await stranger.call('GET', '/session')).body.user).toBeNull();
+    expect((await stranger.call('POST', '/auth/login', { email: 'ali@gmail.com', key: key() })).status).toBe(401);
+  });
+  it('an email Google cannot answer for opens no account that exists, and a new one waits for its code', async () => {
+    const app = server(KEYS);
+    await app.client().register('ali@example.com');
+    expect(await visit(app, { sub: '2', email: 'ali@example.com' })).toMatchObject({ to: '/login?google=google_password', user: null });
+    expect((await visit(app, { sub: '3', email: 'vali@example.com' })).user).toMatchObject({ verified: 0, locked: 1 });
+    expect((await visit(app, { sub: '4', email: 'office@example.com', hd: 'example.com' })).user).toMatchObject({ verified: 1, locked: 0 });
+  });
+  it('a code from a letter lets go of a Google account tied before the email was confirmed', async () => {
+    const app = server(KEYS);
+    await visit(app, { sub: '3', email: 'vali@example.com' });
+    const owner = app.client();
+    await owner.call('POST', '/auth/recover/send', { email: 'vali@example.com' });
+    expect((await owner.call('POST', '/auth/recover', { email: 'vali@example.com', code: '12345678', newKey: key('b') })).status).toBe(200);
+    expect((await visit(app, { sub: '3', email: 'vali@example.com' })).user).toBeNull();
+  });
+  it('refuses an answer that is not for this browser, this app or this moment', async () => {
+    const failed = { to: '/login?google=google_failed', user: null };
+    const app = server(KEYS);
+    for (const how of [{ back: { state: 'other' } }, { back: { code: '' } }, { cookies: false }] as { back?: Record<string, string>; cookies?: boolean }[]) expect(await visit(app, gmail, how)).toMatchObject({ ...failed, sent: [] });
+    for (const said of [{ aud: 'other' }, { iss: 'https://evil.example' }, { nonce: 'other' }, { exp: 1 }, { email_verified: false }, { sub: '' }, { email: 'no' }]) expect(await visit(app, { ...gmail, ...said }), JSON.stringify(said)).toMatchObject(failed);
+    expect(app.base.prepare('SELECT count(*) AS n FROM users').get()!.n).toBe(0);
+    expect(await visit(app, gmail, { back: { error: 'access_denied' } })).toMatchObject({ to: '/', user: null });
+    // A wrong secret is something the admin has to hear of
+    expect(await visit(app, gmail, { status: 401 })).toMatchObject(failed);
+    expect(app.base.prepare('SELECT place FROM errors').all()).toEqual([{ place: 'Google' }]);
+  });
+  it('looks a person up by an index, and leads back to the sign-in when the database fails', async () => {
+    const app = server(KEYS);
+    const query = readFileSync('worker/google.ts', 'utf8').match(/"(SELECT id FROM users WHERE google_id[^"]*)"/)![1]!;
+    expect(app.base.prepare(`EXPLAIN QUERY PLAN ${query}`).get('1')!.detail).toContain('users_google');
+    app.base.exec('DROP TABLE attempts');
+    expect(await visit(app, gmail)).toMatchObject({ to: '/login?google=google_failed', user: null });
+    expect(app.base.prepare('SELECT place FROM errors').all()).toEqual([{ place: 'Google' }]);
+  });
+  it('whoever has no password may still clear and delete what is their own', async () => {
+    const app = server(KEYS);
+    const { session } = await visit(app, gmail);
+    const erase = (path: string) => app.open(`${SITE}/api${path}`, { method: 'DELETE', headers: { Origin: SITE, 'Content-Type': 'application/json', Cookie: session! }, body: '{}' });
+    expect((await erase('/me/data')).status).toBe(204);
+    expect((await erase('/me')).status).toBe(204);
+    expect(app.base.prepare('SELECT count(*) AS n FROM users').get()!.n).toBe(0);
   });
 });

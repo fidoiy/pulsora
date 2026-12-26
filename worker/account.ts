@@ -8,6 +8,7 @@ import { isLocale } from '../shared/locales';
 import { checkEmail, checkLastName, checkName, normalizeEmail } from '../shared/validation';
 import { remember } from './deleted';
 import type { AppEnv } from './env';
+import { hasGoogle } from './google';
 import { fail, readBody, requireUser } from './http';
 import { mailCode } from './mail';
 import { readRates } from './rates';
@@ -22,6 +23,33 @@ const DAY = 24 * 60 * MINUTE;
 export const account = new Hono<AppEnv>();
 
 const isUnique = (error: unknown) => String(error).includes('UNIQUE constraint failed');
+
+/** Makes an account with its categories, or gives null when the email has one already. */
+export async function openAccount(db: D1Database, { email, name, lastName, salt, hash, locale, google = '', verified = false }: {
+  email: string; name: string; lastName: string; salt: string; /** Empty: there is no password */ hash: string; locale: unknown; google?: string; verified?: boolean;
+}): Promise<User | null> {
+  const id = crypto.randomUUID();
+  const now = Date.now();
+  const defaults = DEFAULT_CATEGORIES.map((category, position) => ({ ...category, position, id: crypto.randomUUID() }));
+  try {
+    // One batch is one transaction: an account never exists without its categories.
+    const done = await db.batch<User>([
+      db.prepare(
+        'INSERT INTO users (id, email, name, last_name, salt, password_hash, currency, locale, created_at, must_verify, google_id, verified_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)',
+      ).bind(id, email, name, lastName, salt, hash, DEFAULT_CURRENCY, isLocale(locale) ? locale : 'en', now, google, verified ? now : 0),
+      db.prepare(
+        `INSERT INTO categories (id, user_id, type, slug, icon, color, position, created_at, need)
+         SELECT value ->> 'id', ?1, value ->> 'type', value ->> 'slug', value ->> 'icon', value ->> 'color', value ->> 'position', ?2, value ->> 'need'
+         FROM json_each(?3)`,
+      ).bind(id, now, JSON.stringify(defaults)),
+      db.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).bind(id),
+    ]);
+    return done[2]!.results[0]!;
+  } catch (error) {
+    if (isUnique(error)) return null;
+    throw error;
+  }
+}
 
 account.post('/auth/register', async (c) => {
   const body = await readBody(c);
@@ -39,30 +67,10 @@ account.post('/auth/register', async (c) => {
     return fail(c, 429, 'too_many_attempts');
   }
 
-  const id = crypto.randomUUID();
   const salt = randomHex(16);
-  const now = Date.now();
-  const defaults = DEFAULT_CATEGORIES.map((category, position) => ({ ...category, position, id: crypto.randomUUID() }));
-  let user: User;
-  try {
-    // One batch is one transaction: an account never exists without its categories.
-    const done = await c.env.DB.batch<User>([
-      c.env.DB.prepare(
-        'INSERT INTO users (id, email, name, last_name, salt, password_hash, currency, locale, created_at, must_verify) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)',
-      ).bind(id, email, name, lastName, salt, await hashKey(salt, body.key), DEFAULT_CURRENCY, isLocale(body.locale) ? body.locale : 'en', now),
-      c.env.DB.prepare(
-        `INSERT INTO categories (id, user_id, type, slug, icon, color, position, created_at, need)
-         SELECT value ->> 'id', ?1, value ->> 'type', value ->> 'slug', value ->> 'icon', value ->> 'color', value ->> 'position', ?2, value ->> 'need'
-         FROM json_each(?3)`,
-      ).bind(id, now, JSON.stringify(defaults)),
-      c.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`).bind(id),
-    ]);
-    user = done[2]!.results[0]!;
-  } catch (error) {
-    if (isUnique(error)) return fail(c, 409, 'email_taken', 'email');
-    throw error;
-  }
-  await startSession(c, id);
+  const user = await openAccount(c.env.DB, { email, name, lastName, salt, hash: await hashKey(salt, body.key), locale: body.locale });
+  if (!user) return fail(c, 409, 'email_taken', 'email');
+  await startSession(c, user.id);
   return c.json({ user }, 201);
 });
 
@@ -144,14 +152,15 @@ account.post('/auth/recover', async (c) => {
   // One statement checks and takes away the code, so it can never be used twice.
   const user = await db
     .prepare(
-      `UPDATE users SET salt = ?1, password_hash = ?2, recovery_hash = '', recovery_until = 0, verified_at = CASE verified_at WHEN 0 THEN ?6 ELSE verified_at END
+      `UPDATE users SET salt = ?1, password_hash = ?2, recovery_hash = '', recovery_until = 0, verified_at = CASE verified_at WHEN 0 THEN ?6 ELSE verified_at END,
+         google_id = CASE verified_at WHEN 0 THEN '' ELSE google_id END
        WHERE email = ?3 AND recovery_hash = ?4 AND recovery_until > ?5
        RETURNING ${USER_COLUMNS}`,
     )
     .bind(salt, await hashKey(salt, body.newKey), email, await hashRecovery(code), Date.now(), Date.now())
     .first<User>();
   if (!user) return fail(c, 400, 'wrong_recovery', 'code');
-  // Whoever knew the old password is signed out everywhere.
+  // Whoever knew the old password is signed out everywhere. A Google account tied to an email nobody had confirmed is let go too: it may be a stranger's.
   await db.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id).run();
   await Promise.all([accountKey, await guessesOf(email), `login:${await sha256(`${ip}|${email}`)}`].map((key) => clearAttempts(db, key)));
   await startSession(c, user.id);
@@ -165,9 +174,9 @@ account.post('/auth/logout', async (c) => {
   return c.body(null, 204);
 });
 
-/** Tells the app who is signed in. "Nobody" is a normal answer here, not an error. */
+/** Tells the app who is signed in. "Nobody" is a normal answer here, not an error. `google`: whether the button of Google can work. */
 account.get('/session', async (c) => {
-  return c.json({ user: (await readSession(c))?.user ?? null });
+  return c.json({ user: (await readSession(c))?.user ?? null, google: hasGoogle(c.env) || undefined });
 });
 
 account.use('/me/*', requireUser);
@@ -246,9 +255,10 @@ account.patch('/me', async (c) => {
   return c.json({ user: saved!.results[0] });
 });
 
-/** Asks for the password again before anything irreversible. */
-export async function confirmPassword(c: Context<AppEnv>, key: unknown) {
-  const { id } = c.var.user;
+/** Asks for the password again before anything irreversible. Whoever came with Google and has none is only asked by the window, and only about what is their own (`own`). */
+export async function confirmPassword(c: Context<AppEnv>, key: unknown, own = false) {
+  const { id, noPassword } = c.var.user;
+  if (own && noPassword) return null;
   if (!isKey(key)) return fail(c, 400, 'wrong_password', 'password');
   if (!(await allowAttempt(c.env.DB, `confirm:${id}`, 10, 15 * MINUTE))) return fail(c, 429, 'too_many_attempts');
   const row = await c.env.DB.prepare('SELECT salt, password_hash FROM users WHERE id = ?')
@@ -336,7 +346,7 @@ account.post('/me/verify', async (c) => {
 
 /** Erases every record, also those that come again, every transfer and card, so cash is 0 again. The account, its categories and settings stay. */
 account.delete('/me/data', async (c) => {
-  const denied = await confirmPassword(c, (await readBody(c)).key);
+  const denied = await confirmPassword(c, (await readBody(c)).key, true);
   if (denied) return denied;
   const { id } = c.var.user;
   await c.env.DB.batch([...(['transactions', 'transfers'] as const).map((table) => remember(c.env.DB, table, id)), ...['transactions', 'transfers', 'wallets', 'repeats', 'goals'].map((table) => c.env.DB.prepare(`DELETE FROM ${table} WHERE user_id = ?`).bind(id))]);
@@ -344,7 +354,7 @@ account.delete('/me/data', async (c) => {
 });
 
 account.delete('/me', async (c) => {
-  const denied = await confirmPassword(c, (await readBody(c)).key);
+  const denied = await confirmPassword(c, (await readBody(c)).key, true);
   if (denied) return denied;
   await c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(c.var.user.id).run();
   clearCookie(c);

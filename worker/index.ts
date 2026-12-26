@@ -10,6 +10,7 @@ import { debts } from './debts';
 import type { AppEnv } from './env';
 import { frequent } from './frequent';
 import { goals } from './goals';
+import { google } from './google';
 import { fail, protectWrites, requireUser, tellCurrency } from './http';
 import { PHOTO_BODY, photos } from './photos';
 import { push, tellAdmin, tellDevices } from './push';
@@ -41,6 +42,7 @@ const limit = (maxSize: number) => bodyLimit({ maxSize, onError: (c) => fail(c, 
 const [usual, photo] = [limit(10_000), limit(PHOTO_BODY)];
 app.use('*', (c, next) => (c.req.path === '/api/me/photo' ? photo : usual)(c, next));
 
+app.route('/auth/google', google);
 app.route('/', account);
 app.route('/', photos);
 for (const path of ['/transactions', '/categories', '/summary', '/transfers', '/wallets', '/copy', '/debts', '/repeats', '/goals', '/frequent', '/push']) {

@@ -26,6 +26,8 @@ export interface User {
   verified: 0 | 1;
   /** 1 for a new account until its email is confirmed: nothing else opens before that */
   locked: 0 | 1;
+  /** 1 for an account made with Google that has no password. A copy kept on a device from before does not say */
+  noPassword?: 0 | 1;
 }
 
 /** The monitoring page: totals, the state of the service and who uses it. Never single records. */

@@ -8,6 +8,7 @@ import { Splash } from './components/Splash';
 import { LoadError, Skeleton } from './components/ui';
 import { I18nProvider, useI18n } from './i18n';
 import { DataProvider } from './lib/data';
+import { hasBeenHere } from './lib/early';
 import { keepLanguage, useLanguage } from './lib/language';
 import { SessionProvider, useSession } from './lib/session';
 import { Auth } from './pages/Auth';
@@ -68,7 +69,7 @@ const otherAt = (path: string, admin: boolean) => (
 );
 
 function Pages() {
-  const { user, error, retry } = useSession();
+  const { user, error, expired, retry } = useSession();
   const [path] = useLocation();
   if (user === undefined) return error ? <LoadError code={error} onRetry={retry} /> : null;
   const entering = path === '/login' || path === '/register' || path === '/recover';
@@ -85,7 +86,7 @@ function Pages() {
     return (
       <Switch>
         <Route path="/privacy"><PublicFrame><Privacy /></PublicFrame></Route>
-        <Route>{PRIVATE_PAGES.includes(path) ? <Redirect to="/login" replace /> : <PublicFrame><NotFound /></PublicFrame>}</Route>
+        <Route>{PRIVATE_PAGES.includes(path) ? <Redirect to={expired || hasBeenHere() ? '/login' : '/register'} replace /> : <PublicFrame><NotFound /></PublicFrame>}</Route>
       </Switch>
     );
   }

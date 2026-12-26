@@ -39,6 +39,10 @@ tests/, e2e/  Tests
 - The password never leaves the device: the server gets a key made from it and stores only a hash.
 - A forgotten password: a code goes to the email of the account, works once within an hour, and sets a new password. Nobody else gets it, not even the admin.
 
+## Signing in with Google
+
+The button appears when the server has two secrets, `GOOGLE_ID` and `GOOGLE_SECRET` (`npx wrangler secret put …`, on a computer `.dev.vars`). They come from the Google Cloud console: an OAuth client of the type "Web application" with the redirect address `https://pulsora.uz/api/auth/google/back`, and `http://localhost:8787/api/auth/google/back` for development. Google is asked only for the name and the email.
+
 ## Notifications
 
 In the evening a phone is told of monthly limits that are nearly used up, once each, and on the first day of a month it is offered the summary of the one before, if notifications are on in the settings. The server encrypts them, so the services of the browsers that carry them cannot read them. A copy of the app needs a key of its own: a P-256 key as JWK in the secret `VAPID_KEY` (`npx wrangler secret put VAPID_KEY`, on a computer `.dev.vars`). Without it there are no notifications.

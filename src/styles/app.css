@@ -714,7 +714,7 @@ button.wallet:active { transform: var(--press); }
   .members__filters { flex: none; }
   /* The square is drawn around the list, not by it: Safari on an iPhone makes a list as wide as its words, whatever its width. */
   .members__filters > div { display: grid; place-items: center; width: var(--h-small); height: var(--h-small); border: 1px solid var(--line); border-radius: var(--r-12); overflow: hidden; }
-  .members__filters > div:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
+  html:not([data-pointer]) .members__filters > div:has(:focus-visible) { outline: 2px solid var(--focus); outline-offset: 2px; }
   .members__filters svg { position: static; grid-area: 1 / 1; }
   .members__filters .select { position: absolute; inset: 0; }
   .members__filters .select select { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; outline: 0; background: none; color: transparent; } .members__filters option { color: var(--ink); }
@@ -1175,6 +1175,12 @@ button.wallet:active { transform: var(--press); }
 .auth__names { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 8px; }
 @media (max-width: 359px) { .auth__names { grid-template-columns: minmax(0, 1fr); } }
 .auth__form .btn { width: 100%; margin-top: 6px; }
+/* Its colours are those Google asks for, in either theme. */
+.btn--google { gap: 12px; white-space: normal; border: 1px solid #747775; background: #fff; color: #1f1f1f; } [data-theme='dark'] .btn--google { border-color: #8e918f; background: #131314; color: #e3e3e3; }
+.auth__form .btn--google { margin-top: 12px; padding-inline: 16px; }
+/* On an ordinary screen the letters would stand a little higher than the sign. */
+@media (max-resolution: 1.2dppx) { .btn--google span { position: relative; top: 1px; } }
+.auth__or { display: flex; align-items: center; gap: 12px; margin-top: 12px; font-size: var(--text-12); color: var(--ink-2); } .auth__or::before, .auth__or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
 .auth__other { margin-top: 8px; font-size: var(--text-15); text-align: center; color: var(--ink-2); }
 .auth__other :is(a, button) { display: inline-flex; align-items: center; min-height: 44px; padding: 0 2px; font-weight: 500; color: var(--ink); }
 .auth__forgot { margin-top: 0; } .auth__forgot a { font-weight: 400; color: var(--ink-2); }
@@ -1684,7 +1690,8 @@ body:has(.offline) .offline-note { display: none; }
 @media (max-width: 359px) { .balance__month { padding-left: 6px; } }
 
 @media (max-width: 760px) {
-  .auth__main { place-items: start center; padding-top: clamp(8px, 4vh, 40px); }
+  /* The header is 20 px taller than the footer: with these two the window stands in the very middle of the screen. */
+  .auth__main { padding-block: 4px 24px; }
   .auth__window { grid-template-columns: minmax(0, 1fr); max-width: 420px; min-height: 0; padding: 0; }
   .auth__view { display: none; }
   .auth__form { max-width: none; padding: 24px 20px 16px; text-align: center; }

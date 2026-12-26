@@ -530,7 +530,10 @@ test('guessing from many addresses is cut off, and a letter still opens the acco
   for (let i = 1; i <= 10; i++) expect((await from(`2001:db8:1:1::${i}`)).status).toBe(401);
   expect(await from('2001:db8:1:1:ffff::1')).toMatchObject({ status: 429, body: { error: 'too_many_attempts' } });
   // Another connection has tries of its own, until there were a hundred in a day
-  for (let i = 0; i < 90; i++) expect((await from(`2001:db8:2:${i}::1`)).status).toBe(401);
+  for (let i = 0; i < 90; i += 10) {
+    const answers = await Promise.all(Array.from({ length: 10 }, (_, n) => from(`2001:db8:2:${i + n}::1`)));
+    expect(answers.map(({ status }) => status)).toEqual(Array(10).fill(401));
+  }
   expect(await from('2001:db8:3::1', 'a')).toMatchObject({ status: 429, body: { error: 'account_paused' } });
   await a.call('POST', '/auth/recover/send', { email });
   expect((await a.call('POST', '/auth/recover', { email, code: await recoveryCodeOf(email), newKey: key('c') })).status).toBe(200);

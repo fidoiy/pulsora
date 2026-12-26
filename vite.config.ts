@@ -37,7 +37,7 @@ const PAGES = [
   {
     file: 'privacy.html', path: '/privacy', title: privacy.title, description: privacy.lead,
     text: `<h1>${html(privacy.title)}</h1>${paragraphs(privacy.updated, privacy.lead)}${([
-      [privacy.store, ...privacy.storeList.split('\n'), privacy.storeText], [privacy.use, ...privacy.useList.split('\n')], [privacy.place, privacy.placeText],
+      [privacy.store, ...privacy.storeList.split('\n'), privacy.storeText], [privacy.use, ...privacy.useList.split('\n')],
       [privacy.remove, privacy.removeText], [privacy.contact, `${privacy.contactText} ${privacy.contactLink}`],
     ] as [string, ...string[]][]).map(([name, ...texts]) => `<h2>${html(name)}</h2>${paragraphs(...texts)}`).join('')}`,
   },

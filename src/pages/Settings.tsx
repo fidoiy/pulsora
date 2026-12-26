@@ -213,21 +213,22 @@ function ChangePassword({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Asks for the password before something that cannot be undone. */
+/** Asks for the password before something that cannot be undone. Whoever came with Google and has none is only asked. */
 function Erase({ title, text, action, path, onDone, onClose }: { title: string; text: string; action: string; path: string; onDone: () => void; onClose: () => void }) {
   const { t, error: errorText } = useI18n();
   const { user } = useSession();
+  const noPassword = Boolean(user!.noPassword);
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function erase(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    if (!password) return setError('password_required');
+    if (!password && !noPassword) return setError('password_required');
     setBusy(true);
     setError(null);
     try {
-      await api(path, { method: 'DELETE', body: { key: await passwordKey(user!.email, password) } });
+      await api(path, { method: 'DELETE', body: noPassword ? {} : { key: await passwordKey(user!.email, password) } });
       onDone();
     } catch (reason) {
       setError(errorCode(reason));
@@ -239,8 +240,8 @@ function Erase({ title, text, action, path, onDone, onClose }: { title: string; 
       <form className="editor" onSubmit={erase} noValidate>
         <div className="editor__body">
           <p>{text}</p>
-          <PasswordField label={t('settings.deleteConfirm')} name="confirm" autoComplete="current-password" autoFocus value={password}
-            maxLength={LIMITS.passwordMax} error={error ? errorText(error) : null} onChange={(event) => setPassword(event.target.value)} />
+          {noPassword ? <FormError>{error ? errorText(error) : null}</FormError> : <PasswordField label={t('settings.deleteConfirm')} name="confirm" autoComplete="current-password" autoFocus value={password}
+            maxLength={LIMITS.passwordMax} error={error ? errorText(error) : null} onChange={(event) => setPassword(event.target.value)} />}
         </div>
         <footer className="editor__foot">
           <Button type="submit" variant="danger" className="grow" busy={busy} busyLabel={t('common.deleting')}>{action}</Button>
@@ -357,9 +358,9 @@ export function Settings() {
         )}
         <li><Link href="/plans"><ClipboardCheck size={20} data-color="amber" aria-hidden="true" /><span>{t('plans.title')}</span>{arrow}</Link></li>
       </ul>
-      <ul className="settings__group">
+      {!user!.noPassword && <ul className="settings__group">
         <li><button type="button" onClick={() => setOpen('password')}><LockKeyhole size={20} data-color="blue" aria-hidden="true" /><span>{t('settings.password')}</span>{arrow}</button></li>
-      </ul>
+      </ul>}
       <ul className="settings__group">
         <li>
           <PickRow icon={<Moon size={20} data-color="violet" aria-hidden="true" />} label={t('settings.theme')} value={choice} onChange={(value) => setTheme(value as Theme)}>

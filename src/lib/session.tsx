@@ -14,6 +14,8 @@ interface Session {
   /** True after the server ended the session, so the sign-in page can explain why */
   expired: boolean;
   setUser: (user: User | null) => void;
+  /** Whether the server can sign people in with Google */
+  google: boolean;
   /** True right after registering, when the code is sent without asking */
   joined: boolean;
   setJoined: (joined: boolean) => void;
@@ -26,7 +28,7 @@ const SessionContext = createContext<Session | null>(null);
 const PATIENCE = 5_000;
 /** A session that could not be checked is asked for again by itself. */
 const AGAIN = 5_000;
-const askSession = async () => ask<{ user: User | null }>('/session', {}, (await device.isKept()) ? PATIENCE : 0);
+const askSession = async () => ask<{ user: User | null; google?: boolean }>('/session', {}, (await device.isKept()) ? PATIENCE : 0);
 // Asked before anything is drawn, together with the data of the page.
 let opening: ReturnType<typeof askSession> | null = askSession();
 opening.catch(() => {});
@@ -37,6 +39,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [error, setError] = useState<string | null>(null);
   const [expired, setExpired] = useState(false);
   const [joined, setJoined] = useState(false);
+  const [google, setGoogle] = useState(false);
 
   const setUser = useCallback((next: User | null) => {
     dropEarly();
@@ -55,6 +58,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       (data) => {
         if (!data.user) dropEarly();
         setUserState(data.user);
+        setGoogle(data.google === true);
         void (data.user ? device.claim(data.user) : device.signedOut());
       },
       async (reason) => {
@@ -91,7 +95,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => { if (user !== undefined) rememberSignedIn(user !== null && !user.locked); }, [user]);
 
-  const value = useMemo(() => ({ user, error, expired, setUser, joined, setJoined, retry }), [user, error, expired, setUser, joined, retry]);
+  const value = useMemo(() => ({ user, error, expired, setUser, google, joined, setJoined, retry }), [user, error, expired, setUser, google, joined, retry]);
   return <SessionContext value={value}>{children}</SessionContext>;
 }
 

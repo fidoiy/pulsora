@@ -51,7 +51,7 @@
         }
       ],
       // Letters go to e2e/mail.mjs on this computer.
-      "vars": { "REGISTER_LIMIT": "10000", "LETTER_LIMIT": "10000", "MAIL_API": "http://localhost:8798/emails", "MAIL_FROM": "Pulsora <no-reply@pulsora.uz>", "RESEND_KEY": "test" }
+      "vars": { "REGISTER_LIMIT": "10000", "LETTER_LIMIT": "10000", "MAIL_API": "http://localhost:8798/emails", "MAIL_FROM": "Pulsora <no-reply@pulsora.uz>", "RESEND_KEY": "test", "GOOGLE_ID": "test-client", "GOOGLE_SECRET": "test" }
     }
   }
 }

@@ -61,7 +61,7 @@ export async function startSession(c: Context<AppEnv>, userId: string) {
 export const clearCookie = (c: Context) => writeCookie(c, '', 0);
 
 /** What the app knows about the signed-in person. Never the salt or a hash. */
-export const USER_COLUMNS = "id, email, name, last_name AS lastName, COALESCE((SELECT version FROM photos WHERE user_id = users.id), '') AS photo, currency, locale, admin, verified_at > 0 AS verified, must_verify = 1 AND verified_at = 0 AS locked";
+export const USER_COLUMNS = "id, email, name, last_name AS lastName, COALESCE((SELECT version FROM photos WHERE user_id = users.id), '') AS photo, currency, locale, admin, verified_at > 0 AS verified, must_verify = 1 AND verified_at = 0 AS locked, password_hash = '' AS noPassword";
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 

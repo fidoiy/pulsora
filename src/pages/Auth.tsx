@@ -6,22 +6,30 @@ import { readRecoveryCode } from '../../shared/recovery';
 import type { User } from '../../shared/types';
 import { checkEmail, checkLastName, checkName, checkPassword, isLatin, isShort, LIMITS, normalizeEmail } from '../../shared/validation';
 import { Dunes } from '../components/Dunes';
-import { LogoButton, Mark } from '../components/icons';
+import { GoogleMark, LogoButton, Mark } from '../components/icons';
 import { LanguagePicker } from '../components/LanguagePicker';
 import { takePicked } from '../lib/language';
 import { Button, Field, FormError, PasswordField } from '../components/ui';
 import { useI18n } from '../i18n';
 import { api, ApiError, errorCode } from '../lib/api';
+import { isInsideApp } from '../lib/install';
 import { forgetKey, passwordKey } from '../lib/password';
 import { useSession } from '../lib/session';
 
 const ICON = { size: 20, 'aria-hidden': true } as const;
 
+/** Why the server sent somebody back from Google (worker/google.ts) */
+const REFUSED = ['google_failed', 'google_password', 'too_many_attempts'];
+function refusedByGoogle(): Record<string, string> {
+  const code = new URLSearchParams(window.location.search).get('google');
+  return code && REFUSED.includes(code) ? { form: code } : {};
+}
+
 export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   // The keyboard of a phone scrolls this form; the page after it starts from its top.
   useLayoutEffect(() => () => window.scrollTo(0, 0), []);
   const { t, locale, error: errorText } = useI18n();
-  const { setUser, setJoined, expired } = useSession();
+  const { setUser, setJoined, expired, google } = useSession();
   const [, navigate] = useLocation();
   const [name, setName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -30,7 +38,9 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
   const [recoveryCode, setRecoveryCode] = useState('');
   /** The code for a new password is on its way, so the form asks for it */
   const [sent, setSent] = useState(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Record<string, string>>(refusedByGoogle);
+  // Told once: opening the page again starts afresh.
+  useEffect(() => { if (window.location.search) window.history.replaceState(window.history.state, '', window.location.pathname); }, []);
   const [busy, setBusy] = useState(false);
   const registering = mode === 'register';
   const recovering = mode === 'recover';
@@ -155,6 +165,16 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
                 {t(registering ? 'auth.register' : asking ? 'recovery.send' : recovering ? 'recovery.submit' : 'auth.signIn')}
               </Button>
             </form>
+            {google && !recovering && (
+              <>
+                <p className="auth__or">{t('auth.or')}</p>
+                <a className="btn btn--google" href={`/api/auth/google?locale=${locale}`} onClick={(event) => {
+                  if (!isInsideApp) return;
+                  event.preventDefault();
+                  setErrors({ form: 'google_inside' });
+                }}><GoogleMark /><span>{t('auth.google')}</span></a>
+              </>
+            )}
             {recovering && sent && <p className="auth__other"><button type="button" aria-disabled={busy} onClick={() => void sendCode()}>{t('recovery.again')}</button></p>}
             <p className="auth__other">
               {!recovering && <>{t(registering ? 'auth.haveAccount' : 'auth.newHere')} </>}

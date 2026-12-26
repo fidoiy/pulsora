@@ -36,6 +36,9 @@ const subscribe = (listener: () => void) => {
 /** Opened from the home screen, not in a tab of a browser */
 export const isInstalledApp = opened.matches || (navigator as { standalone?: boolean }).standalone === true;
 
+/** A page opened inside another app, like a messenger: Google signs nobody in there. */
+export const isInsideApp = /; wv\)|FBAN|FBAV|Instagram/.test(navigator.userAgent) || (isApple && !isInstalledApp && !/Safari\//.test(navigator.userAgent));
+
 // Lets the installed app open without the internet. It keeps only the files of the app (public/sw.js); in a browser it begins once a confirmed person signs in (device.ts).
 if (isInstalledApp && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 

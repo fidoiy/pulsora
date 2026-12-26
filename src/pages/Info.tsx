@@ -13,9 +13,9 @@ export function PublicFrame({ children }: { children: ReactNode }) {
   return (
     <div className="auth">
       <header className="auth__top">
-        <Link href="/login" aria-label={t('app.name')}><Logo /></Link>
+        <Link href="/" aria-label={t('app.name')}><Logo /></Link>
         <div className="header__end">
-          {path === '/privacy' && <BackButton href="/login" />}
+          {path === '/privacy' && <BackButton href="/" />}
           <LanguagePicker />
         </div>
       </header>
@@ -65,10 +65,6 @@ export function Privacy() {
       <section>
         <h2>{t('privacy.use')}</h2>
         {list(t('privacy.useList'))}
-      </section>
-      <section>
-        <h2>{t('privacy.place')}</h2>
-        <p><Marked text={t('privacy.placeText')} /></p>
       </section>
       <section>
         <h2>{t('privacy.remove')}</h2>

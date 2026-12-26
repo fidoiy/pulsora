@@ -237,6 +237,33 @@ test('own categories, filters and search', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Cat food/ })).toContainText('Uncategorized');
 });
 
+test('somebody new gets the window for a new account, and whoever was here before the sign-in', async ({ page }) => {
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/register$/);
+  await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible();
+  await register(page);
+  await page.context().clearCookies();
+  await page.goto('/');
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test('the button of Google leads to Google, and a refusal is explained once', async ({ page }) => {
+  await page.goto('/login?google=google_password');
+  await expect(page.getByText('This email already has an account. Sign in with its password.')).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Continue with Google' })).toBeVisible();
+  await expect(page.getByText('This email already has an account.')).toHaveCount(0);
+  // Google itself is not asked: only the address our server sends the person to is looked at.
+  const answer = await page.request.get('/api/auth/google?locale=ru', { maxRedirects: 0 });
+  const to = new URL(answer.headers()['location']!);
+  expect([answer.status(), to.origin, to.searchParams.get('client_id'), to.searchParams.get('hl')]).toEqual([302, 'https://accounts.google.com', 'test-client', 'ru']);
+  expect(answer.headers()['set-cookie']).toMatch(/HttpOnly; SameSite=Lax/);
+  // Somebody who came back without having been sent is refused
+  await page.goto('/api/auth/google/back?code=x&state=y');
+  await expect(page.getByText('Google sign-in did not work. Try again.')).toBeVisible();
+});
+
 test('forms explain mistakes', async ({ page }) => {
   await page.goto('/register');
   await page.getByRole('button', { name: 'Create account' }).click();

@@ -4,7 +4,7 @@
  */
 export const LENDING = false as boolean;
 
-/** Pages of the app; without an account they lead to the sign-in. */
+/** Pages of the app; without an account they lead to the window for a new one or to the sign-in. */
 export const PRIVATE_PAGES = ['/', '/income', '/expenses', '/stats', '/categories', '/plans', '/settings', '/account'];
 
 /** Every address that exists. Any other one is answered with 404, so search engines do not take it for a page. A new page has to be added here. */

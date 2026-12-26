@@ -22,10 +22,24 @@ let waiting = new Map<string, { at: number; answer: Promise<unknown> }>();
 
 /** Whether somebody is signed in on this device, known before the server says so. Only a guess: the server still decides what it answers. */
 const MARK = 'signed-in';
+/** Stays after signing out */
+const KNOWN = 'been-here';
+
+/** Whether somebody has signed in on this device before. Anybody else gets the window for a new account first. */
+export function hasBeenHere() {
+  try {
+    return Boolean(localStorage.getItem(KNOWN) ?? localStorage.getItem(MARK));
+  } catch {
+    return false;
+  }
+}
+
 export function rememberSignedIn(signedIn: boolean) {
   try {
-    if (signedIn) localStorage.setItem(MARK, '1');
-    else localStorage.removeItem(MARK);
+    if (signedIn) {
+      localStorage.setItem(MARK, '1');
+      localStorage.setItem(KNOWN, '1');
+    } else localStorage.removeItem(MARK);
   } catch {
     // Storage is blocked: the app only opens a little slower.
   }
