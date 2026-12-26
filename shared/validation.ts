@@ -3,7 +3,6 @@ import { isDate } from './dates';
 import { isGoalIcon, type GoalIcon } from './goals';
 import { MAX_AMOUNT } from './money';
 import type { TransactionType } from './types';
-import { modernUzbek } from './uzbek';
 import { isWallet, type WalletId } from './wallets';
 
 /**
@@ -81,7 +80,7 @@ export function checkTransaction(body: Record<string, unknown>, latest: string):
   if (body.wallet !== undefined && !isWallet(body.wallet)) return fail('wallet', 'wallet_not_found');
   const need = body.need ?? null;
   if (need !== null && !(NEEDS as readonly unknown[]).includes(need)) return fail('need', 'invalid_request');
-  const person = body.person === undefined || body.person === null ? null : modernUzbek({ name: text(body.person), lastName: '' }).name;
+  const person = body.person === undefined || body.person === null ? null : text(body.person);
   if (person && person.length > LIMITS.name) return fail('person', 'too_long');
   const due = body.due || null;
   if (due !== null && !isDate(due)) return fail('due', 'invalid_date');

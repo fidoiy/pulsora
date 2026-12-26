@@ -19,7 +19,6 @@ import { passwordKey } from '../lib/password';
 import { pushAble, usePush } from '../lib/push';
 import { squarePhoto } from '../lib/photo';
 import { useSession } from '../lib/session';
-import { modernUzbek } from '../../shared/uzbek';
 import { Avatar } from '../components/Avatar';
 import { PageBack } from '../components/Back';
 import { FullName, VerifyEmail } from '../components/Verified';
@@ -62,7 +61,7 @@ function EditName({ onClose }: { onClose: () => void }) {
   async function save(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
-    const next = modernUzbek({ name: name.trim(), lastName: lastName.trim() });
+    const next = { name: name.trim(), lastName: lastName.trim() };
     const problem = checkName(next.name);
     if (problem) return setError({ code: problem, field: 'name' });
     const lastProblem = checkLastName(next.lastName);

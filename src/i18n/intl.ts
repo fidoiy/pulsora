@@ -5,10 +5,10 @@
 const UZ = {
   months: ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'],
   short: ['yan', 'fev', 'mar', 'apr', 'may', 'iyn', 'iyl', 'avg', 'sen', 'okt', 'noy', 'dek'],
-  weekdays: ['Ya', 'Du', 'Se', 'Ço', 'Pa', 'Ju', 'Şa'],
+  weekdays: ['Ya', 'Du', 'Se', 'Ch', 'Pa', 'Ju', 'Sh'],
   currencies: {
-    UZS: 'Özbekiston sömi', USD: 'AQŞ dollari', EUR: 'Yevro', RUB: 'Rossiya rubli', KZT: 'Qozoğiston tengesi',
-    KGS: 'Qirğiziston somi', TRY: 'Turk lirasi', GBP: 'Britaniya funti', CNY: 'Xitoy yuani', AED: 'BAA dirhami',
+    UZS: 'O‘zbekiston so‘mi', USD: 'AQSh dollari', EUR: 'Yevro', RUB: 'Rossiya rubli', KZT: 'Qozog‘iston tengesi',
+    KGS: 'Qirg‘iziston somi', TRY: 'Turk lirasi', GBP: 'Britaniya funti', CNY: 'Xitoy yuani', AED: 'BAA dirhami',
   } as Record<string, string>,
 };
 /** Three letters each, so all of them fit under a chart; the browser would write "сент." and "июнь". */

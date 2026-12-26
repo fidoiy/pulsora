@@ -44,7 +44,7 @@ export function spreadDifference<T extends { kind: WalletKind; balance: number; 
       rest -= taken;
       const { rate = 1 } = wallet;
       if (rate === 1) continue;
-      // One cent is worth many söm: what does not make a whole one stays in cash, so the total is exact.
+      // One cent is worth many so‘m: what does not make a whole one stays in cash, so the total is exact.
       own.set(wallet, Math.floor((wallet.balance - taken) / rate));
       const kept = Math.round(own.get(wallet)! * rate);
       rest += kept - (wallet.balance - taken);

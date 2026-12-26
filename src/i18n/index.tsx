@@ -8,7 +8,7 @@ import { uz } from './uz';
 /** Languages of the interface, each named in itself */
 export const LANGUAGES: Record<Locale, { label: string; dictionary: Dictionary }> = {
   ru: { label: 'Русский', dictionary: ru },
-  uz: { label: 'Özbekça', dictionary: uz },
+  uz: { label: 'O‘zbekcha', dictionary: uz },
   en: { label: 'English', dictionary: en },
 };
 

@@ -822,18 +822,18 @@ test('the language: picked before signing in, kept after a reload and in the acc
   await page.getByLabel('Имя').fill('Aziza');
   await page.getByRole('button', { name: 'Создать аккаунт' }).click();
   await expect(page.getByText('Введите почту, например name@example.com.')).toBeVisible();
-  await pick('Özbekça');
-  await expect(page.getByText('Emailni kiriting, masalan name@example.com.')).toBeVisible();
+  await pick('O‘zbekcha');
+  await expect(page.getByText('Email manzilingizni kiriting, masalan, name@example.com.')).toBeVisible();
   await expect(page.getByLabel('Ism')).toHaveValue('Aziza');
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Akkaunt oçiş' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Akkaunt yaratish' })).toBeVisible();
 
   const email = freshEmail();
   await page.getByLabel('Ism').fill('Aziza');
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Parol', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Akkaunt oçiş' }).click();
-  await expect(page.getByRole('heading', { name: 'Bitta qayddan boşlang' })).toBeVisible();
+  await page.getByRole('button', { name: 'Akkaunt yaratish' }).click();
+  await expect(page.getByRole('heading', { name: 'Bitta qayddan boshlang' })).toBeVisible();
 
   // Every page speaks it, without words of the other languages
   for (const [path, title] of [['/income', 'Daromad'], ['/expenses', 'Xarajatlar'], ['/stats', 'Statistika'], ['/categories', 'Kategoriyalar'], ['/settings', 'Sozlamalar'], ['/account', 'Akkaunt'], ['/privacy', 'Maxfiylik siyosati']] as const) {
@@ -1150,6 +1150,29 @@ test('a new account opens only with the code, and a wrong email can be corrected
   await sheet(page).getByLabel('Code from the email').fill(await codeOf(email));
   await expect(page.locator('main h1').first()).toHaveText('Income');
   await expect(page.getByRole('complementary', { name: 'Confirm your account' })).toHaveCount(0);
+});
+
+test('whoever leaves the window of the code comes back to it with the same button', async ({ page }) => {
+  const email = `new-${freshEmail()}`;
+  await page.goto('/register');
+  await page.getByLabel('First name').fill('Aziza');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  const create = page.getByRole('button', { name: 'Create account' });
+  await create.click();
+  await expect(sheet(page).getByLabel('Code from the email')).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Other email' }).click();
+  await expect(sheet(page)).toHaveCount(0);
+  // Another password does not open it
+  await page.getByLabel('Password', { exact: true }).fill(`${PASSWORD}-other`);
+  await create.click();
+  await expect(page.getByText('This email already has an account. Sign in instead.')).toBeVisible();
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await create.click();
+  await expect(sheet(page).getByLabel('Code from the email')).toBeVisible();
+  await sheet(page).getByLabel('Code from the email').fill(await codeOf(email));
+  await expect(sheet(page)).toHaveCount(0);
+  await expect(page.locator('main h1').first()).toHaveText('Main');
 });
 
 test('on a phone the window for a record grows out of the plus', async ({ page }) => {

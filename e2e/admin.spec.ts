@@ -53,7 +53,7 @@ test('the table is filtered, sorted and cut into pages by the server', async ({ 
   await rich.register(richEmail);
   await poor.register(poorEmail);
   await away.register(awayEmail);
-  // Less in dollars, though the number in söm is far larger
+  // Less in dollars, though the number in so‘m is far larger
   await rich.call('PATCH', '/me', { currency: 'USD' });
   await rich.call('POST', '/transactions', record({ type: 'income', amount: 100000 }));
   await poor.call('POST', '/transactions', record({ type: 'income', amount: 900000 }));

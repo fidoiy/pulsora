@@ -19,11 +19,14 @@ export function useSearch() {
   return { text, setText, search, pick };
 }
 
+/** Small letters with one apostrophe: a phone types "to'lov" for "to‘lov". */
+export const oneMark = (text: string) => text.toLowerCase().replace(/['’‘ʻʼ`´]/g, '‘');
+
 /** Looks in the notes and in the names of categories, which only the browser knows. */
 export function addSearch(params: URLSearchParams, search: string, categories: Category[], nameOf: (category: Category) => string) {
   if (!search) return;
   params.set('q', search);
-  params.set('matching', categories.filter((one) => nameOf(one).toLowerCase().includes(search.toLowerCase())).map(({ id }) => id).join(','));
+  params.set('matching', categories.filter((one) => oneMark(nameOf(one)).includes(oneMark(search))).map(({ id }) => id).join(','));
 }
 
 /** A list of records with its further pages. */

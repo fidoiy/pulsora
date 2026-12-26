@@ -5,7 +5,6 @@ import { conversionFactor, CURRENCIES, DEFAULT_CURRENCY, MAX_AMOUNT } from '../s
 import { newRecoveryCode, readRecoveryCode, WORKSHOP_RECOVERY } from '../shared/recovery';
 import type { User } from '../shared/types';
 import { isLocale } from '../shared/locales';
-import { modernUzbek } from '../shared/uzbek';
 import { checkEmail, checkLastName, checkName, normalizeEmail } from '../shared/validation';
 import type { AppEnv } from './env';
 import { fail, readBody, requireUser } from './http';
@@ -27,11 +26,7 @@ account.post('/auth/register', async (c) => {
   const body = await readBody(c);
   const email = normalizeEmail(body.email);
   const typed = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-  const given = { name: typed(body.name), lastName: typed(body.lastName) };
-  // Checked before the letters change too: a very long text must not keep the server busy.
-  const tooLong = checkLastName(given.name) ? 'name' : checkLastName(given.lastName) ? 'lastName' : null;
-  if (tooLong) return fail(c, 400, 'too_long', tooLong);
-  const { name, lastName } = modernUzbek(given);
+  const [name, lastName] = [typed(body.name), typed(body.lastName)];
   const nameError = checkName(name);
   if (nameError) return fail(c, 400, nameError, 'name');
   const lastNameError = checkLastName(lastName);
@@ -171,15 +166,7 @@ account.post('/auth/logout', async (c) => {
 
 /** Tells the app who is signed in. "Nobody" is a normal answer here, not an error. */
 account.get('/session', async (c) => {
-  const user = (await readSession(c))?.user;
-  if (!user) return c.json({ user: null });
-  // Names saved before the new Uzbek alphabet change when their owner opens the app.
-  const modern = modernUzbek(user);
-  if (modern.name !== user.name || modern.lastName !== user.lastName) {
-    await c.env.DB.prepare('UPDATE users SET name = ?, last_name = ? WHERE id = ? AND name = ? AND last_name = ?')
-      .bind(modern.name, modern.lastName, user.id, user.name, user.lastName).run();
-  }
-  return c.json({ user: modern });
+  return c.json({ user: (await readSession(c))?.user ?? null });
 });
 
 account.use('/me/*', requireUser);
@@ -205,14 +192,6 @@ account.patch('/me', async (c) => {
     change.lastName = body.lastName.trim();
     const error = checkLastName(change.lastName);
     if (error) return fail(c, 400, error, 'lastName');
-  }
-  if (change.name !== undefined || change.lastName !== undefined) {
-    // An Uzbek name typed in the old letters is kept in the new ones.
-    const modern = modernUzbek({ name: change.name ?? user.name, lastName: change.lastName ?? user.lastName });
-    if (change.name !== undefined || modern.name !== user.name) change.name = modern.name;
-    if (change.lastName !== undefined || modern.lastName !== user.lastName) change.lastName = modern.lastName;
-    // New letters can be longer: "ё" becomes "yo".
-    for (const field of ['name', 'lastName'] as const) if (checkLastName(modern[field])) return fail(c, 400, 'too_long', field);
   }
   if (body.currency !== undefined) {
     if (typeof body.currency !== 'string' || !Object.hasOwn(CURRENCIES, body.currency)) return fail(c, 400, 'invalid_request', 'currency');

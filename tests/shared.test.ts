@@ -38,7 +38,7 @@ describe('money', () => {
     const format = createFormat('en', 'UZS', { today: 'Today', yesterday: 'Yesterday' });
     expect(format.money(125_000_000, '−')).toBe('−1,250,000\u00a0sum');
     const words = { today: '', yesterday: '' };
-    expect(createFormat('uz', 'UZS', words).money(100)).toBe('1\u00a0söm');
+    expect(createFormat('uz', 'UZS', words).money(100)).toBe('1\u00a0so‘m');
     expect(['UZS', 'KGS', 'USD'].map((code) => createFormat('ru', code, words).money(100))).toEqual(['1\u00a0сум', '1\u00a0сом', '1\u00a0USD']);
     expect(format.number(-30_000)).toBe('−300');
     expect(format.number(1250)).toBe('12.50');

@@ -6,7 +6,7 @@
  * To add a currency, add a line here; its name comes from the browser, its rate from worker/rates.ts.
  */
 export const CURRENCIES: Record<string, { decimals: number; sign?: string; word?: string; en?: string; ru?: string }> = {
-  UZS: { decimals: 2, word: 'söm', en: 'sum', ru: 'сум' },
+  UZS: { decimals: 2, word: 'so‘m', en: 'sum', ru: 'сум' },
   USD: { decimals: 2, sign: '$' },
   EUR: { decimals: 2, sign: '€' },
   RUB: { decimals: 2, sign: '₽' },
@@ -23,7 +23,7 @@ export const DEFAULT_CURRENCY = 'UZS';
 /** One trillion UZS, in the smallest unit: dozens of such records still add up exactly. */
 export const MAX_AMOUNT = 100_000_000_000_000;
 
-/** What is written after a sum: "söm" ("sum" in English, "сум" in Russian), or the code of the currency. */
+/** What is written after a sum: "so‘m" ("sum" in English, "сум" in Russian), or the code of the currency. */
 export const currencyWord = (currency: string, locale: string) => (locale !== 'uz' && CURRENCIES[currency]?.[locale as 'en' | 'ru']) || (CURRENCIES[currency]?.word ?? currency);
 export const currencyDecimals = (currency: string) => CURRENCIES[currency]?.decimals ?? 2;
 

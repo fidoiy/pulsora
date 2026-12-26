@@ -543,13 +543,13 @@ test.describe.configure({ mode: 'default' });
 
 });
 
-test('an Uzbek name typed in the old letters is kept in the new ones', async ({ playwright }) => {
+test('a name is kept as it was typed', async ({ playwright }) => {
   const a = await client(playwright);
   const { user } = (await a.call('POST', '/auth/register', { name: 'Sherzod', lastName: "G'aniyev", email: freshEmail(), key: key() })).body;
-  expect(user).toMatchObject({ name: 'Şerzod', lastName: 'Ğaniyev' });
+  expect(user).toMatchObject({ name: 'Sherzod', lastName: "G'aniyev" });
   const save = async (body: object) => (await a.call('PATCH', '/me', body)).body.user;
-  expect(await save({ lastName: "O'ktamov" })).toMatchObject({ name: 'Şerzod', lastName: 'Öktamov' });
-  expect(await save({ name: 'Sherzod' })).toMatchObject({ name: 'Şerzod', lastName: 'Öktamov' });
+  expect(await save({ lastName: 'O‘ktamov' })).toMatchObject({ name: 'Sherzod', lastName: 'O‘ktamov' });
+  expect(await save({ name: 'Шерзод' })).toMatchObject({ name: 'Шерзод', lastName: 'O‘ktamov' });
   expect(await save({ name: 'Charles', lastName: "O'Brien" })).toMatchObject({ name: 'Charles', lastName: "O'Brien" });
 });
 

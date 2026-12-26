@@ -85,10 +85,14 @@ export function Auth({ mode }: { mode: 'login' | 'register' | 'recover' }) {
     setBusy(true);
     try {
       const key = await passwordKey(address, password);
-      const { user } = await api<{ user: User }>(registering ? '/auth/register' : recovering ? '/auth/recover' : '/auth/login', {
-        method: 'POST',
-        body: registering ? { name: name.trim(), lastName: lastName.trim(), email: address, key, locale } : recovering ? { email: address, code: recoveryCode, newKey: key } : { email: address, key },
-      });
+      const signIn = () => api<{ user: User }>('/auth/login', { method: 'POST', body: { email: address, key } });
+      const { user } = registering
+        ? await api<{ user: User }>('/auth/register', { method: 'POST', body: { name: name.trim(), lastName: lastName.trim(), email: address, key, locale } }).catch((reason) => {
+          // Whoever left the window of the code already has an account: the same password leads back to it.
+          if (errorCode(reason) !== 'email_taken') throw reason;
+          return signIn().catch(() => { throw reason; });
+        })
+        : recovering ? await api<{ user: User }>('/auth/recover', { method: 'POST', body: { email: address, code: recoveryCode, newKey: key } }) : await signIn();
       // A language picked here goes on into the account; should that fail, the account keeps its own.
       const picked = takePicked();
       const other = !registering && picked && picked !== user.locale ? await api('/me', { method: 'PATCH', body: { locale: picked } }).then(() => picked, () => null) : null;

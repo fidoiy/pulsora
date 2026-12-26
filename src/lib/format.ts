@@ -37,7 +37,7 @@ export function createFormat(locale: string, currency: string, words: { today: s
   const number = (amount: number) => (amount % divisor ? plain : whole).format(amount / divisor).replace('-', '−');
   return {
     currency,
-    /** "söm" or "USD", after a sum */
+    /** "so‘m" or "USD", after a sum */
     unit,
     /** The same word for another currency */
     unitOf: (code: string) => currencyWord(code, locale),
@@ -45,7 +45,7 @@ export function createFormat(locale: string, currency: string, words: { today: s
     number,
     /** Without the fraction, for averages; small ones keep it */
     rounded: (amount: number) => (amount && amount < 100 * divisor ? number(Math.round(amount)) : whole.format(amount / divisor)),
-    /** "1,250,000 söm", with + or − when a sign is asked for */
+    /** "1,250,000 so‘m", with + or − when a sign is asked for */
     money: (amount: number, sign?: '+' | '−') => `${sign ?? ''}${number(amount)}\u00a0${unit}`,
     /** The same in another currency, such as that of a card */
     moneyIn: (amount: number, code: string) => `${number(amount)}\u00a0${currencyWord(code, locale)}`,

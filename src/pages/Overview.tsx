@@ -17,7 +17,7 @@ import { useI18n } from '../i18n';
 import { useData, useResource } from '../lib/data';
 import { today, useFormat } from '../lib/format';
 import { isBalanceHidden, rememberBalanceHidden } from '../lib/hiddenBalance';
-import { addSearch, useRecords, useSearch } from '../lib/records';
+import { addSearch, oneMark, useRecords, useSearch } from '../lib/records';
 
 /** Covers the balance when somebody looks over the shoulder. Remembered on this device. */
 function useHidden() {
@@ -39,7 +39,7 @@ function Latest() {
   const params = new URLSearchParams(search ? {} : { limit: '15' });
   // Only the browser knows how a transfer is called: its name finds all of them, other words look in their descriptions.
   const word = t('transfer.title');
-  params.set('transfers', search && word.toLowerCase().includes(search.toLowerCase()) ? 'all' : '1');
+  params.set('transfers', search && oneMark(word).includes(oneMark(search)) ? 'all' : '1');
   addSearch(params, search, all, categoryName);
   const { items, page, cursor, more, ...first } = useRecords(`/transactions?${params}`, version);
   // Income and expenses may have a category with the same name: one press finds both.

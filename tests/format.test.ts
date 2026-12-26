@@ -43,7 +43,7 @@ describe('dates and sums in every language', () => {
   });
   it('writes a time and names currencies', () => {
     expect(LOCALES.map((locale) => dateFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(2026, 0, 1, 0, 5)))).toEqual(['00:05', '00:05', '00:05']);
-    expect(currencyName('uz')('UZS')).toBe('Özbekiston sömi');
+    expect(currencyName('uz')('UZS')).toBe('O‘zbekiston so‘mi');
     expect(currencyName('uz')('XXX')).toBe('XXX');
     expect(currencyName('ru')('USD')).toMatch(/^Доллар/);
   });

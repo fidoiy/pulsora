@@ -58,11 +58,11 @@ describe('texts', () => {
     }
   });
 
-  it('are in one language: no Russian letters in Uzbek, and only the new Uzbek alphabet', () => {
+  it('are in one language: no Russian letters in Uzbek, and only the usual Uzbek alphabet', () => {
     for (const [key, text] of Object.entries(texts.uz)) {
       expect(text, key).not.toMatch(/[Ѐ-ӿ]/);
-      // Names of buttons in the phone and of people keep their own spelling.
-      expect(text.replace(/\([^)]*\)|“File”|“Add[^”]*”|@\w+/g, ''), key).not.toMatch(/[oOgG][‘’ʻ'`]|[sS]h|[cC]h(?!rome)/);
+      // o‘ and g‘ have one mark, the sign in "ma’lumot" the other.
+      expect(text, key).not.toMatch(/[öğşçÖĞŞÇ]|[oOgG][’ʻʼ'`]|[^oOgG]‘|[ʻʼ'`]/);
     }
     for (const key of ['settings.system', 'editor.note', 'errors.network']) expect(texts.ru[key]).toMatch(/[а-я]/i);
   });
@@ -80,7 +80,7 @@ describe('dates and sums in every language', () => {
     expect(range('uz', [2026, 0, 3], [2026, 0, 3])).toBe('3-yan, 2026');
   });
   it('know the months and days Chrome does not', () => {
-    const words = { today: 'Bugun', yesterday: 'Keça' };
+    const words = { today: 'Bugun', yesterday: 'Kecha' };
     const format = createFormat('uz', 'UZS', words);
     expect(format.period('month', '2026-12')).toBe('Dekabr 2026');
     expect(format.fullDate('2026-12-24')).toBe('24-dekabr, 2026');
